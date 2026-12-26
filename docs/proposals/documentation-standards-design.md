@@ -49,8 +49,8 @@ The standard is Part I of the proposal, as the maintainer wrote it, apart from t
 - **The `dev-workflows-documenting` skill keeps a short statement** of each rule a session needs while writing, and
   names the templates.
 - **The templates and the examples show each record,** as [the next section](#the-templates-and-the-examples) sets out.
-- **The proposal is kept as the maintainer wrote it.** Once both its halves are accepted, its text moves to
-  `docs/accepted/documentation-and-agent-work-proposal.md`, the name the structure's filename rule gives it, as the
+- **The proposal is kept as the maintainer wrote it,** in
+  `docs/proposals/documentation-and-agent-work-proposal.md`, the name the structure's filename rule gives it, as the
   record of what the standard was built from.
 
 ## The templates and the examples

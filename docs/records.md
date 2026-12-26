@@ -27,7 +27,7 @@ requests are among [the documents](#the-documents) below.
 - **A decision record a project kept before this form is restructured into it as the project takes the standard,**
   keeping identifiers, meaning, rationale, authorship, dates, alternatives, supersessions and inbound links, in two
   changes reviewed apart: the mechanical one, shown by a script to lose nothing, then the editorial one, as
-  [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. No
+  [the readable records design](proposals/readable-records-design.md#restructuring-an-old-record) sets out. No
   decision stays a row of a table, and the check fails a table whose header names a Decision column.
 - **A decision record over 50 entries or 64 KB has an index by area,** and a smaller one may have one.
 - **A project that keeps several decision records merges them into `docs/decisions.md`** as it adopts the standard, each
@@ -76,7 +76,7 @@ requests are among [the documents](#the-documents) below.
 - **A request** filed with another project, or answered for one, is recorded as [Requests](requesting.md) sets out.
 - **A large decision record has an index by area,** areas first: a short table of its areas at its top, and each
   area's titles, newest first, at its end, as
-  [the readable records design](accepted/readable-records-design.md#titles-anchors-and-the-index) sets out.
+  [the readable records design](proposals/readable-records-design.md#titles-anchors-and-the-index) sets out.
 - **Work agreed in a conversation is written into the roadmap** in the same session.
 
 ## The documents
@@ -85,6 +85,7 @@ Each document says what its title promises.
 
 | Document | Says | Leaves to another document |
 | --- | --- | --- |
+| A proposal | What's proposed: its design, its requirements and its constraints | Whether it was approved, which the decision record says, and its implementation, which the roadmap tracks |
 | A design | The design of an area: its concepts, how they relate, and the rules a change to the area keeps | The state of the code, what has been built, and what changed since |
 | An implementation plan | The steps that carry out a design, what landed at each, where it departed from the design, and what's open | The design itself, which it refers to |
 | The roadmap | Where the project stands and what comes next: each piece of agreed work with its state and time, the decisions open and the gaps | The design, the steps of a plan under way, and the detail of work done |
@@ -127,10 +128,10 @@ pins rather than copying them. It keeps a template of its own only for what's pa
 `1.0.0-rc.5` on. The change:
 
 1. moves the project's documents to [their places](#where-each-document-lives), with every link to them, an
-   absolute link into the repository at a branch included. A document of another type, such as a survey, goes by its
-   approval, as the table's other documents do, or to `docs/` where it's a general document;
+   absolute link into the repository at a branch included. A document of another type, such as a survey, goes to
+   `docs/proposals/` where it proposes something, or to `docs/` where it's a general document;
 2. writes the roadmap to the standard, as
-   [Moving to one roadmap](accepted/readable-records-design.md#moving-to-one-roadmap) sets out. Every item goes to its
+   [Moving to one roadmap](proposals/readable-records-design.md#moving-to-one-roadmap) sets out. Every item goes to its
    new home, wherever the old records keep it, and a state the records don't settle is marked *Unknown* for the
    maintainer, never inferred;
 3. writes the changelog's entries in categories;
@@ -154,27 +155,48 @@ A link from outside the repository names a release or a commit, so it keeps work
 
 **The five records take the form their templates give them, every entry included,** a published one too:
 `README.md`, `CHANGELOG.md`, `docs/decisions.md`, `docs/requests.md` and `docs/roadmap.md`, as
-[the record form design](accepted/record-form-design.md) sets out. A record kept in another form is converted as the
+[the record form design](proposals/record-form-design.md) sets out. A record kept in another form is converted as the
 project takes `1.0.0-rc.7`, in a commit of its own before its take. The tooling's `Convert-RecordForm` makes the
 mechanical part of the change, layout and labels alone, verifies that every entry's words stay and returns what's
 left for the session's hand.
 
+**Every proposal sits in `docs/proposals/` from `1.0.0-rc.7` on,** and the roadmap's progress table links each row's
+proposals. A project that keeps `docs/accepted/` or `docs/rejected/` moves them in the same commit before its take.
+`Convert-RecordForm` moves each file of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to
+`docs/proposals/rejected/`, with every link to them, and gives the progress table its Proposal column, each cell
+empty. The session then:
+
+1. moves each document the converter left because its new path holds one already, naming it by the subject and the
+   change it proposes, so neither is lost;
+2. links each row's proposals from the decisions that link them and the changelog entries that build on them;
+3. marks *Unknown* each cell the records don't settle, and puts the question under Needs a decision, linking the
+   proposal, for the maintainer. An approval or an implementation is never inferred.
+
 ### Where each document lives
 
-A document's directory says its approval, and its filename says its type and its subject.
+A document's directory says what kind of document it is, and its filename says its type and its subject.
 
 | Directory | Holds |
 | --- | --- |
-| `docs/` | General documents a reader consults regularly: guides, references, specifications, catalogs and the roadmap |
-| `docs/proposals/` | Designs, implementation plans and other documents awaiting a decision |
-| `docs/accepted/` | Accepted designs, implementation plans and other approved proposals |
-| `docs/rejected/` | Rejected documents worth keeping for their history |
-| `docs/templates/` | Templates that set each document type's structure and content |
-| `docs/examples/` | Worked examples of documents written to the standard |
+| `docs/` | General documents: guides, references, specifications, catalogs and the project's records |
+| `docs/proposals/` | Every proposal, design and implementation plan, whatever its approval or its implementation |
+| `docs/proposals/rejected/` | Rejected proposals worth keeping for their history |
+| `docs/templates/` | Reusable structures for each document type: its required content, its headings and its conventions |
+| `docs/examples/` | Completed examples of documents written to the standard |
+
+A proposal's place never says whether it was approved or built. Each record keeps its own part, and no other record
+repeats it:
+
+| Record | Says of a proposal |
+| --- | --- |
+| The proposal | What's proposed: its design, its requirements and its constraints |
+| [The decision record](#what-outlives-a-session) | Whether it was approved or rejected, when, by whom and why |
+| [The roadmap](#the-roadmap) | Its implementation: each row that builds it, the row's status and the version it goes in |
+| [The changelog](#the-changelog) | What each release delivered |
 
 - **A directory is made only once a document needs it,** and no other sits under `docs/`. A document is a file
   directly in its directory. A proposal of several files keeps them in one folder named by its subject, in
-  `docs/proposals/`, and once accepted each file goes where its type belongs.
+  `docs/proposals/` or `docs/proposals/rejected/`, and the folder stays together.
 - **The repository's own records stay at its root,** but for the decision record and the record of requests:
   `README.md`, `CHANGELOG.md` and `SECURITY.md`, and a history the project keeps of something of its own, named
   `<SUBJECT>-HISTORY.md`, such as `VERSION-HISTORY.md`. The decision record is `docs/decisions.md`, and the record of
@@ -185,24 +207,35 @@ A document's directory says its approval, and its filename says its type and its
   and a document keeps its name when it moves.
 - **A document that moves has every link to it updated** in the same change.
 
-The decision record holds every approval and every rejection, and a document's directory follows the decision:
+The decision record holds every approval and every rejection, and a proposal moves only once it's rejected:
 
-- **Proposed:** a new design, plan or other proposal goes to `docs/proposals/` and stays there until it's decided. A
-  proposal authorizes nothing.
-- **Accepted:** once the maintainer approves a document, it moves to `docs/accepted/`, in the change that records the
-  decision. Each document is accepted on its own.
-  - A change to an accepted document that needs approval is proposed in `docs/proposals/` under the same filename, and
-    replaces the accepted one once it's approved.
-  - Acceptance says nothing of whether building has started, finished or been released. The plan, the roadmap and
-    the changelog record those.
-- **Rejected:** a rejected document is kept only where it adds history the decision record lacks. It moves to
-  `docs/rejected/`, links the decision that rejected it, and is never current guidance. Otherwise it's removed.
-- **Deferred:** a deferred document stays where it is, and the roadmap records the deferral. Deferring an accepted
-  design keeps its approval, and deferring a proposal neither accepts nor rejects it.
+- **Proposed:** a new proposal, design or plan goes to `docs/proposals/`. Its place there never implies approval, and
+  a proposal authorizes nothing until a decision approves it.
+- **Approved:** an approved proposal stays where it is, and the decision that approves it links it. Each document is
+  approved on its own. Starting, finishing, deferring or releasing the work moves nothing: the roadmap and the
+  changelog record those.
+- **Amended:** a change to an approved proposal that needs approval is proposed in a document of its own in
+  `docs/proposals/`, named by the approved document's subject and the change, as `<subject>-<change>-proposal.md`, so
+  the approved version stays as it was approved. Once the change is approved, the approved document takes it in the
+  change that records the decision, and the amendment's document is removed. A rejected amendment goes as any
+  rejected proposal does.
+- **Rejected:** a rejected proposal is kept only where it adds history the decision record lacks. It moves to
+  `docs/proposals/rejected/`, the decision that rejected it links it, and it's never current guidance. Otherwise it's
+  removed.
+- **Deferred:** a deferred proposal stays where it is, and the roadmap records the deferral. Deferring an approved
+  proposal keeps its approval, and deferring a proposal neither approves nor rejects it.
 - **Completed:** a plan retires once its last step has landed, as [The documents](#the-documents) sets out. An
-  accepted design stays in `docs/accepted/` while the behavior it describes is current.
+  approved design stays while the behavior it describes is current.
 - **Superseded:** a superseded document says so at its top, links its replacement and the decision that replaced it,
-  and stays in `docs/accepted/` until it's removed.
+  and stays until it's removed.
+
+Every proposal stays traceable through the records, so a reader finds what was approved, what was built, what's still
+open and which versions delivered it:
+
+- **Each decision that approves or rejects a proposal links it,** where the proposal is kept.
+- **Each progress row whose work a proposal sets out links it** in the row's Proposal cell, and keeps the link once the
+  work is released. A proposal built across several releases is linked from the row of each.
+- **Each released row's work links its changelog entry,** as [The roadmap](#the-roadmap) sets out.
 
 ### The README
 
@@ -232,7 +265,7 @@ the maintainer to settle. A row of unknown status is open, so The work explains 
 
 | Section | Holds | Fields |
 | --- | --- | --- |
-| Progress | Every piece of agreed work, done and open, the done work first | # · Work · Release · Model time · Status |
+| Progress | Every piece of agreed work, done and open, the done work first | # · Work · Proposal · Release · Model time · Status |
 | Needs a decision | An open question the maintainer can answer | Question · Recommendation · What it affects |
 | The work | A heading for each open row of Progress, its number and its name, as `### 32. Records readable at size` | Two or three sentences: what it delivers, where it stands or what blocks it, and its links |
 | Outstanding work | A known gap the project agreed to close | Gap · What closes it · Dependency |
@@ -256,6 +289,9 @@ A status is a mark and a word, or *Unknown* during a migration:
 
 - **A row's number is kept for good and never reused,** so a link to it stays valid. Its work links the changelog
   entry once it's released.
+- **A row's Proposal links each proposal that sets out its work,** in `docs/proposals/`: the proposal its decision
+  approved, and each one its changelog entry builds on. The link stays once the work is released. A row whose work no
+  proposal sets out leaves the cell empty, and a migration marks *Unknown* a cell the records don't settle.
 - ***· Blocked* follows a status of work not done,** as *◐ Implementing · Blocked* does, never *Unknown*, and its
   explanation names the condition that unblocks it. A decision that affects one piece of work blocks no other.
 - **Model time is measured once the work is done,** through the tooling's `Measure-WorkTime` over the work's commits,
@@ -275,7 +311,7 @@ A status is a mark and a word, or *Unknown* during a migration:
   the primary session commits it to `dev`, and agents never change the roadmap, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 
-[The readable records design](accepted/readable-records-design.md#the-roadmap) sets out the roadmap in full.
+[The readable records design](proposals/readable-records-design.md#the-roadmap) sets out the roadmap in full.
 
 ### The changelog
 
@@ -318,16 +354,16 @@ Each event changes the records it reaches in the same change:
 | Event | Changes |
 | --- | --- |
 | An idea is raised | Its outcome goes under Proposed. A decision it needs now goes under Needs a decision, with its recommendation |
-| Work is agreed, before it starts | It takes a row in Progress, as ☐ Next or ☐ Later, with its explanation under The work, and a decision a later session must keep is recorded |
+| Work is agreed, before it starts | It takes a row in Progress, as ☐ Next or ☐ Later, linking its proposal where one sets out the work, with its explanation under The work, and a decision a later session must keep is recorded |
 | Design begins | Its row reads ◐ Designing, then ◐ Awaiting approval once its question is under Needs a decision |
-| A design is approved | The decision is recorded, and the design and its plan are written before building. Work scheduled for later reads ☐ Later, its explanation linking the design |
+| A design is approved | The decision is recorded, linking the design, which stays in `docs/proposals/`, and the design and its plan are written before building. Its row's Proposal links them. Work scheduled for later reads ☐ Later, its explanation linking the design |
 | Work starts | Its row reads ◐ Implementing |
 | A step lands | The plan marks it, and a change a consumer can notice joins the unreleased entry. The row's status stays until the work ends |
 | Building and its checks finish | The row reads ☑ On dev, with its measured model time, and loses its explanation. A finished plan retires, its reasoning and its open gaps moved first |
 | A candidate enters the release | The candidate command dates the changelog's entry as the release's first candidate is cut. A date alone doesn't prove publication |
 | A release is published | Its rows read ☑ Released, linking its changelog entry, the requests it answers are closed, and the header names it. An application's deployment is recorded when it happens |
 | Work is deferred | It moves to Deferred, with its reason and its trigger, and a row it held leaves Progress, its number unused. What already shipped is kept |
-| A proposal is rejected | The decision is recorded, and the proposal leaves the planned work for Rejected proposals |
+| A proposal is rejected | The decision is recorded, linking the proposal where it's kept in `docs/proposals/rejected/`, and the proposal leaves the planned work for Rejected proposals |
 | A decision changes | The old entry's line reads superseded, the two entries link each other, and the document that states the rule changes |
 
 ### The other documents
@@ -360,8 +396,8 @@ code and comments, so a fenced example never counts:
 - each document's place and filename, and that a plan has a design of its subject;
 - the README's four links, and that `docs/features-status.md` is gone where the roadmap holds what it held;
 - the roadmap's sections, in order, the columns of each section's first table, the progress table's statuses and
-  numbers, an explanation under The work for each open row and none for another, and each deferral's reason and
-  trigger;
+  numbers, each row's Proposal, which links proposals in `docs/proposals/`, reads *Unknown* or is empty, an
+  explanation under The work for each open row and none for another, and each deferral's reason and trigger;
 - the changelog's entries: at least one headed by its version, the unreleased entry, the one that reads
   *Unreleased*, written in categories, and each entry that uses a category holding the categories in order, none
   empty, with each breaking change's migration;
@@ -369,7 +405,7 @@ code and comments, so a fenced example never counts:
   line, the README's paragraph and its First use, Example and Project sections, each changelog entry's date line,
   categories, bold leads and migration sub-items, each decision's status line and fields, each request's heading,
   status line and fields, and the roadmap's done rows first and each released version's total row, as
-  [the record form design](accepted/record-form-design.md#the-form-of-each-record) sets out;
+  [the record form design](proposals/record-form-design.md#the-form-of-each-record) sets out;
 - the requests, `docs/requests.md`, and no `REQUESTS.md` at the root;
 - the decision record, `docs/decisions.md`, and no `DECISIONS.md` at the root, which holds each decided document's
   decision, and whose entries, every second-level heading but the Index and Decisions by area, each state one force,
@@ -385,15 +421,21 @@ It reads a link as the link check does: inline or by reference, its label wrappe
 link by the repository's address too. An entry's force and its **Supersedes:** link an entry as `[<title>](#<anchor>)`
 alone. It reads the Markdown documents alone, so it names a folder under `docs/` only where the folder holds one.
 
-A document in `docs/accepted/` or `docs/rejected/` that no decision links is named apart, as unrecorded, so the
-maintainer can decide it. Either fails the check. A pass says the records have their shape. Whether a migration is
+A proposal its records don't trace is named apart, as unrecorded, so the maintainer can decide it:
+
+- a rejected proposal that no decision links;
+- the proposal of a row that reads ◐ Implementing, ◐ Verifying, ☑ On dev or ☑ Released, where no decision links it;
+- a proposal outside `docs/proposals/rejected/` that nothing in the roadmap links.
+
+A link to any file of a proposal's own folder counts for the folder. A problem or an unrecorded proposal fails the
+check. A pass says the records have their shape. Whether a migration is
 right, a recommendation useful or a trigger real is a review's question.
 
 The check also reports advisory findings, where a reader may struggle: a large document with few headings, finished
 work in an active section, an active item without a link, a long explanation, and in the roadmap an opening over
-three sentences, a row whose work names its release, a row left *Unknown* and done rows that all give one model
-time. A finding never fails the check, as
-[Advisory findings](accepted/readable-records-design.md#advisory-findings) sets out.
+three sentences, a row whose work names its release, a row or a row's proposal left *Unknown*, and done rows that all
+give one model time. A finding never fails the check, as
+[Advisory findings](proposals/readable-records-design.md#advisory-findings) sets out.
 
 ## The writing standard
 

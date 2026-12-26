@@ -9,7 +9,7 @@
 ### Breaking changes
 
 - **Every project's five records take the form their templates give them, every entry included,** or the documents check
-  fails, as [the record form design](docs/accepted/record-form-design.md) sets out. The five are `README.md` and
+  fails, as [the record form design](docs/proposals/record-form-design.md) sets out. The five are `README.md` and
   `CHANGELOG.md` at the root, and `docs/roadmap.md`, `docs/decisions.md` and `docs/requests.md`: the decision record and
   the record of requests move into `docs`, and the check fails a `DECISIONS.md` or a `REQUESTS.md` at the root.
   Dev-Workflows' rules on requesting move to [`docs/requesting.md`](docs/requesting.md), so `docs/requests.md` holds its
@@ -40,13 +40,29 @@
     that holds it fixes the link where its documents check names it. Dev-Workflows' rules on requesting are
     `docs/requesting.md` from `1.0.0-rc.7`, so the take repoints every link to Dev-Workflows' `docs/requests.md`
     there: one without an anchor still resolves, to its record of requests, and no check names it.
+- **Every proposal sits in `docs/proposals/`, and the records trace it,** as
+  [Where each document lives](docs/records.md#where-each-document-lives) sets out. `docs/accepted/` and `docs/rejected/`
+  leave the structure, and the documents check fails either: an approved proposal stays where it was proposed, and a
+  rejected one worth keeping moves to `docs/proposals/rejected/`. The roadmap's progress table gains a Proposal column
+  after Work, `# · Work · Proposal · Release · Model time · Status`, whose cell links each proposal that sets out the
+  row's work, reads *Unknown*, or is empty. The check names as unrecorded a rejected proposal no decision links, the
+  proposal of a row in work or done that no decision links, and a proposal the roadmap doesn't link, a link to any
+  file of a proposal's own folder counting for the folder. A change to an approved proposal is proposed in a document
+  of its own, so the approved version stays.
+  - **Migration** — in the conversion's commit, `docs: take the records' template form`, `Convert-RecordForm` moves
+    each file of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/`, with
+    every link to them, and gives the progress table its Proposal column, each cell empty. Its worklist names a file
+    whose new path holds one already, which the session moves under a name of its own, so neither is lost, and each
+    link at a tag and each mention of an old path, as for the records. The session links each row's proposals from the
+    decisions that link them and the changelog entries that build on them, and marks *Unknown* a cell the records
+    don't settle, its question under Needs a decision for the maintainer.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `docs/decisions.md` over 50 entries or 64 KB with no index, and a table cell over
   400 characters of plain text in `docs/decisions.md` or `docs/roadmap.md`. Each was an advisory finding that failed
   nothing, so a record kept before the standard could pass unchanged.
   - **Migration** — in the commit that takes this release, or before it, restructure the record as
-    [Restructuring an old record](docs/accepted/readable-records-design.md#restructuring-an-old-record) sets out: each
+    [Restructuring an old record](docs/proposals/readable-records-design.md#restructuring-an-old-record) sets out: each
     table row an entry of its own, an index by area where the record is large, and each long cell's detail in the entry
     or the explanation it summarizes.
 - **A project's links into Dev-Workflows, its paths into a release's checkout and its calls of Dev-Workflows'
@@ -64,7 +80,7 @@
   project's commands and holds no token that writes. The publish job holds the token, runs none of the project's code,
   and publishes npm packages without their lifecycle scripts.
   - **Migration** — in the commit that takes this release, replace the nightly workflow's `tip-build` step with the two
-    jobs [the design's workflow](docs/accepted/two-job-tip-build-design.md#the-workflow) shows. The pack job holds
+    jobs [the design's workflow](docs/proposals/two-job-tip-build-design.md#the-workflow) shows. The pack job holds
     `contents: read` and calls `actions/tip-pack` with the same `version-command` and `pack-command`. The publish job
     needs it, runs on Linux, holds `packages: write` alone, and calls `actions/tip-publish` with the pack job's
     `version` and the `nuget`, `npm` and `token` inputs the step gave `tip-build`.
@@ -79,7 +95,7 @@
   and the `versioning` inputs of `actions/release-packages` and `actions/publish-packages`, are removed.
   - **Migration** — in the commit that takes this release, remove `packageVersioning` from `dev-workflows.json`, and
     render the release workflow again through the install command. A project that publishes packages under one version
-    takes up [Adoption](docs/accepted/package-versions-design.md#a-project-that-publishes-packages): each pack job runs
+    takes up [Adoption](docs/proposals/package-versions-design.md#a-project-that-publishes-packages): each pack job runs
     `actions/comparison-pass` and packs through its module, the job that gathers the packages runs
     `actions/release-manifest`, package validation compares each package with its own previous version, and the README
     points a host at `Update-ProductRelease`. A package that's to keep the product version keeps it in its files, and
@@ -107,7 +123,7 @@
   request 36.
 - **A project declares the fields its own rules require of a decision** in `dev-workflows.json`, as
   `"records": { "decisionFields": ["Legal documents"] }`, and the documents check allows each after Supersedes, once,
-  as [The decision record](docs/accepted/record-form-design.md#the-decision-record) sets out. Answers request 39.
+  as [The decision record](docs/proposals/record-form-design.md#the-decision-record) sets out. Answers request 39.
 
 - **The work watchdog finds work in flight that stopped moving,** through `Watch-Work`, which a session runs in the
   background, as [the work watchdog](README.md#the-work-watchdog) sets out: a CI job of a watched project whose step
@@ -119,7 +135,7 @@
 ### Changed behavior
 
 - **`Remove-Leftover` removes a merged branch on a retention of its own,** as
-  [A branch's retention](docs/accepted/cleanup-design.md#a-branchs-retention) sets out: a local branch 24 hours after
+  [A branch's retention](docs/proposals/cleanup-design.md#a-branchs-retention) sets out: a local branch 24 hours after
   its tip came onto the remote's `dev` and it last moved, where it waited seven days from its last move, and a remote
   branch 21 days after, where it waited seven. A branch counts as merged only where every commit on it is reachable
   from `dev`, so one whose commits reached `dev` only as equivalent patches stays until a session removes it. A tip a
@@ -128,22 +144,22 @@
   remote's `dev` too, so a `dev` that moved keeps it.
 - **The package fingerprint's algorithm is version 2,** which reads whether each dependency on the project's own
   packages is a declared pin. A project publishes every package once, in its first release taken with this release,
-  as [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out: each for the reason `algorithm`
+  as [Fingerprints](docs/proposals/package-versions-design.md#fingerprints) sets out: each for the reason `algorithm`
   where its baseline has a release manifest, or `first` where it has none.
 - **A package's fingerprint reads each documentation link into the project's own repository at the release's tag as
   version-neutral,** as
-  [Documentation links at the release's tag](docs/accepted/package-versions-design.md#documentation-links-at-the-releases-tag)
+  [Documentation links at the release's tag](docs/proposals/package-versions-design.md#documentation-links-at-the-releases-tag)
   sets out, so a package whose README only moves its links to the next release is carried forward. The published
   package, its digest and the documents check are unchanged.
 - **A release that changes no package publishes none,** as
-  [A release with nothing to publish](docs/accepted/package-versions-design.md#a-release-with-nothing-to-publish) sets
+  [A release with nothing to publish](docs/proposals/package-versions-design.md#a-release-with-nothing-to-publish) sets
   out, where it was refused. Its release manifest carries every package forward, the release command's result says
   so, and its GitHub release's notes say it publishes no package.
 - **The comparison pass checks out its builds beside the project's checkout,** in the folder that holds it, so a build
   that reads a repository checked out beside the project resolves there too, as
-  [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out.
+  [Fingerprints](docs/proposals/package-versions-design.md#fingerprints) sets out.
 - **A pre-test's NuGet configuration is read and written through the NuGet of the .NET SDK the consumer's folder
-  selects,** in a PowerShell of its own, as [the pre-test configuration's design](docs/accepted/pre-test-nuget-configuration-design.md)
+  selects,** in a PowerShell of its own, as [the pre-test configuration's design](docs/proposals/pre-test-nuget-configuration-design.md)
   sets out. The file holds what the consumer's restore reads: of two sources of one name, the one at the higher
   protocol version, and a setting two files give under keys in different cases, under each key. A configuration NuGet
   refuses fails the pre-test with NuGet's message, as it fails the restore. Each value keeps the `%NAME%` references
@@ -164,7 +180,7 @@
 - **The lowest runtime a project declares is one its CI tests,** or the project raises what it declares to the lowest
   version CI tests, as [Platforms](docs/verification.md#platforms) sets out.
 - **`Measure-WorkTime` counts a piece of work from where it starts, branch by branch,** as
-  [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. A branch's first
+  [Measuring model time](docs/proposals/readable-records-design.md#measuring-model-time) sets out. A branch's first
   commit counts from the commit it was made from, where that one came within the hour before, rather than as a flat
   15 minutes, and branches worked side by side count apart, so two agents' work counts each agent's time. Answers
   request 37.
@@ -223,7 +239,7 @@
 Taking this release, every project holds its documents and records to the documentation standard, in their readable
 form, and meets it once it migrates as each change says. The changes give a project one document that tracks progress,
 and a decision record whose every entry says whether it holds, as
-[the readable records design](docs/accepted/readable-records-design.md#compatibility) sets out.
+[the readable records design](docs/proposals/readable-records-design.md#compatibility) sets out.
 
 - **The documents check always holds a repository to the documentation standard,** as
   [The check](docs/records.md#the-check) sets out. `actions/documents`, its `Test-Document.ps1` and
@@ -242,7 +258,7 @@ and a decision record whose every entry says whether it holds, as
   the roadmap's Next and Later, and the check fails where the features status remains.
   [The template](docs/templates/roadmap.md) and [the example](docs/examples/roadmap.md) show it.
   - **Migration** — move each item to the roadmap, wherever the old records keep it, as
-    [Moving to one roadmap](docs/accepted/readable-records-design.md#moving-to-one-roadmap) sets out, marking a state
+    [Moving to one roadmap](docs/proposals/readable-records-design.md#moving-to-one-roadmap) sets out, marking a state
     no record settles *Unknown*. Then remove `docs/features-status.md` and each document the roadmap replaces, and
     re-point each link to them, asking each project that links them at a branch to re-point its own.
 - **The README gives four links,** Roadmap, Changelog, Decisions and Requests, where it gave five.
@@ -329,7 +345,7 @@ and a decision record whose every entry says whether it holds, as
 - **The work registry,** `.sandbox/.registry`, records each `.sandbox` item's registration, identity, holds and
   completions. `New-WorkItem`, `Enter-WorkItem`, `Exit-WorkItem`, `Complete-WorkItem` and `Get-WorkItem` make, hold,
   release, complete and list items, as [Work items](docs/agents.md#work-items) and
-  [the work registry design](docs/accepted/work-registry-design.md) set out. `New-WorkItem -Clone` makes a reference
+  [the work registry design](docs/proposals/work-registry-design.md) set out. `New-WorkItem -Clone` makes a reference
   clone the cleanup removes while it reaches no commit beyond the ones it was made with.
 - **`Invoke-PreTest`** pre-tests a candidate from the producer's session, in a clone of a consumer whose `dev` tip
   holds a check map: it takes the candidate there the way the consumer takes releases, runs the consumer's affected
@@ -337,7 +353,7 @@ and a decision record whose every entry says whether it holds, as
   [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, by their author times,
   counting the first commit and each after a gap of more than an hour as a fresh start of 15 minutes, as
-  [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. The roadmap's Model
+  [Measuring model time](docs/proposals/readable-records-design.md#measuring-model-time) sets out. The roadmap's Model
   time column records it.
 - **The documents check reports advisory findings** where a reader may struggle: a long table cell, a large document
   with few headings, a large decision record without an index, finished work in an active section, an active item
@@ -358,7 +374,7 @@ and a decision record whose every entry says whether it holds, as
   [affected set](docs/verification.md#the-affected-set) from the project's check map, `.config/checks.json`: the
   checks that run always and those the change reaches. A check whose inputs match a pass recorded on the machine is
   skipped, and what a wide change can't run on the machine is left to its integration run, as
-  [the affected set's design](docs/accepted/affected-set-design.md) sets out. Answers request 15.
+  [the affected set's design](docs/proposals/affected-set-design.md) sets out. Answers request 15.
 - **`Remove-Leftover` removes the release checkouts no install pins** from the machine's Dev-Workflows home. The
   install command writes a pin record for each folder it installs instructions in, and the automation sync command
   one for the releases it reads, through `Set-ReleasePin`. A checkout no record names, untouched for the window and
@@ -471,7 +487,7 @@ changes. Answers requests 22 to 25 and 27.
 Taking this release, a project follows three new project rules, and meets them once it migrates as each one says.
 They affect every project that takes this release. They give every project one way of working with worktrees, keep a
 worktree from holding a permanent branch, and keep a long-lived slot from being removed, as
-[the cleanup design](docs/accepted/cleanup-design.md#compatibility) sets out.
+[the cleanup design](docs/proposals/cleanup-design.md#compatibility) sets out.
 
 - **A linked worktree never checks out a permanent branch,** `dev`, `candidate`, `main` or a `release/X.Y`, where a
   linked worktree could check out any branch before. It works on a branch of its own, or detached at a commit.
@@ -631,7 +647,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
     one already in brackets, since the release pass's target can run first in a multi-targeted project's outer build.
   - A project that leaves the setting out, or sets it to `single`, releases as before.
 - **A project publishes its packages to the destinations its `dev-workflows.json` lists in `publishing`,** as
-  [Publishing](docs/accepted/publishing-design.md) sets out: NuGet servers, GitHub Packages and npm registries of its own, or
+  [Publishing](docs/proposals/publishing-design.md) sets out: NuGet servers, GitHub Packages and npm registries of its own, or
   nuget.org and the npm registry where it lists none, as before.
   - The project's `.github/workflows/release.yml` is Dev-Workflows' release workflow template, rendered from the values
     `dev-workflows.json` gives in `release`, as [The release workflow](README.md#the-release-workflow) sets out. The

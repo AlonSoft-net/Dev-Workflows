@@ -219,11 +219,11 @@ A project keeps its documents and records as
 [The documentation standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.7/docs/records.md#the-documentation-standard)
 sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.7/docs/templates/README.md):
 
-- **Each document in its place.** A design, a plan or another proposal is in `docs/proposals/` until it's decided,
-  then in `docs/accepted/`, or in `docs/rejected/` where it's worth keeping. A general document is at the root of
-  `docs/`. A design, a plan or a specification is named `<subject>-design.md`, `<subject>-implementation-plan.md` or
-  `<subject>-specification.md`. It moves in the change that records the decision, with every link to it, and its
-  folder never stands in for the decision.
+- **Each document in its place.** A design, a plan or another proposal is in `docs/proposals/` whatever is decided,
+  and a rejected one worth keeping in `docs/proposals/rejected/`. A general document is at the root of `docs/`. A
+  design, a plan or a specification is named `<subject>-design.md`, `<subject>-implementation-plan.md` or
+  `<subject>-specification.md`. A proposal's place never says its status: the decision that approves or rejects it
+  links it, and the roadmap's Proposal column links it from each row that builds it, once released too.
 - **The README's four links:** Roadmap, Changelog, Decisions and Requests.
 - **The roadmap:** Progress, Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals,
   each its table or *None*. Progress is a table of # · Work · Release · Model time · Status. A status is ☑ Released,

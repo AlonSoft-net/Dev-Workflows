@@ -38,6 +38,9 @@ $script:MovedRecord = [ordered]@{
 }
 $script:HistoryRecordPattern = '^[A-Z0-9]+(?:-[A-Z0-9]+)*-HISTORY\.md$'
 
+# The folders of the documentation structure before 1.0.0-rc.7, each with the folder its documents belong in now.
+$script:RetiredFolder = [ordered]@{ 'docs/accepted' = 'docs/proposals'; 'docs/rejected' = 'docs/proposals/rejected' }
+
 # The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
 # reads them: the CommonMark parser PowerShell ships. Each with the indexes of its first and last lines, the first word
 # of a fenced block's info string, and each line it holds, with its index and its text past the markers of the lists
@@ -2105,12 +2108,16 @@ function Get-RecordFormProblem {
 
                 $releaseAt = [array]::IndexOf($header, 'Release')
                 $workAt = [array]::IndexOf($header, 'Work')
+                $proposalAt = [array]::IndexOf($header, 'Proposal')
                 $timeAt = [array]::IndexOf($header, 'Model time')
                 $statusAt = $header.Count - 1
 
                 if ($header.Count -eq 0 -or $header[0] -cne '#' -or $releaseAt -lt 0 -or $workAt -lt 0 -or $timeAt -lt 0 -or $header[-1] -cne 'Status') {
                     break
                 }
+
+                # A total row as the template gives it, its version first and its hours in the model time's column.
+                $totalOf = { param([string] $Release) '|' + (@(for ($column = 0; $column -lt $header.Count; $column++) { if ($column -eq 0) { " **$Release** " } elseif ($column -eq $timeAt) { ' **<hours>** ' } else { ' ' } }) -join '|') + '|' }
 
                 $cellOf = { param($row, $at) if ($row.Cells.Count -gt $at) { $row.Cells[$at] } else { '' } }
                 $seenOpen = $false
@@ -2146,12 +2153,16 @@ function Get-RecordFormProblem {
                         $isTotal = $next -and (& $cellOf $next 0) -cmatch '^\*\*.+\*\*$' -and (ConvertTo-PlainText -Text (& $cellOf $next 0)) -ceq $release
 
                         if (-not $isSameRelease -and -not $isTotal) {
-                            & $problem "docs/roadmap.md:$line's row $number ends the rows of $release, released, without its total row, | **$release** | | | **<hours>** | |"
+                            & $problem "docs/roadmap.md:$line's row $number ends the rows of $release, released, without its total row, $(& $totalOf $release)"
                         }
                     }
 
                     if ($status -match 'Unknown') {
                         & $finding "docs/roadmap.md:$line's row $number is left Unknown, for the maintainer to settle"
+                    }
+
+                    if ($proposalAt -ge 0 -and (& $cellOf $row $proposalAt) -cmatch '^\*?Unknown\*?$') {
+                        & $finding "docs/roadmap.md:$line's row $number leaves its proposal Unknown, for the maintainer to settle"
                     }
 
                     if ($release -and $work.Contains($release)) {
@@ -2243,7 +2254,7 @@ function Get-DocumentFinding {
         $numberColumn = [array]::IndexOf(@($table.Header), '#')
         $workColumn = [array]::IndexOf(@($table.Header), 'Work')
         $statusColumn = [array]::IndexOf(@($table.Header), 'Status')
-        $detailPattern = '(?i)(-design|-implementation-plan|-plan)\.md(#|$)|(^|/)(DECISIONS|REQUESTS)\.md(#|$)'
+        $detailPattern = '(?i)(-design|-implementation-plan|-plan)\.md(#|$)|(^|/)(DECISIONS|REQUESTS)\.md(#|$)|(^|/)proposals/'
 
         if ($numberColumn -ge 0 -and $statusColumn -ge 0) {
             foreach ($row in $table.Rows | Where-Object { $_.Count -gt [Math]::Max($numberColumn, $statusColumn) }) {
@@ -2277,18 +2288,21 @@ function Test-DocumentStandard {
     Reads the Markdown documents under the root, past the folders excluded, as Test-DocumentLink reads them, outside
     their code blocks and HTML comments, and checks:
 
-    - The structure: docs holds no folder but proposals, accepted, rejected, templates and examples, and none of them
-      nests another but a proposal's own folder in proposals. A design or an implementation plan sits in proposals,
-      accepted or rejected, never at the root of docs, and the roadmap sits at the root. Each document in those three is
-      named in lowercase words joined by hyphens, and an implementation plan has a design of its subject. A design, an
-      implementation plan or a specification names its subject, as <subject>-design.md does.
+    - The structure: docs holds no folder but proposals, templates and examples, and none of them nests another but
+      proposals: its rejected folder, and a folder of a proposal of several files, in proposals or in its rejected
+      folder. docs/accepted and docs/rejected, the folders before 1.0.0-rc.7, are named for where their documents go.
+      A design or an implementation plan sits in docs/proposals, never at the root of docs, and the roadmap sits at
+      the root. Each document directly in docs/proposals or its rejected folder is named in lowercase words joined by
+      hyphens, and an implementation plan has a design of its subject there. A design, an implementation plan or a
+      specification names its subject, as <subject>-design.md does.
     - The README gives a link labeled Roadmap, Changelog, Decisions and Requests, an image aside.
     - docs/roadmap.md holds its seven sections in order, and docs/features-status.md, which it replaces, is gone. Its
       Needs a decision, Outstanding work and Deferred each hold their table with its columns, None or Unknown, and each
       deferral gives its reason and the trigger that reopens it. Its Progress holds None, Unknown or its table, with
-      the columns #, Work, Release, Model time and Status, and Person estimate optional after Release. Each row has a
-      number used once and a status from the standard's list, which " · Blocked" may follow where the work isn't done,
-      or Unknown, where a migration found no record of the state, which counts as not done. A subtotal row, its first
+      the columns #, Work, Proposal, Release, Model time and Status, and Person estimate optional after Release. Each
+      row has a number used once and a status from the standard's list, which " · Blocked" may follow where the work
+      isn't done, or Unknown, where a migration found no record of the state, which counts as not done. Its Proposal
+      is empty, Unknown, or links its proposals, each relative link into docs/proposals. A subtotal row, its first
       cell bold, has neither a number nor a status. Each row not done has a heading in The work, its number and its
       name, and each heading there names a row not done.
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
@@ -2345,8 +2359,12 @@ function Test-DocumentStandard {
         deferred or rejected one gives Answered in.
       - The roadmap's done rows come first, and each released version's rows are followed by its total row.
 
-    Each document in docs/accepted or docs/rejected is held apart to a decision in docs/decisions.md that links it,
-    and one no decision links is named as unrecorded. A document's folder is never read as its approval.
+    Apart from those, each proposal is held to the records that trace it, and one they don't is named as unrecorded:
+    a proposal in docs/proposals/rejected to a decision in docs/decisions.md that links it, every other proposal to an
+    entry of docs/roadmap.md that links it, and the proposal a progress row links once its work is under way or done,
+    ◐ Implementing, ◐ Verifying, ☑ On dev or ☑ Released, to a decision that links it. A proposal is a document
+    directly in docs/proposals or its rejected folder, or a folder of several files there, which a link to any of
+    them counts for. A document's folder is never read as its approval.
 
     It gives the advisory findings apart too, where a reader may struggle, which fail nothing:
 
@@ -2390,24 +2408,43 @@ function Test-DocumentStandard {
     $linesOf = { param($name) Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath $name))) }
     $linksOf = { param($name) Get-MarkdownLink -Line @(& $linesOf $name) }
 
-    # The structure. A link from a decision counts wherever it points in the document, its anchor aside.
-    $folders = 'proposals', 'accepted', 'rejected', 'templates', 'examples'
-    $lifecycle = 'proposals', 'accepted', 'rejected'
+    # The structure. A link counts wherever it points in the document, its anchor aside.
+    $folders = 'proposals', 'templates', 'examples'
     $strayFolders = [System.Collections.Generic.HashSet[string]]::new()
-    $decided = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
-    # A relative link resolves from the decision record's folder, and one into the repository's address from its root.
-    if ($names -ccontains 'docs/decisions.md') {
-        foreach ($link in & $linksOf 'docs/decisions.md') {
-            $own = [regex]::Match($link.Target, $script:RepositoryLinkPattern, 'IgnoreCase')
-            $isOwn = $Repository -and $own.Success -and $own.Groups['repository'].Value -ieq $Repository
-            $target = if ($isOwn) { $own.Groups['path'].Value } else { ($link.Target -split '[?#]', 2)[0] }
+    # The path a link of a record in docs points at, in full: a relative link resolves from docs, and one into the
+    # repository's address from its root. Nothing for a link elsewhere.
+    $targetOf = {
+        param([string] $Target)
 
-            if ($target -and $target -notmatch '^[a-z][a-z0-9+.-]*:') {
-                $from = if ($isOwn -or $target.StartsWith('/')) { $rootPath } else { Join-Path $rootPath 'docs' }
-                $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $from ([uri]::UnescapeDataString($target.TrimStart('/'))))))
-            }
+        $own = [regex]::Match($Target, $script:RepositoryLinkPattern, 'IgnoreCase')
+        $isOwn = $Repository -and $own.Success -and $own.Groups['repository'].Value -ieq $Repository
+        $path = if ($isOwn) { $own.Groups['path'].Value } else { ($Target -split '[?#]', 2)[0] }
+
+        if ($path -and $path -notmatch '^[a-z][a-z0-9+.-]*:') {
+            $from = if ($isOwn -or $path.StartsWith('/')) { $rootPath } else { Join-Path $rootPath 'docs' }
+            [System.IO.Path]::GetFullPath((Join-Path $from ([uri]::UnescapeDataString($path.TrimStart('/')))))
         }
+    }
+    $linkedFrom = {
+        param([string] $Name)
+
+        $linked = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        if ($names -ccontains $Name) { foreach ($link in & $linksOf $Name) { foreach ($path in & $targetOf $link.Target) { $null = $linked.Add($path) } } }
+        , $linked
+    }
+    $decided = & $linkedFrom 'docs/decisions.md'
+
+    # Each proposal, a document directly in docs/proposals or its rejected folder, or a folder of several files there,
+    # by its name and its full path, and whether a link counts for it: one to it, or to anything in its folder.
+    $proposals = [ordered]@{}
+    $proposalsPath = [System.IO.Path]::GetFullPath((Join-Path $rootPath 'docs/proposals'))
+    $isLinked = {
+        param([object] $Proposal, [System.Collections.Generic.HashSet[string]] $Linked)
+
+        if (-not $Proposal.IsFolder) { return $Linked.Contains($Proposal.Path) }
+        foreach ($path in $Linked) { if ($path.TrimEnd('\', '/') -ieq $Proposal.Path -or $path.StartsWith($Proposal.Path + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { return $true } }
+        $false
     }
 
     # Each of the two records a project kept at the root before 1.0.0-rc.7 sits in docs.
@@ -2429,7 +2466,7 @@ function Test-DocumentStandard {
         if ($parts.Count -eq 1) {
             if ($file -cmatch '(?:^|-)(?<type>design|implementation-plan)\.md$') {
                 $type = if ($Matches['type'] -ceq 'design') { 'a design' } else { 'an implementation plan' }
-                $problems.Add("$name is $type, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs")
+                $problems.Add("$name is $type, which sits in docs/proposals, never at the root of docs")
             }
 
             if ($file -cmatch '^(?:design|implementation-plan|specification)\.md$') {
@@ -2441,43 +2478,64 @@ function Test-DocumentStandard {
 
         $folder = $parts[0]
 
+        if ($script:RetiredFolder.Contains("docs/$folder")) {
+            if ($strayFolders.Add($folder)) {
+                $problems.Add("docs/$folder is a folder the structure no longer has: its documents belong in $($script:RetiredFolder["docs/$folder"]), where Convert-RecordForm moves them")
+            }
+
+            continue
+        }
+
         if ($folders -cnotcontains $folder) {
             if ($strayFolders.Add($folder)) {
-                $problems.Add("docs/$folder isn't one of the structure's folders: proposals, accepted, rejected, templates and examples")
+                $problems.Add("docs/$folder isn't one of the structure's folders: proposals, templates and examples")
             }
 
             continue
         }
 
-        if ($parts.Count -gt 2) {
-            if ($folder -cne 'proposals' -or $parts.Count -gt 3) {
-                $problems.Add("$name nests a folder in docs/$folder, which holds its documents directly$(if ($folder -ceq 'proposals') { ', apart from a proposal''s own folder' })")
-            }
-
+        if ($folder -cne 'proposals') {
+            if ($parts.Count -gt 2) { $problems.Add("$name nests a folder in docs/$folder, which holds its documents directly") }
             continue
         }
 
-        if ($lifecycle -ccontains $folder) {
-            if ($file -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*\.md$') {
-                $problems.Add("$name isn't named in lowercase words joined by hyphens")
-            }
-            elseif ($file -ceq 'roadmap.md') {
-                $problems.Add("$name is a general document, which sits at the root of docs")
-            }
-            elseif ($file -cmatch '^(?:design|implementation-plan|specification)\.md$') {
-                $problems.Add("$name names no subject, where it's named <subject>-$file")
-            }
-            elseif ($file -cmatch '^(?<subject>.+)-implementation-plan\.md$') {
-                $design = "$($Matches['subject'])-design.md"
+        # In docs/proposals: its documents and its rejected folder's, and a folder of a proposal of several files in
+        # either.
+        $isRejected = $parts.Count -gt 2 -and $parts[1] -ceq 'rejected'
+        $depth = if ($isRejected) { 3 } else { 2 }
 
-                if (-not @($lifecycle | Where-Object { $names -ccontains "docs/$_/$design" })) {
-                    $problems.Add("$name has no design of its subject, $design")
-                }
-            }
+        if ($parts.Count -gt $depth + 1) {
+            $problems.Add("$name nests a folder in a proposal's own folder, which holds its documents directly")
+            continue
+        }
 
-            if ($folder -cne 'proposals' -and -not $decided.Contains([System.IO.Path]::GetFullPath((Join-Path $rootPath $name)))) {
-                $unrecorded.Add("$name is in docs/$folder, and no decision in docs/decisions.md links it")
+        $isFolder = $parts.Count -eq $depth + 1
+        $proposalName = "docs/$(@($parts | Select-Object -First $depth) -join '/')"
+        if (-not $proposals.Contains($proposalName)) { $proposals[$proposalName] = [pscustomobject]@{ Name = $proposalName; Path = [System.IO.Path]::GetFullPath((Join-Path $rootPath $proposalName)); IsFolder = $isFolder; IsRejected = $isRejected } }
+        if ($isFolder) { continue }
+
+        if ($file -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*\.md$') {
+            $problems.Add("$name isn't named in lowercase words joined by hyphens")
+        }
+        elseif ($file -ceq 'roadmap.md') {
+            $problems.Add("$name is a general document, which sits at the root of docs")
+        }
+        elseif ($file -cmatch '^(?:design|implementation-plan|specification)\.md$') {
+            $problems.Add("$name names no subject, where it's named <subject>-$file")
+        }
+        elseif ($file -cmatch '^(?<subject>.+)-implementation-plan\.md$') {
+            $design = "$($Matches['subject'])-design.md"
+
+            if ($names -cnotcontains "docs/proposals/$design" -and $names -cnotcontains "docs/proposals/rejected/$design") {
+                $problems.Add("$name has no design of its subject, $design")
             }
+        }
+    }
+
+    # A rejected proposal is kept for its history, so the decision that rejected it links it.
+    foreach ($proposal in $proposals.Values | Where-Object IsRejected) {
+        if (-not (& $isLinked $proposal $decided)) {
+            $unrecorded.Add("$($proposal.Name) is a rejected proposal, and no decision in docs/decisions.md links it")
         }
     }
 
@@ -2559,18 +2617,22 @@ function Test-DocumentStandard {
         # aside, and a heading in The work for each row not done, naming no other.
         $open = [System.Collections.Generic.Dictionary[string, string]]::new()
         $numbers = [System.Collections.Generic.HashSet[string]]::new()
+        $proposalCells = [System.Collections.Generic.List[object]]::new()
         $progress = @($sections | Where-Object { $_.Title -ceq 'Progress' } | Select-Object -First 1)
 
         if ($progress.Count -eq 1) {
             $table = Get-SectionTable -Section $progress[0]
-            $required = @('#', 'Work', 'Release', 'Model time', 'Status')
-            $optional = @('#', 'Work', 'Release', 'Person estimate', 'Model time', 'Status')
+            $required = @('#', 'Work', 'Proposal', 'Release', 'Model time', 'Status')
+            $optional = @('#', 'Work', 'Proposal', 'Release', 'Person estimate', 'Model time', 'Status')
 
             if (-not $table.IsNone -and -not $table.IsUnknown) {
                 $header = $table.Header -join "`n"
 
                 if ($header -cne ($required -join "`n") -and $header -cne ($optional -join "`n")) {
-                    $problems.Add("docs/roadmap.md's Progress holds neither its table, with the columns $($required -join ', '), Person estimate optional after Release, nor None")
+                    # A table of the form before 1.0.0-rc.7 lacks the Proposal column alone.
+                    $withoutProposal = { param([string[]] $Columns) @($Columns | Where-Object { $_ -cne 'Proposal' }) -join "`n" }
+                    $isBefore = $table.Header -cnotcontains 'Proposal' -and ($header -ceq (& $withoutProposal $required) -or $header -ceq (& $withoutProposal $optional))
+                    $problems.Add("docs/roadmap.md's Progress holds neither its table, with the columns $($required -join ', '), Person estimate optional after Release, nor None$(if ($isBefore) { ': it has no Proposal column after Work, which Convert-RecordForm adds' })")
                 }
                 else {
                     $statusAt = $table.Header.Count - 1
@@ -2596,6 +2658,7 @@ function Test-DocumentStandard {
                             $problems.Add("docs/roadmap.md's Progress numbers two rows $number, where a number is used once")
                         }
 
+                        $proposalCells.Add([pscustomobject]@{ Number = $number; Status = $status; Cell = $(if ($row.Count -gt 2) { $row[2] } else { '' }) })
                         $statusMatch = [regex]::Match($status, $statusPattern)
 
                         if (-not $statusMatch.Success) {
@@ -2635,6 +2698,48 @@ function Test-DocumentStandard {
 
         foreach ($number in $open.Keys | Where-Object { -not $explained.Contains($_) }) {
             $problems.Add("docs/roadmap.md's row $number, $($open[$number]), is open and has no explanation in The work")
+        }
+
+        # Each row's proposals: none, Unknown, or the links a relative one of which points into docs/proposals. A row
+        # whose work is under way or done links proposals a decision approved, so a decision links each.
+        foreach ($row in $proposalCells) {
+            $cell = $row.Cell.Trim()
+            if (-not $cell -or $cell -cmatch '^\*?Unknown\*?$') { continue }
+
+            $links = @(Get-MarkdownLink -Line @($cell) | Where-Object { -not $_.Image })
+
+            if ($links.Count -eq 0) {
+                $problems.Add("docs/roadmap.md's row $($row.Number) gives '$cell' as its proposal, where the cell links its proposals, reads Unknown, or is empty")
+                continue
+            }
+
+            foreach ($link in $links) {
+                $path = & $targetOf $link.Target
+                if (-not $path) { continue }
+
+                if (-not $path.StartsWith($proposalsPath + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $problems.Add("docs/roadmap.md's row $($row.Number) links $($link.Target) as its proposal, where a proposal sits in docs/proposals")
+                    continue
+                }
+
+                if ($row.Status -cnotmatch '^(?:◐ Implementing|◐ Verifying|☑ On dev|☑ Released)') { continue }
+                $linked = [System.Collections.Generic.HashSet[string]]::new([string[]] @($path), [System.StringComparer]::OrdinalIgnoreCase)
+
+                foreach ($proposal in $proposals.Values | Where-Object { & $isLinked $_ $linked }) {
+                    if (-not (& $isLinked $proposal $decided)) {
+                        $unrecorded.Add("$($proposal.Name) is the proposal of docs/roadmap.md's row $($row.Number), which reads $($row.Status), and no decision in docs/decisions.md links it")
+                    }
+                }
+            }
+        }
+    }
+
+    # Every proposal not rejected is on the roadmap, in a row's proposals or wherever its entries link it.
+    $onRoadmap = & $linkedFrom 'docs/roadmap.md'
+
+    foreach ($proposal in $proposals.Values | Where-Object { -not $_.IsRejected }) {
+        if (-not (& $isLinked $proposal $onRoadmap)) {
+            $unrecorded.Add("$($proposal.Name) is a proposal no entry of docs/roadmap.md links")
         }
     }
 
@@ -3593,7 +3698,7 @@ function ConvertTo-ChangelogForm {
 
 # Each run of a released version's rows in a roadmap's progress table, from the table's lines: the line the run ends
 # at, the version, whether a total row follows it, and its total row as the template gives it,
-# | **<release>** | | | **<hours>** | |, the sum of the rows' model times, or nothing where a row gives no measured
+# | **<release>** | | | | **<hours>** | |, the sum of the rows' model times, or nothing where a row gives no measured
 # time, such as 4.2 h, or where the version's rows stand apart in more than one run, which no one run's sum totals.
 function Read-ReleaseRun {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
@@ -3648,10 +3753,22 @@ function Read-ReleaseRun {
     }
 }
 
-# A roadmap in its template's form, as far as its lines can be rewritten without a reader: in each group of its
-# progress table's rows, the rows up to a total row, the done rows first, each released version's total row where its
-# rows end without one and each gives a measured time, and its navigation line, the version on dev
-# read from the changelog's unreleased entry where the roadmap gives none.
+# A table row with a cell put after the one at the index given, its other cells as the row gives them. A row of a table
+# with no pipe before its first cell takes it the same way.
+function Add-TableCell {
+    param([Parameter(Mandatory)] [string] $Row, [Parameter(Mandatory)] [int] $After, [Parameter(Mandatory)] [AllowEmptyString()] [string] $Cell)
+
+    $pipes = @([regex]::Matches($Row, '(?<!\\)\|') | ForEach-Object { $_.Index })
+    $at = $After + $(if ($Row.TrimStart().StartsWith('|')) { 1 } else { 0 })
+    if ($at -ge $pipes.Count) { return "$($Row.TrimEnd()) $(if ($Cell) { "$Cell " })|" }
+    $Row.Substring(0, $pipes[$at] + 1) + " $(if ($Cell) { "$Cell " })|" + $Row.Substring($pipes[$at] + 1)
+}
+
+# A roadmap in its template's form, as far as its lines can be rewritten without a reader: its progress table's
+# Proposal column after Work, its cells empty for the session; in each group of its progress table's rows, the rows up
+# to a total row, the done rows first, each released version's total row where its rows end without one and each
+# gives a measured time, and its navigation line, the version on dev read from the changelog's unreleased entry where
+# the roadmap gives none.
 function ConvertTo-RoadmapForm {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
 
@@ -3663,6 +3780,30 @@ function ConvertTo-RoadmapForm {
             $output.AddRange([string[]] $unit.Lines)
             continue
         }
+
+        # The Proposal column goes after Work in each of the section's tables that has none, in every row of the table,
+        # so the session links each row's proposals.
+        $lines = [string[]] @($unit.Lines)
+
+        for ($headerAt = 0; $headerAt + 1 -lt $lines.Count; $headerAt++) {
+            if (-not $lines[$headerAt].Trim().StartsWith('|') -or -not $lines[$headerAt + 1].Trim().StartsWith('|')) { continue }
+            if ($headerAt -gt 0 -and $lines[$headerAt - 1].Trim().StartsWith('|')) { continue }
+
+            $columns = Split-TableRow -Row $lines[$headerAt]
+            $workAt = [array]::IndexOf($columns, 'Work')
+            if ($columns[0] -cne '#' -or $workAt -lt 0 -or $columns -ccontains 'Proposal') { continue }
+
+            for ($index = $headerAt; $index -lt $lines.Count -and $lines[$index].Trim().StartsWith('|'); $index++) {
+                $cell = if ($index -eq $headerAt) { 'Proposal' } elseif ($index -eq $headerAt + 1) { '---' } else { '' }
+                $lines[$index] = Add-TableCell -Row $lines[$index] -After $workAt -Cell $cell
+            }
+
+            $Context.Change.Add("line $($unit.Index + $headerAt + 1): the progress table's Proposal column, after Work")
+            # The note marks the delimiter row, since the header's cells name the columns the total rows are read by.
+            $lines[$headerAt + 1] = Add-RecordNote -Context $Context -Line $lines[$headerAt + 1] -Note "docs/roadmap.md:{line} gives its progress table a Proposal column, each row's cell empty, for the session to link each row's proposals from the records, or to mark Unknown where they don't settle them"
+        }
+
+        $unit = [pscustomobject]@{ Title = $unit.Title; Index = $unit.Index; Lines = $lines }
 
         $group = [System.Collections.Generic.List[object]]::new()
         $progress = [System.Collections.Generic.List[object]]::new()
@@ -3808,10 +3949,17 @@ function Get-RecordUnitWord {
             }
         }
 
-        # A total row its release's rows sum to says nothing they don't.
+        # A total row its release's rows sum to says nothing they don't, and the progress table's Proposal column is a
+        # label. The total rows are read first, by the header's columns as the table gives them.
         if ($Name -ceq 'docs/roadmap.md' -and $unit.Title -ceq 'Progress') {
             foreach ($run in @(@(Read-ReleaseRun -Line ([string[]] $lines)) | Sort-Object End -Descending)) {
                 if ($run.Followed -and $run.Total -and $lines[$run.End + 1].Trim() -ceq $run.Total) { $lines.RemoveAt($run.End + 1) }
+            }
+
+            for ($index = 0; $index -lt $lines.Count; $index++) {
+                if (-not $lines[$index].Trim().StartsWith('|')) { continue }
+                $cells = Split-TableRow -Row $lines[$index]
+                if ($cells[0] -ceq '#') { $lines[$index] = @($cells | Where-Object { $_ -cne 'Proposal' }) -join ' | ' }
             }
         }
 
@@ -4076,8 +4224,9 @@ function Write-Utf8Document {
 function Convert-RecordForm {
     <#
     .SYNOPSIS
-    Converts a repository's five records to the form their templates give them, as far as a script can without
-    losing a word, and returns the editorial worklist: what's left for the project's session.
+    Converts a repository's five records to the form their templates give them, and moves its proposals to
+    docs/proposals, as far as a script can without losing a word, and returns the editorial worklist: what's left for
+    the project's session.
 
     .DESCRIPTION
     Reads README.md, CHANGELOG.md, docs/decisions.md, docs/requests.md and docs/roadmap.md under the root, those it
@@ -4093,6 +4242,11 @@ function Convert-RecordForm {
       ignore, which stays as it is; a file holding a NUL is binary and left out. A record the root holds at both paths
       is refused, naming both, and neither is written. Each move and each rewrite of the links to it is confirmed
       before anything is written, and one declined, as at -Confirm, leaves every file as it is.
+    - each file in docs/accepted moves to docs/proposals, and each in docs/rejected to docs/proposals/rejected, a
+      proposal's own folder with all its files, since the documentation structure keeps every proposal in
+      docs/proposals. The links to each, and its own, are rewritten as a record's are, and its mentions named the same
+      way. A file whose new path holds a file already stays where it is, on the worklist, and neither is written. A
+      folder the moves empty is removed.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4120,9 +4274,10 @@ function Convert-RecordForm {
       stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with
       neither stays for the session;
       an inline **Migration:** becomes its change's sub-item, - **Migration** — the steps.
-    - the roadmap's progress rows, the done rows first in each group up to a total row, and each released version's
-      total row where its rows end without one: the sum of their model times, where each gives a measured time and
-      the rows stand together.
+    - the roadmap's progress table, a Proposal column after Work where it has none, each row's cell empty and the
+      column on the worklist, for the session to link each row's proposals from the records; its rows, the done rows
+      first in each group up to a total row; and each released version's total row where its rows end without one:
+      the sum of their model times, where each gives a measured time and the rows stand together.
 
     It converts every record and compares its words before and after, layout and labels aside, part by part: its
     opening and each second-level section, before it writes any. Where a part's words would change, or an explicit id
@@ -4201,7 +4356,43 @@ function Convert-RecordForm {
         $sources[$moved.Path] = $read
     }
 
-    # Every link to a record that moves is rewritten across the repository's documents, and the links of the record.
+    # Each file in docs/accepted moves to docs/proposals, and each in docs/rejected to docs/proposals/rejected, as the
+    # structure from 1.0.0-rc.7 keeps every proposal, unless a file is at its new path already, which keeps both.
+    $describe = @{}
+    foreach ($old in $move.Keys) { $describe[$old] = $script:MovedRecord[$old].Record }
+
+    foreach ($folder in $script:RetiredFolder.Keys) {
+        $from = Join-Path $rootPath $folder
+        if (-not (Test-Path -LiteralPath $from -PathType Container)) { continue }
+
+        foreach ($file in @(Get-ChildItem -LiteralPath $from -File -Recurse -Force | Sort-Object FullName)) {
+            $relative = [System.IO.Path]::GetRelativePath($from, $file.FullName).Replace('\', '/')
+            $old = "$folder/$relative"
+            $new = "$($script:RetiredFolder[$folder])/$relative"
+
+            if (Test-Path -LiteralPath (Join-Path $rootPath $new)) {
+                $notes.Add("$old`:1 stays where it is, since $new exists already: the session names the proposal there as a change of its own, and moves this one")
+                continue
+            }
+
+            if ($file.Extension -ieq '.md') {
+                $read = Read-StrictUtf8Document -Path $file.FullName
+
+                if ($read.BadLine) {
+                    $notes.Add("$old`:$($read.BadLine) stays where it is: the line isn't UTF-8")
+                    continue
+                }
+
+                $sources[$new] = $read
+            }
+
+            $move[$old] = $new
+            $describe[$old] = 'the document'
+        }
+    }
+
+    # Every link to a record or a document that moves is rewritten across the repository's documents, and the links of
+    # each one that moves.
     $relinked = [ordered]@{}
 
     if ($move.Count -gt 0) {
@@ -4312,7 +4503,7 @@ function Convert-RecordForm {
     $listOf = { param($items) @($items | ForEach-Object { "  $_" }) -join "`n" }
     $moving = @(foreach ($old in $move.Keys) {
             $to = $move[$old]
-            $rewrites = @($relinked[$to].Update.Rewrites)
+            $rewrites = @(if ($relinked.Contains($to)) { $relinked[$to].Update.Rewrites })
             $isConfirmed = $PSCmdlet.ShouldProcess((Join-Path $rootPath $old), "Move to $to$(if ($rewrites.Count -gt 0) { ", rewriting its $($rewrites.Count) links from there, each at its line:`n$(& $listOf $rewrites)" })")
             [pscustomobject]@{ From = $old; To = $to; IsConfirmed = $isConfirmed; Declined = "the move of $old" }
         })
@@ -4332,9 +4523,24 @@ function Convert-RecordForm {
         Write-Utf8Document -Path (Join-Path $rootPath $link.To) -Line $link.Entry.Update.Lines -Newline $link.Entry.Read.Newline -HasMark $link.Entry.Read.HasMark
     }
 
+    # A document moves with its links rewritten, and any other file as it is.
     foreach ($moved in $moving | Where-Object IsConfirmed) {
-        Write-Utf8Document -Path (Join-Path $rootPath $moved.To) -Line $relinked[$moved.To].Update.Lines -Newline $files[$moved.To].Newline -HasMark $files[$moved.To].HasMark
-        Remove-Item -LiteralPath (Join-Path $rootPath $moved.From)
+        $target = Join-Path $rootPath $moved.To
+
+        if ($relinked.Contains($moved.To)) {
+            Write-Utf8Document -Path $target -Line $relinked[$moved.To].Update.Lines -Newline $relinked[$moved.To].Read.Newline -HasMark $relinked[$moved.To].Read.HasMark
+            Remove-Item -LiteralPath (Join-Path $rootPath $moved.From)
+        }
+        else {
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
+            Move-Item -LiteralPath (Join-Path $rootPath $moved.From) -Destination $target
+        }
+    }
+
+    # A folder of the structure before 1.0.0-rc.7 that the moves emptied goes too.
+    foreach ($folder in $script:RetiredFolder.Keys) {
+        $path = Join-Path $rootPath $folder
+        if ((Test-Path -LiteralPath $path -PathType Container) -and @(Get-ChildItem -LiteralPath $path -File -Recurse -Force).Count -eq 0) { Remove-Item -LiteralPath $path -Recurse -Force }
     }
 
     foreach ($write in $writes) {
@@ -4350,11 +4556,11 @@ function Convert-RecordForm {
             $update = if ($converted.Contains($to)) { Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move -Repository $repositoryName -Release $release } else { $relinked[$to].Update }
 
             foreach ($mention in $update.Mentions) {
-                $notes.Add("$to`:$($mention.Line) names $($mention.Path) outside a link's target, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
+                $notes.Add("$to`:$($mention.Line) names $($mention.Path) outside a link's target, where $($describe[$mention.Path]) is now $($move[$mention.Path])")
             }
 
             foreach ($link in $update.Kept) {
-                $notes.Add("$to`:$($link.Line) links to $($link.Path) at $($link.Ref), which stays, since $($link.Ref) holds it there, where $($script:MovedRecord[$link.Path].Record) is now $($move[$link.Path]), for its session to point there or keep")
+                $notes.Add("$to`:$($link.Line) links to $($link.Path) at $($link.Ref), which stays, since $($link.Ref) holds it there, where $($describe[$link.Path]) is now $($move[$link.Path]), for its session to point there or keep")
             }
         }
 
@@ -4372,7 +4578,7 @@ function Convert-RecordForm {
             for ($index = 0; $index -lt $fileLines.Count; $index++) {
                 foreach ($match in [regex]::Matches($fileLines[$index], $mentionPattern)) {
                     $path = $match.Groups['path'].Value
-                    $notes.Add("$name`:$($index + 1) names $path, where $($script:MovedRecord[$path].Record) is now $($move[$path]), for its session to point there or keep")
+                    $notes.Add("$name`:$($index + 1) names $path, where $($describe[$path]) is now $($move[$path]), for its session to point there or keep")
                 }
             }
         }

@@ -5,7 +5,7 @@ that NuGet's own implementation builds the pre-test configuration, and it's writ
 `1.0.0-rc.7`, as [its decision](../decisions.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7) sets out.
 
 A pre-test restores a consumer against a candidate's feed with a NuGet configuration file of its own, as
-[Consumers](../accepted/package-versions-design.md#consumers) sets out. `New-PreTestNuGetConfig`, in
+[Consumers](package-versions-design.md#consumers) sets out. `New-PreTestNuGetConfig`, in
 `modules/Upgrade.psm1`, writes it for `Update-ProductRelease` and `Install-CandidateTool`, through
 `Write-PreTestNuGetConfig.ps1` beside it. The settings a restore reads follow NuGet's rules for merging configuration
 files: each section's `<clear />`, an item's identity by key and by case, a relative path read from its file's folder,

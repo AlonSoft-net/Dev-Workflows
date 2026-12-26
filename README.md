@@ -184,8 +184,8 @@ Each project states, in its own documentation:
 - where it keeps its other records: its decision record, its requests and its roadmap.
 
 A project keeps its documents and records to [the documentation standard](docs/records.md#the-documentation-standard),
-in the standard's places and shapes: its designs and plans in `docs/proposals/`, `docs/accepted/` and
-`docs/rejected/` by their recorded approval, and the five records the standard sets. It starts each from
+in the standard's places and shapes: its proposals, designs and plans in `docs/proposals/` whatever is decided, the
+rejected ones it keeps in `docs/proposals/rejected/`, and the five records the standard sets. It starts each from
 [the shared templates](docs/templates/README.md), at the release it pins, and `actions/documents` holds them to it.
 
 ## The instructions
@@ -292,7 +292,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, the decision record's entries and index, and the five root records' form, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
 | `Convert-RecordForm` | Moves a repository's decision record and record of requests from `DECISIONS.md` and `REQUESTS.md` at the root to `docs/decisions.md` and `docs/requests.md`, rewriting every link to them in its documents, and converts its five records to the form their templates give them, as far as a script can without changing a word, refuses a record whose words would change, and returns the editorial worklist, each departure left by record and line. `-WhatIf` lists each change and writes nothing, and `-Repository` names the repository a copy's `dev-workflows.json` is read for |
-| `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
+| `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/proposals/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Watch-Work` | Watches the work in flight on the machine, as the [work watchdog](#the-work-watchdog) sets out, and returns once it holds a stall to tell the calling session, with its report |
@@ -350,14 +350,15 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
   only where a document holds a diagram.
-- **`Test-DocumentStandard` gives the problems, the unrecorded documents and the findings apart.** A document in
-  `docs/accepted` or `docs/rejected` that no decision in `docs/decisions.md` links is unrecorded, for the maintainer to
-  decide, since the check never reads a folder as an approval. Either fails `actions/documents`. A finding marks where
+- **`Test-DocumentStandard` gives the problems, the unrecorded documents and the findings apart.** A proposal its
+  records don't trace is unrecorded, for the maintainer to decide, since the check never reads a folder as an
+  approval: a rejected proposal no decision in `docs/decisions.md` links, the proposal of a row in work or done that
+  no decision links, and a proposal the roadmap doesn't link. Either fails `actions/documents`. A finding marks where
   a reader may struggle, such as a large document with few headings or a long explanation, and fails nothing, since
   whether text reads well is a reviewer's judgment. A decision held as a table's row, a large record without an
   index and a table cell over 400 characters are problems. `actions/documents` and the gate list each one.
 - **`Test-DocumentStandard` holds the five records to their templates' form,** every entry included, and names
-  each departure by its record and line, as [the record form design](docs/accepted/record-form-design.md) sets out.
+  each departure by its record and line, as [the record form design](docs/proposals/record-form-design.md) sets out.
   It reads the decision fields the root's `dev-workflows.json` declares, under the repository `-Repository` names or
   the root's origin. `Convert-RecordForm` makes the mechanical part of a conversion, layout and labels alone. It
   compares each entry's words before and after, writes no record whose words would change, and converts a converted
@@ -395,7 +396,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   ```
 
 - **`Get-AffectedSet` and `Invoke-AffectedSet` read the project's check map,** `.config/checks.json`, as
-  [the affected set's design](docs/accepted/affected-set-design.md) sets out. Each refuses a map that's malformed,
+  [the affected set's design](docs/proposals/affected-set-design.md) sets out. Each refuses a map that's malformed,
   names a property it doesn't take, or names a script the repository doesn't hold, naming what's wrong.
   - The change runs from the merge base of the commit checked out and `-Base`, by default the remote's `dev`, or its
     default branch where it has no `dev`, to the working tree, with what isn't committed and what git doesn't ignore.
@@ -445,7 +446,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 Work in flight can stop moving without failing, as a CI step that downloads at a few KB/s or an agent whose command
 never returns. `Watch-Work` reads each piece of work in flight on the machine every five minutes or so, and tells the
 session that owns it, and through that session the maintainer, once for each piece that stopped moving: a stall. It
-stops nothing. [The work watchdog design](docs/accepted/work-watchdog-design.md) sets it out.
+stops nothing. [The work watchdog design](docs/proposals/work-watchdog-design.md) sets it out.
 
 A session runs it in the background as it starts, and again each time it returns, as
 [Work that stopped moving](docs/reporting.md#work-that-stopped-moving) sets out. A delegated agent never runs it:
@@ -575,7 +576,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   warnings and its other messages show in the log.
 - **`actions/tip-pack` packs with the project's own pack command, and `actions/tip-publish` runs none of the
   project's code.** Each runs in a job of its own, so the job that runs the project's code holds no token that
-  writes, as [the two jobs](docs/accepted/two-job-tip-build-design.md#the-workflow) show. `N` in the version is the
+  writes, as [the two jobs](docs/proposals/two-job-tip-build-design.md#the-workflow) show. `N` in the version is the
   run's number. The pack refuses a package at any other version, and the publish checks the version and each package
   again before it publishes anything. The publish runs no package's npm lifecycle scripts. It reports a package the
   feed already held as skipped, and a run that published nothing new as such.
@@ -639,7 +640,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 
 A project's `.github/workflows/release.yml` is the release workflow template of the Dev-Workflows release it
 follows, rendered from the values its `dev-workflows.json` gives in `release`. It checks a release tag, and publishes
-its packages to every destination the [publishing configuration](docs/accepted/publishing-design.md#the-configuration) lists.
+its packages to every destination the [publishing configuration](docs/proposals/publishing-design.md#the-configuration) lists.
 
 ```json
 {
@@ -669,7 +670,7 @@ its packages to every destination the [publishing configuration](docs/accepted/p
 
 - **`timeoutMinutes` bounds the wait for a registry's listing.** Once a registry accepts a package,
   `publish-packages` waits up to an hour for the registry to list it, as
-  [Publication](docs/accepted/package-versions-design.md#publication) sets out. Each package it waits for has an hour
+  [Publication](docs/proposals/package-versions-design.md#publication) sets out. Each package it waits for has an hour
   of its own, and it reads a destination's packages in turn. A registry that lists a release's packages together is
   waited for once. The waits add up only where it lists them one after another, each late. A job cancelled while the
   publication waits leaves the accepted packages published, and the publication, run again for the same tag, then
@@ -705,7 +706,7 @@ its packages to every destination the [publishing configuration](docs/accepted/p
   environment too.
 - **The fill puts a released version's packages at a destination a later configuration adds,** run from the default
   branch with a candidate commit whose `dev-workflows.json` gives `publishing`, as
-  [Filling a destination](docs/accepted/publishing-design.md#filling-a-destination) sets out. The default branch's
+  [Filling a destination](docs/proposals/publishing-design.md#filling-a-destination) sets out. The default branch's
   release reads that file, so the commit is one of the release the default branch follows: a file that gives a setting
   only a later release takes is refused.
 
@@ -722,7 +723,7 @@ release that last published it, and a release that changes no package publishes 
 product version is published in every release, so packages that promise one version between them stay at one version.
 Each release's release manifest, `release-manifest.json` on its GitHub release, lists every package's version in that
 release.
-[Package versions](docs/accepted/package-versions-design.md) sets the model out.
+[Package versions](docs/proposals/package-versions-design.md) sets the model out.
 
 - **Each job that packs the release's packages** runs `actions/comparison-pass`, then packs them for the release
   through the module the action gives as its `module` output:
@@ -958,12 +959,12 @@ record of the instructions the [install command](#installing-them) wrote.
   [Individual package versions](#individual-package-versions) sets out. The jobs and the automation sync command go on
   reading a file that keeps it, `single` or `individual`, since they serve a project on any release it follows.
 - **`publishing` lists where the project's packages are published,** as
-  [Publishing](docs/accepted/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
+  [Publishing](docs/proposals/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
   [release workflow](#the-release-workflow) is rendered with.** The release tooling reads both from the commit it
   checks.
 - **`records` lists, as `decisionFields`, the fields the project's own rules require of a decision** beside the
   template's, each a name of letters, digits, single spaces, hyphens and apostrophes, as
-  [The decision record](docs/accepted/record-form-design.md#the-decision-record) sets out. The documents check allows
+  [The decision record](docs/proposals/record-form-design.md#the-decision-record) sets out. The documents check allows
   each after Supersedes, once.
 
 ### The App
@@ -1214,8 +1215,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   [`docs/decisions.md`](docs/decisions.md).
 - **Its roadmap,** where it stands and what comes next, each piece of work with its state and time, the decisions
   open and the work outstanding, is [`docs/roadmap.md`](docs/roadmap.md).
-- **Its designs** are in `docs/accepted/` once approved and in `docs/proposals/` until then, each as
-  `<area>-design.md`, with its `<area>-implementation-plan.md` while it's built, as
+- **Its designs** are in `docs/proposals/`, approved or not, each as `<area>-design.md`, with its
+  `<area>-implementation-plan.md` while it's built, as
   [Where each document lives](docs/records.md#where-each-document-lives) sets out.
 - **Its layout:**
   - `modules/` holds the module;

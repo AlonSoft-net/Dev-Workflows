@@ -242,16 +242,16 @@ function Write-TestRecordForm {
         '## `1.0.0`', '', '*December 1, 2026*', '', '### Added features', '', '1. **A form** is new.'
         'docs/decisions.md'    = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
         '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · Implemented · In force*', '',
-        '- **Decision:** forms are checked.', '- **Why:**', '  - a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](accepted/form-design.md)', '- **Review:** confirmed by the maintainer.', '- **Supersedes:** [Forms are free](#forms-are-free)', '',
+        '- **Decision:** forms are checked.', '- **Why:**', '  - a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](proposals/form-design.md)', '- **Review:** confirmed by the maintainer.', '- **Supersedes:** [Forms are free](#forms-are-free)', '',
         '## Forms are free', '', '*December 1, 2026 · Decided by a session · Rejected · Superseded on December 2, 2026, by [Forms are checked](#forms-are-checked)*', '',
         '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
         'docs/requests.md'     = '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', '', '<a id="r2"></a>', '', '## 2. A form is checked', '', '*Answered · `1.1.0`*', '',
         '- **Need** — a check.', '- **Answered in** — [`1.1.0`](../CHANGELOG.md#110)', '', '## 1. A form is new', '', '*Rejected · Unscheduled*', '',
         '- **Need** — a form.', '- **Current workaround** — none.', '- **Related record** — [the decision](decisions.md#forms-are-free)', '- **Acceptance** — it''s there.', '- **Evidence** — none.', '- **Answered in** — [Forms are free](docs/decisions.md#forms-are-free)'
         'docs/roadmap.md' = '# Roadmap', '', '**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **On dev** [`1.1.0`](../CHANGELOG.md#110) · [Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md) · [Catalog](catalog.md)', '',
-        'The project stands at `1.0.0`. Forms are in focus.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
-        '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| 2 | A list | `1.0.0` | 1.0 h | ☑ Released |', '| **`1.0.0`** | | | **3.0 h** | |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '| 4 | A gate | `1.1.0` | ~1–2 h | ☐ Next |', '',
-        '## Needs a decision', '', 'None.', '', '## The work', '', '### 4. A gate', '', 'It comes next, from [its design](accepted/gate-design.md).', '',
+        'The project stands at `1.0.0`. Forms are in focus.', '', '## Progress', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
+        '| 1 | A form | [The form design](proposals/form-design.md) | `1.0.0` | 2.0 h | ☑ Released |', '| 2 | A list | | `1.0.0` | 1.0 h | ☑ Released |', '| **`1.0.0`** | | | | **3.0 h** | |', '| 3 | A check | | `1.1.0` | 0.5 h | ☑ On dev |', '| 4 | A gate | [The gate design](proposals/gate-design.md) | `1.1.0` | ~1–2 h | ☐ Next |', '',
+        '## Needs a decision', '', 'None.', '', '## The work', '', '### 4. A gate', '', 'It comes next, from [its design](proposals/gate-design.md).', '',
         '## Outstanding work', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
     }
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
@@ -9977,14 +9977,14 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if ((@($result.Problems | Sort-Object) -join "`n") -cne (@($expected | Sort-Object) -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
         if ((@($result.Problems) -join ' ') -match 'FAKE') { 'an origin was shown with its credentials' }
 
-        # A decision that links a design with a query, or through a raw link into the repository, records it.
+        # A decision that links a rejected proposal with a query, or through a raw link into the repository, records it.
         $standard = Join-Path $scratch 'standard-links'
-        $null = New-Item -ItemType Directory -Force -Path (Join-Path $standard 'docs' 'accepted')
-        foreach ($name in 'queried', 'raw', 'unlinked') { [System.IO.File]::WriteAllText((Join-Path $standard 'docs' 'accepted' "$name-design.md"), "# $name") }
-        [System.IO.File]::WriteAllText((Join-Path $standard 'docs/decisions.md'), "# Decisions`n`n## A decision`n`n[queried](accepted/queried-design.md?plain=1#L1) [raw](https://github.com/sample-org/sample/raw/main/docs/accepted/raw-design.md)`n")
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $standard 'docs' 'proposals' 'rejected')
+        foreach ($name in 'queried', 'raw', 'unlinked') { [System.IO.File]::WriteAllText((Join-Path $standard 'docs' 'proposals' 'rejected' "$name-design.md"), "# $name") }
+        [System.IO.File]::WriteAllText((Join-Path $standard 'docs/decisions.md'), "# Decisions`n`n## A decision`n`n[queried](proposals/rejected/queried-design.md?plain=1#L1) [raw](https://github.com/sample-org/sample/raw/main/docs/proposals/rejected/raw-design.md)`n")
         $unrecorded = @((Test-DocumentStandard -Root $standard -Repository 'sample-org/sample').Unrecorded)
 
-        if (($unrecorded -join ' | ') -cne 'docs/accepted/unlinked-design.md is in docs/accepted, and no decision in docs/decisions.md links it') { "the designs read as unrecorded were: $($unrecorded -join ' | ')" }
+        if (($unrecorded -join ' | ') -cne 'docs/proposals/rejected/unlinked-design.md is a rejected proposal, and no decision in docs/decisions.md links it') { "the proposals read as unrecorded were: $($unrecorded -join ' | ')" }
     }
 
     'a document under a folder whose name starts with a dot is checked on every platform, and .git''s is left out' = {
@@ -10061,27 +10061,30 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if ((@($result.Problems) -join ' | ') -cne $expected) { "a root holding no document gave: $(@($result.Problems) -join ' | ')" }
     }
 
-    'a repository that keeps the documentation standard passes it, each departure is named, and a decided document no decision links is unrecorded' = {
+    'a repository that keeps the documentation standard passes it, each departure is named, and a proposal its records don''t trace is unrecorded' = {
         # The record form's own cases hold its rules, which name a record's line, so this case leaves them out.
         $formProblem = '^\S+\.md:\d+'
         $directory = Join-Path $scratch 'standard'
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
 
-        foreach ($folder in (Join-Path 'docs' 'accepted'), (Join-Path 'docs' 'proposals' 'big-idea'), (Join-Path 'docs' 'templates'), (Join-Path 'node_modules' 'package')) {
+        foreach ($folder in (Join-Path 'docs' 'proposals' 'big-idea'), (Join-Path 'docs' 'proposals' 'rejected'), (Join-Path 'docs' 'templates'), (Join-Path 'node_modules' 'package')) {
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
         & $write 'README.md' '# Sample', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)'
-        & $write 'docs/decisions.md' '# Decisions', '', '## The area is designed', '', '*December 1, 2026, by the maintainer · In force*', '', '- **Decided:** [the design](accepted/area-design.md).'
+        & $write 'docs/decisions.md' '# Decisions', '', '## The area is designed', '', '*December 1, 2026, by the maintainer · In force*', '', '- **Decided:** [the design](proposals/area-design.md) and [its plan](proposals/area-implementation-plan.md).', '',
+        '## The old idea is turned down', '', '*November 30, 2026, by the maintainer · In force*', '', '- **Decided:** [the old idea](proposals/rejected/old-idea-design.md) waits.'
         & $write 'docs/requests.md' '# Requests'
-        & $write 'docs/accepted/area-design.md' '# Area'
+        & $write 'docs/proposals/area-design.md' '# Area'
         & $write 'docs/proposals/area-implementation-plan.md' '# Area plan'
         & $write 'docs/proposals/big-idea/Notes.md' '# Notes'
+        & $write 'docs/proposals/rejected/old-idea-design.md' '# Old idea'
         & $write 'docs/templates/roadmap.md' '# {{Project}} roadmap'
         & $write 'node_modules/package/notes.md' '{{Elsewhere}}'
-        & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '### 1.0', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
-        '| 1 | A | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | **2.0 h** | |', '', '### 1.1', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 2 | B | 1.1 | 1.0 h | ☑ On dev |', '| 3 | C | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
-        '| 4 | D | 1.1 | ~2–4 h | ☐ Next |', '| 5 | E | 1.1 | ~1 h | *Unknown* |', '| 6 | F | 1.1 | ~1 h | Unknown |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
+        & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '### 1.0', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
+        '| 1 | A | [The area design](proposals/area-design.md) | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | | **2.0 h** | |', '', '### 1.1', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 2 | B | | 1.1 | 1.0 h | ☑ On dev |',
+        '| 3 | C | [The area design](proposals/area-design.md) and [its plan](proposals/area-implementation-plan.md) | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
+        '| 4 | D | [The big idea](proposals/big-idea/Notes.md) | 1.1 | ~2–4 h | ☐ Next |', '| 5 | E | *Unknown* | 1.1 | ~1 h | *Unknown* |', '| 6 | F | Unknown | 1.1 | ~1 h | Unknown |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
         '### 5. E', '', 'No record says whether E started.', '', '### 6. F', '', 'No record says whether F started.', '', '## Outstanding work', '', '*Unknown*', '', '## Proposed', '', 'None.', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.1.0`', '', '*Unreleased*', '', '### Breaking changes', '', '- **A** changed.', '  - **Migration** — do B.', '',
@@ -10089,10 +10092,10 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
         $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
 
-        if ($result.Documents -ne 9) { "$($result.Documents) documents were checked, where nine are given outside node_modules" }
+        if ($result.Documents -ne 10) { "$($result.Documents) documents were checked, where ten are given outside node_modules" }
         if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) + @($result.Unrecorded) -join ' | ')" }
 
-        foreach ($folder in (Join-Path 'docs' 'misc'), (Join-Path 'docs' 'accepted' 'deep')) {
+        foreach ($folder in (Join-Path 'docs' 'misc'), (Join-Path 'docs' 'accepted'), (Join-Path 'docs' 'templates' 'deep'), (Join-Path 'docs' 'proposals' 'big-idea' 'deep'), (Join-Path 'docs' 'proposals' 'rejected' 'deep' 'x')) {
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
@@ -10101,31 +10104,39 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'docs/design.md' '# Bare'
         & $write 'docs/proposals/design.md' '# Bare proposal'
         & $write 'docs/specification.md' '# Bare specification'
-        & $write 'docs/accepted/Big_Idea.md' '# Odd name'
-        & $write 'docs/accepted/lone-implementation-plan.md' '# Lone'
+        & $write 'docs/proposals/Big_Idea.md' '# Odd name'
+        & $write 'docs/proposals/lone-implementation-plan.md' '# Lone'
+        & $write 'docs/proposals/rejected/unkept-design.md' '# Unkept'
         & $write 'docs/misc/note.md' '# Note'
-        & $write 'docs/accepted/deep/x.md' '# X'
+        & $write 'docs/accepted/kept-design.md' '# Kept'
+        & $write 'docs/templates/deep/x.md' '# X'
+        & $write 'docs/proposals/big-idea/deep/x.md' '# X'
+        & $write 'docs/proposals/rejected/deep/x/y.md' '# Y'
         & $write 'docs/proposals/roadmap.md' '# Roadmap'
         & $write 'docs/features-status.md' '# Features status'
-        & $write 'docs/roadmap.md' '# Roadmap', '', '## Needs a decision', '', 'Some text.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
-        '| 1 | A | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | 1.1 | ~1 h | Pending |', '| x | C | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | 2 h | ☐ Next |', '| 3 | D | 1.1 | ~1 h | ☐ Next |',
-        '| 4 | E | 1.1 | ~1 h | ◐ Verifying |', '| 5 | F | 1.1 | ~1 h | *Unknown* · Blocked |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
+        & $write 'docs/roadmap.md' '# Roadmap', '', '## Needs a decision', '', 'Some text on [the area](proposals/area-design.md), [its plan](proposals/area-implementation-plan.md) and [the big idea](proposals/big-idea/Notes.md).', '',
+        '## Progress', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
+        '| 1 | A | the design | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | [A note](misc/note.md) | 1.1 | ~1 h | Pending |', '| x | C | | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | | 2 h | ☐ Next |', '| 3 | D | | 1.1 | ~1 h | ☐ Next |',
+        '| 4 | E | [The lone plan](proposals/lone-implementation-plan.md) | 1.1 | ~1 h | ◐ Verifying |', '| 5 | F | | 1.1 | ~1 h | *Unknown* · Blocked |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X |  |  |', '', '## Rejected proposals'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed issues', '', '- **C** works.', '',
         '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added features', ''
 
         $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
         $expected = @(
-            'docs/accepted/Big_Idea.md isn''t named in lowercase words joined by hyphens'
-            'docs/accepted/deep/x.md nests a folder in docs/accepted, which holds its documents directly'
-            'docs/accepted/lone-implementation-plan.md has no design of its subject, lone-design.md'
-            'docs/design.md is a design, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs'
+            'docs/accepted is a folder the structure no longer has: its documents belong in docs/proposals, where Convert-RecordForm moves them'
+            'docs/design.md is a design, which sits in docs/proposals, never at the root of docs'
             'docs/design.md names no subject, where it''s named <subject>-design.md'
-            'docs/misc isn''t one of the structure''s folders: proposals, accepted, rejected, templates and examples'
-            'docs/old-design.md is a design, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs'
+            'docs/misc isn''t one of the structure''s folders: proposals, templates and examples'
+            'docs/old-design.md is a design, which sits in docs/proposals, never at the root of docs'
+            'docs/proposals/Big_Idea.md isn''t named in lowercase words joined by hyphens'
+            'docs/proposals/big-idea/deep/x.md nests a folder in a proposal''s own folder, which holds its documents directly'
             'docs/proposals/design.md names no subject, where it''s named <subject>-design.md'
+            'docs/proposals/lone-implementation-plan.md has no design of its subject, lone-design.md'
+            'docs/proposals/rejected/deep/x/y.md nests a folder in a proposal''s own folder, which holds its documents directly'
             'docs/proposals/roadmap.md is a general document, which sits at the root of docs'
             'docs/specification.md names no subject, where it''s named <subject>-specification.md'
+            'docs/templates/deep/x.md nests a folder in docs/templates, which holds its documents directly'
             'README.md gives no link labeled Roadmap'
             'README.md gives no link labeled Changelog'
             'README.md gives no link labeled Decisions'
@@ -10147,6 +10158,8 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'docs/roadmap.md''s The work explains row 3 as ''3. Wrong'', where the row names its work ''D'''
             'docs/roadmap.md''s The work explains row 4 twice'
             'docs/roadmap.md''s row 3, D, is open and has no explanation in The work'
+            'docs/roadmap.md''s row 1 gives ''the design'' as its proposal, where the cell links its proposals, reads Unknown, or is empty'
+            'docs/roadmap.md''s row 1 links misc/note.md as its proposal, where a proposal sits in docs/proposals'
             'CHANGELOG.md''s unreleased entry, 1.2.0, gives its changes outside the standard''s categories'
             'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
             'CHANGELOG.md''s entry for 1.1.0 gives a breaking change without its migration: **A** changed.'
@@ -10156,12 +10169,21 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'README.md leaves a template''s placeholder, {{Leftover}}'
         )
         $unrecorded = @(
-            'docs/accepted/Big_Idea.md is in docs/accepted, and no decision in docs/decisions.md links it'
-            'docs/accepted/lone-implementation-plan.md is in docs/accepted, and no decision in docs/decisions.md links it'
+            'docs/proposals/rejected/unkept-design.md is a rejected proposal, and no decision in docs/decisions.md links it'
+            'docs/proposals/lone-implementation-plan.md is the proposal of docs/roadmap.md''s row 4, which reads ◐ Verifying, and no decision in docs/decisions.md links it'
+            'docs/proposals/Big_Idea.md is a proposal no entry of docs/roadmap.md links'
+            'docs/proposals/design.md is a proposal no entry of docs/roadmap.md links'
+            'docs/proposals/roadmap.md is a proposal no entry of docs/roadmap.md links'
         )
 
         if ((@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
-        if ((@($result.Unrecorded) -join "`n") -cne ($unrecorded -join "`n")) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
+        if ((@($result.Unrecorded | Sort-Object) -join "`n") -cne (@($unrecorded | Sort-Object) -join "`n")) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
+
+        # A progress table of the form before 1.0.0-rc.7 is named for the column it lacks.
+        & $write 'docs/roadmap.md' '# Roadmap', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A | 1.0 | 1 h | ☑ Released |'
+        $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
+        $before = 'docs/roadmap.md''s Progress holds neither its table, with the columns #, Work, Proposal, Release, Model time, Status, Person estimate optional after Release, nor None: it has no Proposal column after Work, which Convert-RecordForm adds'
+        if (@($result.Problems) -cnotcontains $before) { "a progress table without its Proposal column gave: $(@($result.Problems | Where-Object { $_ -clike '*Progress*' }) -join ' | ')" }
     }
 
     'the standard reads a wrapped, a reference or an absolute link, a comment within a line, a section''s tables under its first table''s header, and a published entry as written' = {
@@ -10171,30 +10193,30 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         $fence = '`' * 3
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
 
-        foreach ($folder in (Join-Path 'docs' 'accepted'), (Join-Path 'docs' 'rejected')) {
+        foreach ($folder in (Join-Path 'docs' 'proposals' 'rejected')) {
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
         & $write 'README.md' '# Sample', '', '[Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> counted from a[0,', '[Requests](docs/requests.md)', '',
         'A workflow reads ${{ github.sha }}.', '', '[roadmap]: docs/roadmap.md', '[changelog]: CHANGELOG.md', '[decisions]: docs/decisions.md'
         & $write 'docs/decisions.md' '# Decisions', '', '## The area is designed', '', '*December 1, 2026, by the maintainer · In force*', '',
-        '- **Decided:** [the', '  design](https://github.com/sample-org/sample/blob/0123abc/docs/accepted/area-design.md#area) and [the other][other].', '',
-        $fence, '- **Decided:** [an example](rejected/fenced-design.md) {{Example}}', '## Not a decision', $fence, '', '[other]: accepted/other-design.md'
+        '- **Decided:** [the', '  design](https://github.com/sample-org/sample/blob/0123abc/docs/proposals/area-design.md#area) and [the other][other].', '',
+        $fence, '- **Decided:** [an example](proposals/rejected/fenced-design.md) {{Example}}', '## Not a decision', $fence, '', '[other]: proposals/other-design.md'
         & $write 'docs/requests.md' '# Requests'
-        & $write 'docs/accepted/area-design.md' '# Area'
-        & $write 'docs/accepted/other-design.md' '# Other'
-        & $write 'docs/rejected/fenced-design.md' '# Fenced'
+        & $write 'docs/proposals/area-design.md' '# Area'
+        & $write 'docs/proposals/other-design.md' '# Other'
+        & $write 'docs/proposals/rejected/fenced-design.md' '# Fenced'
         & $write 'docs/roadmap.md' '# Roadmap', '', '<!-- a comment that opens a line', '', '## Not a section', 'and closes -->', '', '- An item:', '', '    <!-- its note', '    {{Hidden}}', '    -->', '',
         'Write ``<!--`` or `<!--` to open a comment. An unclosed <!-- is text.', '', $fence, '## Not a section either', $fence, '',
-        '## Progress <!-- moving -->', '', '| # | Work | Release | Person estimate | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | A | 1.0 | — | ~1 h | ◐ Verifying |', '',
+        '## Progress <!-- moving -->', '', '| # | Work | Proposal | Release | Person estimate | Model time | Status |', '| --- | --- | --- | --- | --- | --- | --- |', '| 1 | A | [The area design](https://github.com/sample-org/sample/blob/0123abc/docs/proposals/area-design.md) | 1.0 | — | ~1 h | ◐ Verifying |', '',
         '| Term | Means |', '| --- | --- |', '| A | B |', '', '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '',
-        '## The work', '', '### 1. A', '', 'A is explained here.', '', $fence, '### 2. Not an explanation', $fence, '',
+        '## The work', '', '### 1. A', '', 'A is explained here, beside [the other design][other].', '', '[other]: proposals/other-design.md', '', $fence, '### 2. Not an explanation', $fence, '',
         '## Outstanding work', '', 'Gap | What closes it | Dependency', '--- | --- | ---', 'G | C | None', '', 'G is explained here.', '', '| Term | Means |', '| --- | --- |', '| A | B |', '',
         '## Proposed', '', 'None.', '', 'Nothing is known.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '1. Older.'
 
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
-        $unrecorded = 'docs/rejected/fenced-design.md is in docs/rejected, and no decision in docs/decisions.md links it'
+        $unrecorded = 'docs/proposals/rejected/fenced-design.md is a rejected proposal, and no decision in docs/decisions.md links it'
 
         if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
         if ((@($result.Unrecorded) -join "`n") -cne $unrecorded) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
@@ -10213,7 +10235,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         )
 
         if ((@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
-        if (@($result.Unrecorded).Count -ne 3) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where three are decided and docs/decisions.md is gone" }
+        if (@($result.Unrecorded).Count -ne 2) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where a rejected proposal and a row's proposal are decided and docs/decisions.md is gone: $(@($result.Unrecorded) -join ' | ')" }
 
         & $write 'CHANGELOG.md' '# Changelog', '', 'Nothing is released yet.'
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
@@ -10436,15 +10458,15 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (($departures -join "`n") -cne ($expected -join "`n")) { "a record of requests' departures gave: $($departures -join ' | ')" }
     }
 
-    'the record form names each departure of a roadmap by its line: its navigation line, a done row after an open one and a release without its total row, and its advisory findings apart' = {
+    'the record form names each departure of a roadmap by its line: its navigation line, a done row after an open one and a release without its total row, and its advisory findings apart, a proposal left Unknown among them' = {
         $directory = Join-Path $scratch 'record-form-roadmap'
         Write-TestRecordForm -Path $directory
         [System.IO.File]::WriteAllText((Join-Path $directory 'docs' 'roadmap.md'), (@(
                     '# Roadmap', '', '**On dev** [`1.1.0`](../CHANGELOG.md#110) · [Changelog](../CHANGELOG.md)', '', 'One. Two. Three. Four.', '',
-                    '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
-                    '| 1 | What `1.0.0` released | `1.0.0` | 0.3 h | ☑ Released |', '| 2 | B | `1.0.1` | 0.3 h | ☑ Released |', '| **`1.0.1`** | | | **0.3 h** | |',
-                    '| 3 | C | `1.1.0` | ~1 h | ☐ Next |', '| 4 | D | `1.1.0` | 0.3 h | ☑ On dev |', '| 5 | E | `1.1.0` | ~1 h | *Unknown* |', '',
-                    '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'From [its design](accepted/c-design.md).', '', '### 5. E', '', 'From [its design](accepted/e-design.md).', '',
+                    '## Progress', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
+                    '| 1 | What `1.0.0` released | | `1.0.0` | 0.3 h | ☑ Released |', '| 2 | B | | `1.0.1` | 0.3 h | ☑ Released |', '| **`1.0.1`** | | | | **0.3 h** | |',
+                    '| 3 | C | [The C design](proposals/c-design.md) | `1.1.0` | ~1 h | ☐ Next |', '| 4 | D | | `1.1.0` | 0.3 h | ☑ On dev |', '| 5 | E | *Unknown* | `1.1.0` | ~1 h | *Unknown* |', '',
+                    '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'From [its design](proposals/c-design.md).', '', '### 5. E', '', 'From [its design](proposals/e-design.md).', '',
                     '## Outstanding work', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
                 ) -join "`n"))
         $result = Test-DocumentStandard -Root $directory
@@ -10453,19 +10475,20 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
         $expected = @(
             'docs/roadmap.md:3''s navigation line gives no Latest release: give Latest release, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
-            'docs/roadmap.md:11''s row 1 ends the rows of 1.0.0, released, without its total row, | **1.0.0** | | | **<hours>** | |'
+            'docs/roadmap.md:11''s row 1 ends the rows of 1.0.0, released, without its total row, | **1.0.0** | | | | **<hours>** | |'
             'docs/roadmap.md:15''s row 4 is done and follows an open row, where the done rows come first'
         )
         $expectedFindings = @(
             'docs/roadmap.md:5''s opening is 4 sentences, where one to three say where the project stands, what''s live and what''s in focus'
             'docs/roadmap.md:11''s row 1, What 1.0.0 released, names its release, where a row is a piece of agreed work rather than a whole release'
             'docs/roadmap.md:16''s row 5 is left Unknown, for the maintainer to settle'
+            'docs/roadmap.md:16''s row 5 leaves its proposal Unknown, for the maintainer to settle'
             'docs/roadmap.md:7''s 3 done rows all give the model time 0.3 h, where each gives the time its work took'
         )
 
         if (($departures -join "`n") -cne ($expected -join "`n")) { "a roadmap's departures gave: $($departures -join ' | ')" }
         if (($findings -join "`n") -cne ($expectedFindings -join "`n")) { "a roadmap's advisory findings gave: $($findings -join ' | ')" }
-        if (@($result.Problems | Where-Object { $_ -match 'sentences|names its release|left Unknown|all give' }).Count -gt 0) { "an advisory finding was named as a problem: $(@($result.Problems) -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -match 'sentences|names its release|left Unknown|proposal Unknown|all give' }).Count -gt 0) { "an advisory finding was named as a problem: $(@($result.Problems) -join ' | ')" }
     }
 
     'Convert-RecordForm moves the decision record and the record of requests into docs and rewrites each record''s mechanical part to its template''s form, keeping every word, writes nothing under -WhatIf, leaves a converted record as it is, and returns the worklist' = {
@@ -10491,7 +10514,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         'CHANGELOG.md' = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'language `1.0.0-preview.3` · definition format 38', '', '### Breaking changes', '', '- **A setting changed, so set it again.**', '  - **Migration** — set it again.', '', '### Fixed issues', '', '- **A form** works.', '- **Kept:** works.', '  - **Migration** — run it.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- **An entry written before the categories.**'
         'docs/decisions.md' = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '', '## Decisions by area', '', '### Forms', '', '- [Forms are checked](#forms-are-checked)', '- [Forms are typed](#forms-are-typed)', '- [Forms are legal](#forms-are-legal)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](accepted/form-design.md)', '- **Supersedes:** [Forms are free](#forms-are-free)', '', '## Forms are typed', '', '*December 3, 2026 · Decided by a session · In force*', '', '- **Kind:** approved.', '- **Why:** types.', '- **Decision:** forms are typed.', '- **Alternatives:** nothing.', '', '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Superseded by [Forms are checked](#forms-are-checked)*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
         'docs/requests.md' = '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', '', '<a id="r2-a-form-is-checked"></a>', '', '## 2. A form is checked', '', '*Answered · `1.1.0`*', '', '- **Need** — a check.', '- **Asked by** — Sample.', '- **Acceptance** — it fails.', '- **Answered in** — [`1.1.0`](../CHANGELOG.md#110)', '', '<a id="r001--a-form-is-new"></a>', '', '## 1. A form is new', '', '*Open · Unscheduled*', '', '- **Need** — a form.', '- **Related record** — none.'
-        'docs/roadmap.md' = '# Roadmap', '', '[Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | **2.0 h** | |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '| 2 | A gate | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.'
+        'docs/roadmap.md' = '# Roadmap', '', '[Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)', '', '## Progress', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | A form | | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | | **2.0 h** | |', '| 3 | A check | | `1.1.0` | 0.5 h | ☑ On dev |', '| 2 | A gate | | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.'
         }
         # The notes name the lines they're on in the converted records, and the problems the departures left.
         $expectedWorklist = @(
@@ -10506,6 +10529,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'problem docs/decisions.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date'
             'problem docs/requests.md:12''s request 2 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
             'problem docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
+            'note docs/roadmap.md:8 gives its progress table a Proposal column, each row''s cell empty, for the session to link each row''s proposals from the records, or to mark Unknown where they don''t settle them'
         )
 
         if ($afterDescribed -cne $given) { 'Convert-RecordForm -WhatIf wrote the records' }
@@ -10649,16 +10673,26 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         $null = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
         $progressOf = { param($text) @($text -split "`n" | Where-Object { $_.StartsWith('|') }) }
 
-        $expected = '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 1 h | ☑ Released |', '| **1.0.0** | | | **1 h** | |',
-        '| 2 | A form | `1.1.0` | 1.5 h | ☑ Released |', '| 3 | A gate | `1.1.0` | 2.25 h | ☑ Released |', '| **1.1.0** | | | **3.75 h** | |', '| 4 | A check | `1.2.0` | ~3–6 h | ☑ Released |',
-        '| 5 | A page | `1.3.0` | 0.5 h | ☑ Released |', '| **`1.3.0`** | | | **0.5 h** | |', '| 6 | A field | `1.4.0` | 0.7 h | ☑ On dev |', '| 7 | A list | `1.5.0` | 0.2 h | ☑ Released |',
-        '| 8 | A menu | `1.6.0` | 0.3 h | ☑ Released |', '| **1.6.0** | | | **0.3 h** | |', '| 9 | A tab | `1.5.0` | 0.1 h | ☑ Released |'
+        # The table gains the Proposal column after Work, each row's cell empty, and each total row reads the header it has then.
+        $expected = '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | | `1.0.0` | 1 h | ☑ Released |', '| **1.0.0** | | | | **1 h** | |',
+        '| 2 | A form | | `1.1.0` | 1.5 h | ☑ Released |', '| 3 | A gate | | `1.1.0` | 2.25 h | ☑ Released |', '| **1.1.0** | | | | **3.75 h** | |', '| 4 | A check | | `1.2.0` | ~3–6 h | ☑ Released |',
+        '| 5 | A page | | `1.3.0` | 0.5 h | ☑ Released |', '| **`1.3.0`** | | | | **0.5 h** | |', '| 6 | A field | | `1.4.0` | 0.7 h | ☑ On dev |', '| 7 | A list | | `1.5.0` | 0.2 h | ☑ Released |',
+        '| 8 | A menu | | `1.6.0` | 0.3 h | ☑ Released |', '| **1.6.0** | | | | **0.3 h** | |', '| 9 | A tab | | `1.5.0` | 0.1 h | ☑ Released |'
 
         if (-not $unchanged) { '-WhatIf wrote the roadmap' }
-        if ($described -notmatch 'line 9: the total row of 1\.0\.0, after its rows' -or $described -notmatch 'line 11: the total row of 1\.1\.0, after its rows' -or $described -notmatch 'total row of 1\.6\.0' -or $described -match 'total row of 1\.[235]\.0') { "-WhatIf described: $described" }
+        if ($described -notmatch 'line 9: the total row of 1\.0\.0, after its rows' -or $described -notmatch 'line 11: the total row of 1\.1\.0, after its rows' -or $described -notmatch 'total row of 1\.6\.0' -or $described -match 'total row of 1\.[235]\.0' -or $described -notmatch 'line 7: the progress table''s Proposal column, after Work') { "-WhatIf described: $described" }
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (((& $progressOf $converted) -join "`n") -cne ($expected -join "`n")) { "the progress table was converted to: $((& $progressOf $converted) -join ' | ')" }
         if ([System.IO.File]::ReadAllText($path) -cne $converted) { 'a second conversion changed the roadmap' }
+
+        # A progress section of a table for each release takes the column in each table.
+        [System.IO.File]::WriteAllText($path, (@('# Roadmap', '', '[Changelog](../CHANGELOG.md)', '', '## Progress', '', '### 1.0', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A | `1.0.0` | 1 h | ☑ Released |',
+                    '| **`1.0.0`** | | | **1 h** | |', '', '### 1.1', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 2 | B | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.') -join "`n"))
+        $twoTables = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
+        $tables = '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | A | | `1.0.0` | 1 h | ☑ Released |', '| **`1.0.0`** | | | | **1 h** | |',
+        '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 2 | B | | `1.1.0` | ~1 h | ☐ Next |'
+        if (((& $progressOf ([System.IO.File]::ReadAllText($path))) -join "`n") -cne ($tables -join "`n")) { "a progress section of two tables was converted to: $((& $progressOf ([System.IO.File]::ReadAllText($path))) -join ' | ')" }
+        if (@($twoTables | Where-Object { $_.Departure -match 'Proposal column' }).Count -ne 2) { "the worklist named the column $(@($twoTables | Where-Object { $_.Departure -match 'Proposal column' }).Count) times, where two tables take it" }
         $left = @($worklist | Where-Object { $_.Departure -match 'without its total row' } | ForEach-Object { $_.Departure -replace '^docs/roadmap\.md:\d+''s (row \d+) ends the rows of (\S+),.*', '$1 $2' }) -join ' | '
         if ($left -cne 'row 4 1.2.0 | row 7 1.5.0 | row 9 1.5.0') {
             "the releases left without a total row were: $(@($worklist | Where-Object { $_.Departure -match 'total row' } | ForEach-Object Departure) -join ' | ')"
@@ -10667,14 +10701,14 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
     'Convert-RecordForm moves the decision record and the record of requests into docs, rewriting each link to them from the root and from a folder, at a branch and at the release being made, and points the moved records'' own links from docs, lists each under -WhatIf, leaves a link at a tag or in code and names each mention and each link that keeps an old path at a tag, and finds nothing to move again' = {
         $directory = Join-Path $scratch 'record-move'
-        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted'), (Join-Path $directory 'notes')
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'proposals'), (Join-Path $directory 'notes')
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
         & $write 'VERSION' '2.0.0'
         & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Forms are checked', '',
-        '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked, as [the design](docs/accepted/form-design.md) and [the request](REQUESTS.md#1-a-form) say.',
+        '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked, as [the design](docs/proposals/form-design.md) and [the request](REQUESTS.md#1-a-form) say.',
         '- **Why:** `DECISIONS.md` held it.', '- **Review:** approved, as [the first release](https://github.com/sample-org/sample/blob/v1.0.0/DECISIONS.md) shows.'
         & $write 'REQUESTS.md' '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '## 1. A form', '', '*Open · Unscheduled*', '', '- **Need** — a form, as [decided](DECISIONS.md#forms-are-checked).'
-        & $write 'docs/accepted/form-design.md' '# Form design', '', 'From [its decision](../../DECISIONS.md#forms-are-checked).'
+        & $write 'docs/proposals/form-design.md' '# Form design', '', 'From [its decision](../../DECISIONS.md#forms-are-checked).'
         & $write 'notes/links.md' '# Links', '',
         '[root](../DECISIONS.md#forms-are-checked) [branch](https://github.com/sample-org/sample/blob/dev/DECISIONS.md#forms-are-checked) [tag](https://github.com/sample-org/sample/blob/v1.0.0/DECISIONS.md#forms-are-checked)',
         '[made](https://github.com/sample-org/sample/blob/v2.0.0/REQUESTS.md) [other](https://github.com/other-org/other/blob/dev/DECISIONS.md) [rooted][]', '', '[rooted]: /REQUESTS.md#1-a-form', '',
@@ -10703,8 +10737,8 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if ($failures.Count -gt 0) { "the move wrote errors: $($failures -join ' | ')" }
         if (@('DECISIONS.md', 'REQUESTS.md' | Where-Object { Test-Path -LiteralPath (Join-Path $directory $_) }).Count -gt 0) { 'a record stayed at its old path' }
         if ((& $read 'notes/links.md') -cne ($expectedLinks -join "`n")) { "the links from a folder became: $((& $read 'notes/links.md') -replace "`n", ' | ')" }
-        if ((& $read 'docs/accepted/form-design.md') -cne "# Form design`n`nFrom [its decision](../decisions.md#forms-are-checked).") { "the link from the design became: $(& $read 'docs/accepted/form-design.md')" }
-        if (-not (& $read 'docs/decisions.md').Contains('[the design](accepted/form-design.md) and [the request](requests.md#1-a-form)')) { "the decision record's own links became: $((& $read 'docs/decisions.md') -replace "`n", ' | ')" }
+        if ((& $read 'docs/proposals/form-design.md') -cne "# Form design`n`nFrom [its decision](../decisions.md#forms-are-checked).") { "the link from the design became: $(& $read 'docs/proposals/form-design.md')" }
+        if (-not (& $read 'docs/decisions.md').Contains('[the design](proposals/form-design.md) and [the request](requests.md#1-a-form)')) { "the decision record's own links became: $((& $read 'docs/decisions.md') -replace "`n", ' | ')" }
         if (-not (& $read 'docs/requests.md').StartsWith("# Requests`n`n[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)")) { "the record of requests' own links became: $((& $read 'docs/requests.md') -replace "`n", ' | ')" }
         if ((@($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure) -join "`n") -cne ($expectedNotes -join "`n")) { "the mentions named were: $(@($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure) -join ' | ')" }
 
@@ -10713,6 +10747,71 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
 
         if (($again -join ' | ') -cne 'docs/decisions.md: 0 changes | docs/requests.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
+    }
+
+    'Convert-RecordForm moves each document of docs/accepted to docs/proposals and of docs/rejected to docs/proposals/rejected, a folder''s files and a file that isn''t a document among them, rewriting each link to them and their own links, lists each under -WhatIf, leaves one whose new path is taken and names it, removes a folder it empties, and finds nothing to move again' = {
+        $directory = Join-Path $scratch 'proposal-move'
+        foreach ($folder in (Join-Path 'docs' 'accepted' 'big-idea'), (Join-Path 'docs' 'rejected'), (Join-Path 'docs' 'proposals'), 'notes') {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'VERSION' '2.0.0'
+        & $write 'docs/decisions.md' '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '', '## The area is designed', '',
+        '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** [the design](accepted/area-design.md#area), as [it stood](https://github.com/sample-org/sample/blob/v1.0.0/docs/accepted/area-design.md) and [stands](https://github.com/sample-org/sample/blob/dev/docs/accepted/area-design.md).', '',
+        '## The old idea is turned down', '', '*December 1, 2026 · Decided by the maintainer · Rejected · In force*', '', '- **Decision:** [the old idea](rejected/old-idea-design.md) waits.'
+        & $write 'docs/guide.md' '# Guide', '', 'See [the design](accepted/area-design.md), [the big idea](accepted/big-idea/README.md) and [the old idea][old].', '', 'The design was docs/accepted/area-design.md, as `[code](accepted/area-design.md)` shows.', '', '[old]: rejected/old-idea-design.md'
+        & $write 'docs/accepted/area-design.md' '# Area', '', 'Planned in [its plan](area-implementation-plan.md), beside [the guide](../guide.md) and [the old idea](../rejected/old-idea-design.md).'
+        & $write 'docs/accepted/area-implementation-plan.md' '# Area plan', '', 'From [the design](area-design.md).'
+        & $write 'docs/accepted/big-idea/README.md' '# Big idea', '', '![Its diagram](diagram.png) beside [the guide](../../guide.md).'
+        [System.IO.File]::WriteAllBytes((Join-Path $directory 'docs/accepted/big-idea/diagram.png'), [byte[]] @(137, 80, 78, 71, 0, 1, 2))
+        & $write 'docs/accepted/collide-design.md' '# Collide, accepted'
+        & $write 'docs/proposals/collide-design.md' '# Collide, proposed'
+        & $write 'docs/rejected/old-idea-design.md' '# Old idea', '', 'Turned down, as [the decision](../decisions.md#the-old-idea-is-turned-down) says.'
+        & $write 'notes/plain.txt' 'The design was docs/accepted/area-design.md.'
+
+        $snapshot = { @(Get-ChildItem -LiteralPath $directory -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($directory.Length)): $([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($_.FullName)))" }) -join "`n" }
+        $given = & $snapshot
+        $pwshScript = "Import-Module '$(Join-Path $root 'modules' 'Dev-Workflows.psd1')'; `$null = @(Convert-RecordForm -Path '$directory' -Repository 'sample-org/sample' -WhatIf)"
+        $described = (@(& $pwsh -NoProfile -NonInteractive -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
+        $afterDescribed = & $snapshot
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $converted = & $snapshot
+        $again = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable +failures)
+        $read = { param($name) [System.IO.File]::ReadAllText((Join-Path $directory $name)) }
+        $notesOf = { param($items) @($items | Where-Object Kind -CEQ 'note' | ForEach-Object Departure | Where-Object { $_ -notmatch 'navigation line|Proposal column' }) }
+
+        $expectedNotes = @(
+            'docs/decisions.md:9 links to docs/accepted/area-design.md at v1.0.0, which stays, since v1.0.0 holds it there, where the document is now docs/proposals/area-design.md, for its session to point there or keep'
+            'docs/accepted/collide-design.md:1 stays where it is, since docs/proposals/collide-design.md exists already: the session names the proposal there as a change of its own, and moves this one'
+            'docs/guide.md:5 names docs/accepted/area-design.md outside a link''s target, where the document is now docs/proposals/area-design.md'
+            'notes/plain.txt:1 names docs/accepted/area-design.md, where the document is now docs/proposals/area-design.md, for its session to point there or keep'
+        )
+
+        if ($afterDescribed -cne $given) { 'Convert-RecordForm -WhatIf wrote the repository' }
+        foreach ($expected in 'Move to docs/proposals/area-design.md, rewriting its 1 links from there', 'Move to docs/proposals/rejected/old-idea-design.md, rewriting its 1 links from there', 'Move to docs/proposals/big-idea/diagram.png', 'line 3: accepted/big-idea/README.md to proposals/big-idea/README.md') {
+            if (-not $described.Contains($expected)) { "-WhatIf didn't list: $expected, in: $described" }
+        }
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if ((& $read 'docs/proposals/area-design.md') -cne "# Area`n`nPlanned in [its plan](area-implementation-plan.md), beside [the guide](../guide.md) and [the old idea](rejected/old-idea-design.md).") { "the moved design became: $(& $read 'docs/proposals/area-design.md')" }
+        if ((& $read 'docs/proposals/area-implementation-plan.md') -cne "# Area plan`n`nFrom [the design](area-design.md).") { "the moved plan became: $(& $read 'docs/proposals/area-implementation-plan.md')" }
+        if ((& $read 'docs/proposals/big-idea/README.md') -cne "# Big idea`n`n![Its diagram](diagram.png) beside [the guide](../../guide.md).") { "the moved folder's document became: $(& $read 'docs/proposals/big-idea/README.md')" }
+        if ((Test-Path -LiteralPath (Join-Path $directory 'docs/proposals/big-idea/diagram.png')) -and ([System.IO.File]::ReadAllBytes((Join-Path $directory 'docs/proposals/big-idea/diagram.png')) -join ',') -cne '137,80,78,71,0,1,2') { 'the moved image changed' }
+        if (-not (Test-Path -LiteralPath (Join-Path $directory 'docs/proposals/big-idea/diagram.png'))) { 'the image didn''t move with its folder' }
+        if ((& $read 'docs/proposals/rejected/old-idea-design.md') -cne "# Old idea`n`nTurned down, as [the decision](../../decisions.md#the-old-idea-is-turned-down) says.") { "the moved rejected proposal became: $(& $read 'docs/proposals/rejected/old-idea-design.md')" }
+        if ((& $read 'docs/guide.md') -cne "# Guide`n`nSee [the design](proposals/area-design.md), [the big idea](proposals/big-idea/README.md) and [the old idea][old].`n`nThe design was docs/accepted/area-design.md, as ``[code](accepted/area-design.md)`` shows.`n`n[old]: proposals/rejected/old-idea-design.md") { "the guide became: $((& $read 'docs/guide.md') -replace "`n", ' | ')" }
+        foreach ($link in '[the design](proposals/area-design.md#area)', '(https://github.com/sample-org/sample/blob/v1.0.0/docs/accepted/area-design.md)', '(https://github.com/sample-org/sample/blob/dev/docs/proposals/area-design.md)', '[the old idea](proposals/rejected/old-idea-design.md)') {
+            if (-not (& $read 'docs/decisions.md').Contains($link)) { "the decision record doesn't give $link, in: $((& $read 'docs/decisions.md') -replace "`n", ' | ')" }
+        }
+
+        if (Test-Path -LiteralPath (Join-Path $directory 'docs/rejected')) { 'docs/rejected stayed, where its documents all moved' }
+        if (@(Get-ChildItem -LiteralPath (Join-Path $directory 'docs/accepted') -Recurse -File | ForEach-Object Name) -join ' ' -cne 'collide-design.md') { "docs/accepted kept: $(@(Get-ChildItem -LiteralPath (Join-Path $directory 'docs/accepted') -Recurse -File | ForEach-Object Name) -join ' ')" }
+        if ((& $read 'docs/proposals/collide-design.md') -cne '# Collide, proposed' -or (& $read 'docs/accepted/collide-design.md') -cne '# Collide, accepted') { 'a proposal whose new path was taken was overwritten' }
+        if (((& $notesOf $worklist) -join "`n") -cne ($expectedNotes -join "`n")) { "the notes were: $((& $notesOf $worklist) -join ' | ')" }
+        if ((& $snapshot) -cne $converted) { 'a second conversion changed the repository' }
+        if (((& $notesOf $again) -join "`n") -cne ($expectedNotes[1])) { "a second conversion's notes were: $((& $notesOf $again) -join ' | ')" }
     }
 
     'Convert-RecordForm warns that it rewrites and names no link into the repository on GitHub where a record moves and nothing names the repository' = {

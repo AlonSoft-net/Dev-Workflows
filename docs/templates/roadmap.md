@@ -8,14 +8,14 @@
 
 ## Progress
 
-<!-- A row for each piece of agreed work, done first. A number is kept for good. Model time: measured with Measure-WorkTime once done, a range such as ~3–6 h before. Status: ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with “ · Blocked” after work not done, or *Unknown* where a migration finds no record of the state. A Person estimate column may follow Release, filled only where the estimate was made before the work started. -->
+<!-- A row for each piece of agreed work, done first. A number is kept for good. Proposal: a link to each proposal in docs/proposals that sets out the work, kept once the work is released, empty where none does, or *Unknown* where a migration's records don't settle it. Model time: measured with Measure-WorkTime once done, a range such as ~3–6 h before. Status: ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with “ · Blocked” after work not done, or *Unknown* where a migration finds no record of the state. A Person estimate column may follow Release, filled only where the estimate was made before the work started. -->
 
-| # | Work | Release | Model time | Status |
-| --- | --- | --- | --- | --- |
-| {{1}} | [{{Outcome}}](../CHANGELOG.md#{{release-anchor}}) | {{Version}} | {{Measured hours}} | ☑ Released |
-| **{{Version}}** | | | **{{Total hours}}** | |
-| {{2}} | {{Outcome}} | {{Version}} | {{~Estimated range}} | ◐ Implementing |
-| {{3}} | {{Outcome}} | {{Version}} | {{~Estimated range}} | ☐ Next |
+| # | Work | Proposal | Release | Model time | Status |
+| --- | --- | --- | --- | --- | --- |
+| {{1}} | [{{Outcome}}](../CHANGELOG.md#{{release-anchor}}) | [{{Its design}}](proposals/{{subject}}-design.md) | {{Version}} | {{Measured hours}} | ☑ Released |
+| **{{Version}}** | | | | **{{Total hours}}** | |
+| {{2}} | {{Outcome}} | [{{Its design}}](proposals/{{subject}}-design.md) | {{Version}} | {{~Estimated range}} | ◐ Implementing |
+| {{3}} | {{Outcome}} | | {{Version}} | {{~Estimated range}} | ☐ Next |
 
 ## Needs a decision
 

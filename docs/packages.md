@@ -38,7 +38,7 @@ are in [releases](releases.md).
 - **A NuGet package can declare a dependency on another of its project's packages exact,** in its own build, where it
   works beside no other version of that package, as a test driver that reads a package's internals does. The
   dependency stays exact at every stage, and the package is published wherever the package it pins is, as
-  [Exact dependency pins](accepted/exact-dependency-pins-design.md) sets out.
+  [Exact dependency pins](proposals/exact-dependency-pins-design.md) sets out.
 - **A dependency the consumer's host supplies,** such as a framework the consumer already runs, is declared as one the
   consumer provides.
 
@@ -135,7 +135,7 @@ is suppressed where its review sees it. A project that adopts it:
 - **Validates a package with no such version across its targets alone:** a new package, and every package of the
   first release candidate. The release pass declares it, setting `PackageHasNoBaseline` to `true` in place of the
   version.
-- **Gives the [comparison pass](accepted/package-versions-design.md#fingerprints) no baseline.** That pass decides
+- **Gives the [comparison pass](proposals/package-versions-design.md#fingerprints) no baseline.** That pass decides
   which packages changed, and the pack that publishes checks their compatibility. At `0.0.0-fingerprint`, a package's
   assemblies carry version 0.0.0.0 unless the project sets `AssemblyVersion` itself, which validation against a
   baseline fails as CP0003.

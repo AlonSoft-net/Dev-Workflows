@@ -1180,7 +1180,7 @@ function Get-AffectedSet {
     Reads the check map, .config/checks.json, and refuses it, naming what's wrong, where it's malformed, names a
     property it doesn't take, or names a script the repository doesn't hold. The change runs from the merge base of
     the commit checked out and -Base to the working tree: the files changed since, those not committed and those git
-    doesn't ignore. What each path reaches follows the rules of the affected set's design, docs/accepted/affected-set-design.md:
+    doesn't ignore. What each path reaches follows the rules of the affected set's design, docs/proposals/affected-set-design.md:
     everyCheck, a check's paths, a .NET project's references and its narrowing, a select command, noCheck, a path no
     check places, and a change to the map itself.
 

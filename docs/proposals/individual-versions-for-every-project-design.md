@@ -6,7 +6,7 @@ that takes the release, as [its decision](../decisions.md#individual-versions-fo
 
 Every project that publishes packages versions them individually: each release publishes the packages that changed,
 and carries every other package forward at the version of the release that last published it, as the
-[package versions design](../accepted/package-versions-design.md) sets out. `packageVersioning` and its `single` value
+[package versions design](package-versions-design.md) sets out. `packageVersioning` and its `single` value
 go, as a breaking change with its migration. Each operation that releases refuses a project's `dev-workflows.json`
 that still sets `packageVersioning`, with a message that says to remove it, and the shared automation goes on serving
 a project that keeps it while it follows an earlier release, as
@@ -26,7 +26,7 @@ Three rules make one model serve every project:
 ## Concepts
 
 - **Individual package versions** are the only model: a package's version is the product version of the most recent
-  release that published it, as [Package versions](../accepted/package-versions-design.md#package-versions) sets out.
+  release that published it, as [Package versions](package-versions-design.md#package-versions) sets out.
 - **A project that publishes packages** is one whose `release` in `dev-workflows.json` gives `packagesArtifact`, the
   artifact its full gate keeps the packages in. The release workflow's template already renders its publishing jobs
   from that value alone.
@@ -38,7 +38,7 @@ Three rules make one model serve every project:
 - **A documentation link at the release's tag** is a link in a Markdown file a package ships into the project's own
   repository at the declared release's tag, as the writing standard asks of documentation that ships outside its
   repository. The fingerprint reads its tag as version-neutral, as
-  [Documentation links at the release's tag](../accepted/package-versions-design.md#documentation-links-at-the-releases-tag)
+  [Documentation links at the release's tag](package-versions-design.md#documentation-links-at-the-releases-tag)
   sets out, so such links alone don't make a package version-carrying.
 - **Packages that promise one version between them** are packages a project holds to one version, by its own rule and
   its own gate, such as the npm and NuGet packages of one library. Dev-Workflows keeps that promise where each of them
@@ -108,7 +108,7 @@ the baseline's version with no release manifest, and every package takes the rea
 - **The release manifest records the baseline as `{ "version": "<the earlier release>", "manifest": null }`,** as the
   format already allows, and the release check and the release command hold that baseline as they hold any other.
 - **Its fingerprints are of the algorithm's version 2,** which the
-  [exact dependency pins design](../accepted/exact-dependency-pins-design.md#the-fingerprint-algorithm) brings in the
+  [exact dependency pins design](exact-dependency-pins-design.md#the-fingerprint-algorithm) brings in the
   same release. A project already on individual versions publishes every package once for that reason. A project new
   to it publishes every package once because its baseline holds no release manifest. Neither publishes twice.
 - **Its release notes say why every package was published:** the first release with a release manifest, or the
@@ -157,7 +157,7 @@ one, and only a release made before it lacks one.
   - every other case drops `"packageVersioning": "individual"` from the file it writes, and the refusal of an unreadable
     file names the new message.
 - **`tests/Modules.Tests.ps1`,** the fingerprint's cases for
-  [documentation links at the release's tag](../accepted/package-versions-design.md#documentation-links-at-the-releases-tag),
+  [documentation links at the release's tag](package-versions-design.md#documentation-links-at-the-releases-tag),
   as [their decision](../decisions.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) lists them:
   1. advancing only the release tag in eligible links leaves the fingerprint unchanged;
   2. changing a README's content changes it;
@@ -171,9 +171,9 @@ one, and only a release made before it lacks one.
 ### The documents
 
 The change rewrites each document the setting appears in: the package versions design's
-[The projects it reaches](../accepted/package-versions-design.md#the-projects-it-reaches),
-[A release with nothing to publish](../accepted/package-versions-design.md#a-release-with-nothing-to-publish),
-[Adoption](../accepted/package-versions-design.md#adoption) and its turned-down entries that keep the setting;
+[The projects it reaches](package-versions-design.md#the-projects-it-reaches),
+[A release with nothing to publish](package-versions-design.md#a-release-with-nothing-to-publish),
+[Adoption](package-versions-design.md#adoption) and its turned-down entries that keep the setting;
 [Individual package versions](../versions.md#individual-package-versions) in the versions document; the README's
 [Individual package versions](../../README.md#individual-package-versions) and its `packageVersioning` bullet; the
 packages document's identity; the requests document's pre-test under `single`; the publishing design's two mentions;
@@ -221,7 +221,7 @@ for release candidates. The changelog gives each migration under Breaking change
 | Project | Its migration, in the commit that takes this release |
 | --- | --- |
 | Already on individual versions, with several packages | Removes `packageVersioning` from `dev-workflows.json`. Nothing else changes. Its first release publishes every package once, for the fingerprint's version 2 |
-| Publishing several packages under one version | Removes the setting where it's there. Takes up [Adoption](../accepted/package-versions-design.md#a-project-that-publishes-packages): each pack job runs the comparison pass and packs through its module, the gathering job writes the release manifest, package validation compares with each package's own previous version, and the README points a host at `Update-ProductRelease`. Keeps the version in the files of the packages that promise one version, and holds those files to the declaration |
+| Publishing several packages under one version | Removes the setting where it's there. Takes up [Adoption](package-versions-design.md#a-project-that-publishes-packages): each pack job runs the comparison pass and packs through its module, the gathering job writes the release manifest, package validation compares with each package's own previous version, and the README points a host at `Update-ProductRelease`. Keeps the version in the files of the packages that promise one version, and holds those files to the declaration |
 | Publishing one package | The same adoption, with one entry. A release that changes only its documents or tooling publishes no package |
 | Publishing no package | Nothing. It names no packages artifact, and its release is its tag |
 
@@ -232,7 +232,7 @@ for release candidates. The changelog gives each migration under Breaking change
   [Pre-testing a candidate](../requesting.md#pre-testing-a-candidate) sets out for a producer on individual versions.
 - **A consumer's shared version property** keeps working for packages that promise one version, since each release
   publishes all of them. For other packages, `Update-ProductRelease` replaces it at the first release that carries one
-  forward, as [Consumers](../accepted/package-versions-design.md#consumers) sets out.
+  forward, as [Consumers](package-versions-design.md#consumers) sets out.
 - **The automation reads every project's file on `dev`,** so a project that still sets the key is unread by the
   watcher and the SDK taker once the machine's automation moves to this release. The automation moves once each such
   project has taken it.

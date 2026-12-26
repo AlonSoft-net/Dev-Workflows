@@ -2269,7 +2269,7 @@ function Invoke-PreTest {
 
     .DESCRIPTION
     Runs a consumer's pre-test from the producer's session, so a candidate's round waits on no consumer's session, as
-    the session-free pre-test design, docs/accepted/session-free-pretest-design.md, sets out:
+    the session-free pre-test design, docs/proposals/session-free-pretest-design.md, sets out:
     1. Clones the consumer's dev tip into .sandbox/pretests/<consumer> of the producer's repository, replacing an
        earlier clone of the same consumer. The tip is the consumer's origin's dev where its repository tracks one, and
        else its own dev. Nothing in the consumer's checkout changes.

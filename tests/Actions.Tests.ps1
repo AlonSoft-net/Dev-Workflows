@@ -1535,13 +1535,13 @@ function global:npm {
         $directory = Join-Path $scratch 'documents-standard'
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
         $null = Write-TestStandardDocuments -Path $directory
-        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'proposals' 'rejected')
 
         & $write 'docs/decisions.md' '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
-        '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
+        '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/proposals/rejected/linked-design.md).'
         & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.0.0`', '', '*Unreleased*', '', '- **A change** outside the categories.'
-        & $write 'docs/accepted/area-design.md' '# Area'
-        & $write 'docs/accepted/linked-design.md' '# Linked'
+        & $write 'docs/proposals/rejected/area-design.md' '# Area'
+        & $write 'docs/proposals/rejected/linked-design.md' '# Linked'
         $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
 
         if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
@@ -1568,7 +1568,7 @@ function global:npm {
         $expected = @(
             'Checked 7 documents, the 15 links they give and the 0 Mermaid diagrams they hold.'
             '  CHANGELOG.md''s unreleased entry, 1.0.0, gives its changes outside the standard''s categories'
-            '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in docs/decisions.md links it'
+            '  Unrecorded: docs/proposals/rejected/area-design.md is a rejected proposal, and no decision in docs/decisions.md links it'
             'The documents'' check failed: 1 problem and 1 unrecorded document.'
         )
 

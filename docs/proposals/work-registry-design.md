@@ -140,7 +140,7 @@ of:
 - the newest write or creation time in it, as now;
 - on Linux and macOS, the status-change time of its top.
 
-Then every [guard](../accepted/cleanup-design.md#the-guards) applies as it does now. Eligibility in the registry
+Then every [guard](cleanup-design.md#the-guards) applies as it does now. Eligibility in the registry
 never removes anything by itself.
 
 ## Commands
@@ -370,5 +370,5 @@ C is built in two steps after `1.0.0-rc.4`, each a compatible addition:
 - [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh
   list](../decisions.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list)
 - [The cleanup design's turned-down record of which session made each
-  item](../accepted/cleanup-design.md#turned-down), which this design reopens. A record of who made an item still
+  item](cleanup-design.md#turned-down), which this design reopens. A record of who made an item still
   says nothing of whether it's needed. A record of who holds it now does.

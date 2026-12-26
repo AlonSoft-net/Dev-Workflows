@@ -28,7 +28,7 @@ on.
   project's that packs the dependency exactly, whatever the version.
 - **A written pin** is a pin the release pass writes. Under a pre-release, the release pass's versions file packs every
   project reference exactly, as [Building with individual
-  versions](../accepted/package-versions-design.md#building-with-individual-versions) sets out. A written pin exists
+  versions](package-versions-design.md#building-with-individual-versions) sets out. A written pin exists
   only under a pre-release.
 - **A floor** is a dependency that names its lowest version, `1.2.0` or `[1.2.0, )`. From the stable release on, every
   dependency that isn't a declared pin is a floor.
@@ -88,12 +88,12 @@ from the stable release on:           publish P where any package P declares a p
 ```
 
 A package published for its pin takes the reason `propagated`, as a pre-release's do. A dependency's new stable version
-still publishes nothing above a floor, as [Dependency floors](../accepted/package-versions-design.md#dependency-floors)
+still publishes nothing above a floor, as [Dependency floors](package-versions-design.md#dependency-floors)
 sets out.
 
 **More than one pack job** keeps its order: a job reads the earlier jobs' decisions, so a package that pins an earlier
 job's package is published where that package is, as [More than one pack
-job](../accepted/package-versions-design.md#more-than-one-pack-job) already states for a pre-release.
+job](package-versions-design.md#more-than-one-pack-job) already states for a pre-release.
 
 ### The fingerprint algorithm
 
@@ -102,7 +102,7 @@ the release's tag as version-neutral, as
 [Documentation links at the release's tag](package-versions-design.md#documentation-links-at-the-releases-tag) sets
 out. A package's fingerprint under version 1 can't be compared with one under version 2, so each project that versions its packages individually publishes every
 package once, in its first release taken with this change, and its release notes say why, as
-[Fingerprints](../accepted/package-versions-design.md#fingerprints) sets out for any change of the algorithm.
+[Fingerprints](package-versions-design.md#fingerprints) sets out for any change of the algorithm.
 
 ### What the release pass builds
 
@@ -152,8 +152,8 @@ beside `Sample.Charts 1.3.0`, whose floor `1.4.0` satisfies.
   pack's version is itself a pre-release, so such a target declares a pin in every comparison pack, and every stable
   release's check then fails, as [Failure cases](#failure-cases) sets out.
 - **The rule in [Packages](../packages.md#dependencies) gains the declared pin:** a dependency a package declares exact
-  stays exact at every stage. The package versions design's [Propagation](../accepted/package-versions-design.md#propagation)
-  and [Dependency floors](../accepted/package-versions-design.md#dependency-floors) gain the stable release's walk of
+  stays exact at every stage. The package versions design's [Propagation](package-versions-design.md#propagation)
+  and [Dependency floors](package-versions-design.md#dependency-floors) gain the stable release's walk of
   declared pins. The changelog's entry gives the algorithm's new version as a change every consumer that versions
   individually notices.
 

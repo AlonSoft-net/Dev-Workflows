@@ -362,7 +362,7 @@ A leftover is something a project's sessions made that no work needs any longer 
 [tooling's](../README.md#the-tooling) `Remove-Leftover` finds a project's leftovers and removes them: the items in
 each working tree's `.sandbox`, the local and remote branches, and the worktrees, and the release checkouts no install
 pins in the machine's Dev-Workflows home.
-[The cleanup design](accepted/cleanup-design.md) and [the work registry design](accepted/work-registry-design.md)
+[The cleanup design](proposals/cleanup-design.md) and [the work registry design](proposals/work-registry-design.md)
 give the reason for each rule.
 
 ### When it runs
@@ -445,7 +445,7 @@ it a write time in the past.
   `.sandbox/packages`, a folder with a `.consumer` file at its top is an item of its own. It stays while the folder the
   file's first line names is there, in the main working tree or a worktree git lists, and no later pre-test of that
   consumer and tool replaced it. It's a leftover by the item rule once that folder is gone or a later pre-test replaced
-  it, as [the cleanup design](accepted/cleanup-design.md#in-sandbox) sets out.
+  it, as [the cleanup design](proposals/cleanup-design.md#in-sandbox) sets out.
 - **A locked worktree is kept,** as a [worktree slot](#worktree-slots) is.
 - **A tracked file no longer needed is removed by a commit,** never by the cleanup. A test or a probe goes in the
   commit that removes what it covers.

@@ -149,7 +149,7 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
   [fast gate](#the-gates), unless it lands through an integration branch.
 - **A project with a check map computes it with `Get-AffectedSet` and runs it with `Invoke-AffectedSet`.** The map,
   `.config/checks.json`, names each check, the command that runs it and what reaches it, as
-  [the affected set's design](accepted/affected-set-design.md) sets out. `Invoke-AffectedSet` skips a check whose
+  [the affected set's design](proposals/affected-set-design.md) sets out. `Invoke-AffectedSet` skips a check whose
   inputs match a pass recorded on the machine. A project without a map computes its affected set its own way, and
   states how.
 
@@ -382,7 +382,7 @@ cut at the tip an integration run passed on, with only the roadmap's commits sin
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out. The note counts where its run is a
   passing run of the workflow on that commit, and the remote serves that commit by its SHA. Otherwise the candidate
   counts from the newest pass it holds.
-  [The candidate reach design](accepted/candidate-reach-design.md#after-a-rebased-landing) sets out how.
+  [The candidate reach design](proposals/candidate-reach-design.md#after-a-rebased-landing) sets out how.
 - **The full gate runs where no reliable base or reach can be found:** where the workflow never passed on a commit the
   candidate holds, and where the change changes the workflow itself. A run dispatched on `candidate` reaches every job,
   so the full gate stays a dispatch away.

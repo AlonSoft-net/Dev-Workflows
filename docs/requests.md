@@ -59,7 +59,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - Meanwhile the projects that asked give what it measures, which understates the work.
   - Done when `Measure-WorkTime` gives the time a piece of work took, one that landed in a single commit included.
 - **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7), as [Measuring model
-  time](accepted/readable-records-design.md#measuring-model-time) sets out.
+  time](proposals/readable-records-design.md#measuring-model-time) sets out.
 
 ## 36. A stable package can pin another of its project's packages exactly
 
@@ -305,7 +305,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   decision](decisions.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out. A registry lookup for a version
   the registry accepted, in `actions/publish-packages`' check after its pushes and after a push answered as a duplicate,
   waits up to an hour for the listing, its waits growing to five minutes and repeating until the hour ends, as
-  [Publication](accepted/package-versions-design.md#publication) sets out. Every other lookup keeps its ten
+  [Publication](proposals/package-versions-design.md#publication) sets out. Every other lookup keeps its ten
   minutes, and a lookup's failure names the seconds its deadline had. Tests on a recorded clock find a version listed
   past ten minutes, fail one never listed at the hour, and end a lookup that expects no accepted version at ten minutes.
 
@@ -551,7 +551,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     resolves through another.
 - **Evidence** — the design: the asking project wrote the whole design: fingerprints, propagation, dependency floors,
   the candidate's two passes, verification, publication, and adoption by each project.
-- **Answered in** — [`1.0.0-rc.3`](../CHANGELOG.md#100-rc3), as [the design](accepted/package-versions-design.md) sets
+- **Answered in** — [`1.0.0-rc.3`](../CHANGELOG.md#100-rc3), as [the design](proposals/package-versions-design.md) sets
   out.
 
 ## 15. The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged
@@ -569,7 +569,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The case: a project chose by hand the test classes each change reaches. Two of its integration runs failed on test
     classes its narrow runs hadn't chosen, each found after a round trip of 15 to 20 minutes through CI. The affected
     set would have run those classes on the machine in minutes.
-- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](accepted/affected-set-design.md) sets
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](proposals/affected-set-design.md) sets
   out. `Get-AffectedSet` maps a change's files to the checks they reach, through `everyCheck`, a check's paths,
   .NET project references narrowed to module folders, or a select command. `Invoke-AffectedSet` runs the fixed checks
   and that set, records each pass against a SHA-256 hash of what the check reads and its configuration, and skips a
@@ -591,7 +591,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     proves its fix, and the fast gate. It then lands as commits on an integration branch. That branch's
     [integration run](verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
     passes.
-- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](accepted/affected-set-design.md) sets
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](proposals/affected-set-design.md) sets
   out. A project's check map names a `limit` for a check, and an `integration` check for one the machine can't run. A
   change that reaches a limited check whole or past its limit, or reaches an integration check, is wide, and
   `Get-AffectedSet` names the check that made it so and why. A wide change runs its targeted checks, its probe and the

@@ -1,6 +1,6 @@
 # Dev-Workflows documentation templates
 
-Start with the [documentation standard](../accepted/documentation-and-agent-work-proposal.md#part-i-documentation-standards). The examples show the difference between current work, planned work and release notes using the same project.
+Start with the [documentation standard](../proposals/documentation-and-agent-work-proposal.md#part-i-documentation-standards). The examples show the difference between current work, planned work and release notes using the same project.
 
 ## Read the examples
 
