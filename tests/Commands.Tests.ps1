@@ -1033,17 +1033,27 @@ function global:gh {
         $symbols = Join-Path $built 'Sample.1.0.0.snupkg'
         [System.IO.File]::WriteAllBytes($symbols, [byte[]](1, 2, 3))
         $symbolsDigest = (Get-FileHash -LiteralPath $symbols -Algorithm SHA256).Hash.ToLowerInvariant()
-        $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
-        $record = { param([string] $Digest) '{ "commit": "' + $tested + '", "version": "1.0.0", "packages": [{ "name": "Sample.1.0.0.nupkg", "sha256": "' + $Digest + '" }, { "name": "Sample.1.0.0.snupkg", "sha256": "' + $symbolsDigest + '" }] }' }
 
-        # GitHub and the feeds, as a PowerShell of its own reads them: the release 0.9.0, the full gate passed on a push
-        # of candidate at the tested commit, keeping the package and the record RELEASE_RECORD holds, where it holds one,
-        # and NuGet holding the versions RELEASE_FEED lists.
+        # The release manifest beside them, decided against the release 0.9.0, made before release manifests.
+        $manifest = Join-Path $built 'release-manifest.json'
+        $baseline = [ordered]@{ version = '0.9.0'; manifest = $null }
+        $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '1.0.0'; commit = $tested; baseline = $baseline }
+        $fields['packages'] = [ordered]@{ Sample = '1.0.0' }
+        $fields['fingerprints'] = [ordered]@{ algorithm = 2; packages = [ordered]@{ Sample = "sha256:$('a' * 64)" } }
+        [System.IO.File]::WriteAllText($manifest, ($fields | ConvertTo-Json -Depth 5) + "`n")
+        $manifestDigest = (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash.ToLowerInvariant()
+        $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+        $record = { param([string] $Digest) '{ "commit": "' + $tested + '", "version": "1.0.0", "packages": [{ "name": "Sample.1.0.0.nupkg", "sha256": "' + $Digest + '" }, { "name": "Sample.1.0.0.snupkg", "sha256": "' + $symbolsDigest + '" }, { "name": "release-manifest.json", "sha256": "' + $manifestDigest + '" }] }' }
+
+        # GitHub and the feeds, as a PowerShell of its own reads them: the release 0.9.0, made before release manifests,
+        # the full gate passed on a push of candidate at the tested commit, keeping the package and the record
+        # RELEASE_RECORD holds, where it holds one, and NuGet holding the versions RELEASE_FEED lists.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
     $path = "$($args[1])"
     if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v0.9.0'; return }
+    if ($path -like '*/releases/tags/v0.9.0') { '{"assets":[]}'; return }
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:RELEASE_TESTED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:RELEASE_TESTED + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -like '*/actions/runs/21/artifacts?name=packages*') { '{"artifacts":[{"name":"packages","expired":false}]}'; return }
     if ($path -like '*/actions/runs/21/artifacts?name=gate-record*') { if ($env:RELEASE_RECORD) { '{"artifacts":[{"name":"gate-record","expired":false}]}' } else { '{"artifacts":[]}' }; return }
@@ -1061,7 +1071,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         $command = Join-Path $root 'commands' 'New-Release.ps1'
         $saved = @{ RELEASE_TESTED = $env:RELEASE_TESTED; RELEASE_RECORD = $env:RELEASE_RECORD; RELEASE_PACKAGE = $env:RELEASE_PACKAGE; RELEASE_FEED = $env:RELEASE_FEED }
         $env:RELEASE_TESTED = $tested
-        $env:RELEASE_PACKAGE = "$package;$symbols"
+        $env:RELEASE_PACKAGE = "$package;$symbols;$manifest"
         $env:RELEASE_FEED = '0.9.0'
         # A refusal is written as its message alone, which the console would wrap to its width and color.
         $release = { (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0 -Commit $tested -Path '$clone' -DevWorkflowsHome '$testHome' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
@@ -1089,7 +1099,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
             }
 
             if ($described -notmatch "What if: .*Push ${tested}:refs/heads/main and refs/tags/v1\.0\.0 in one atomic push") { "the release didn't describe pushing main and the tag at the tested commit: $described" }
-            if ($described -notmatch "holds\s+Record\s+Run 21's record names $tested, 1\.0\.0 and each of the 2 files of the packages the run holds, by digest") { "the record's files weren't counted: $described" }
+            if ($described -notmatch "holds\s+Record\s+Run 21's record names $tested, 1\.0\.0 and each of the 3 files of the packages the run holds, by digest") { "the record's files weren't counted: $described" }
             if ($described -match $later) { "the release reached for dev's later commit: $described" }
 
             $env:RELEASE_RECORD = & $record ('0' * 64)
@@ -1250,8 +1260,8 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
         # The release before, 1.0.0, as its GitHub release holds it: its release manifest and their digests.
         $manifestOf = {
             param([string] $Version, [string] $Commit, [object] $Baseline, [string] $Listed = $Version)
-            $listed = [ordered]@{ Sample = $Listed }
-            $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = $Commit; baseline = $Baseline; packages = $listed }
+            $packages = [ordered]@{ Sample = $Listed }
+            $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = $Commit; baseline = $Baseline; packages = $packages }
             $fields['fingerprints'] = [ordered]@{ algorithm = 1; packages = [ordered]@{ Sample = "sha256:$('a' * 64)" } }
             ($fields | ConvertTo-Json -Depth 5) + "`n"
         }

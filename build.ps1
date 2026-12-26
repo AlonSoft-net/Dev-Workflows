@@ -80,8 +80,8 @@ $partShares = @{
         , @('an integration branch*', 'the release *')
     )
     Actions = @(
-        , @('a project that versions its packages individually *')
-        , @('the comparison pass packs twice *', 'a project whose packages share the product version *')
+        , @('a project with several packages *')
+        , @('the comparison pass packs twice *', 'a project with one package *')
         , @('the release *', 'a publication *')
         , @('the documents'' *', 'the gate''s *', 'the fill *')
     )
