@@ -10268,7 +10268,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if ($converted -cne '- **Kind:** beside DOMQL''s [D121](https://example.org/decisions.md#d121), the `kind` field and **its** rule.') { "the Kind's qualifier was converted to: $converted" }
-        if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves DECISIONS.md as it is, since converting it would change the words of ''Forms are checked'', losing https, example, org, decisions, md, d121*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
+        if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves DECISIONS.md as it is, since converting it would change the words of ''Forms are checked'', losing D121, https, example, org, decisions, md*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
     }
 
     'Convert-RecordForm ends a bold lead only at a separator before a space, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
@@ -10452,7 +10452,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Review:** Introduced in `1.0.0-preview.9`. Reasons confirmed by the maintainer on December 13, 2026.', '',
         '## Forms are typed', '', '*December 6, 2026 · Decided by an unrecorded decision-maker · Accepted · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
         '## Forms are listed', '', '*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 5, 2026, by [Forms are checked](#forms-are-checked)*', '',
-        '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. approved with its list.'
+        '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. Approved with its list.'
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($converted -join ' | ')" }

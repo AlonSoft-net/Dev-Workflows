@@ -3269,7 +3269,13 @@ function ConvertTo-DecisionForm {
 
             if ($given.Count -gt 0) {
                 $first = $given[0].Lines[0]
-                $text = $first.Text -creplace '^(?<head>[-*+]\s+\*\*Review:\*\*)\s*', "`${head} $review "
+                # The text the Review gave follows a full stop now, so it opens with a capital.
+                $text = [regex]::Replace($first.Text, '^(?<head>[-*+]\s+\*\*Review:\*\*)\s*(?<rest>.*)$', {
+                        param($match)
+                        $rest = $match.Groups['rest'].Value
+                        if ($rest) { $rest = $rest.Substring(0, 1).ToUpperInvariant() + $rest.Substring(1) }
+                        "$($match.Groups['head'].Value) $review $rest"
+                    })
                 $given[0].Lines[0] = [pscustomobject]@{ Index = $first.Index; Text = $text.TrimEnd(); Prose = $text.TrimEnd() }
             }
             else {
@@ -3700,12 +3706,16 @@ function Compare-RecordWord {
         $gained = [System.Collections.Generic.List[string]]::new()
         $counts = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
 
-        foreach ($word in $old[$index].Words) { $counts[$word] = 1 + $(if ($counts.ContainsKey($word)) { $counts[$word] } else { 0 }) }
-        foreach ($word in $new[$index].Words) { $counts[$word] = $(if ($counts.ContainsKey($word)) { $counts[$word] } else { 0 }) - 1 }
+        # A word's first letter counts in either case, since a sentence the conversion joins opens with a capital.
+        # A word is named as the record first writes it.
+        $keyOf = { param($word) $word.Substring(0, 1).ToLowerInvariant() + $word.Substring(1) }
+        $spelling = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+        foreach ($word in $old[$index].Words) { $key = & $keyOf $word; if (-not $spelling.ContainsKey($key)) { $spelling[$key] = $word }; $counts[$key] = 1 + $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 }) }
+        foreach ($word in $new[$index].Words) { $key = & $keyOf $word; if (-not $spelling.ContainsKey($key)) { $spelling[$key] = $word }; $counts[$key] = $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 }) - 1 }
 
         foreach ($pair in $counts.GetEnumerator()) {
-            if ($pair.Value -gt 0) { $lost.Add($pair.Key) }
-            elseif ($pair.Value -lt 0) { $gained.Add($pair.Key) }
+            if ($pair.Value -gt 0) { $lost.Add($spelling[$pair.Key]) }
+            elseif ($pair.Value -lt 0) { $gained.Add($spelling[$pair.Key]) }
         }
 
         if ($lost.Count -gt 0 -or $gained.Count -gt 0 -or $old[$index].Title -cne $new[$index].Title) {
