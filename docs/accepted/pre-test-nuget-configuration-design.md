@@ -52,9 +52,15 @@ pre-test then restores as the consumer's own restore does.
 
 NuGet resolves each relative path from the folder of the file that gives it, decides which of two sources of one name
 the restore takes, matches a credential to its source, and applies each `<clear />`. The command reads the result and
-repeats none of those rules but one: NuGet's item gives a client certificate's file as it's written, so the command
-reads it from the folder of the file that gives it. It keeps every section but `apikeys`, since a push reads the keys
-and a restore never does.
+repeats none of those rules but two:
+
+- NuGet's item gives a client certificate's file as it's written, so the command reads it from the folder of the file
+  that gives it.
+- A section can give one key at two protocol versions, so the command copies the item NuGet read: the one of the
+  source's key, protocol version and location, an item that gives no protocol version being at version 2, as NuGet
+  reads it.
+
+It keeps every section but `apikeys`, since a push reads the keys and a restore never does.
 
 **Each value keeps the `%NAME%` references the consumer wrote.** NuGet expands a reference each time it reads a
 value, so a copy of an item would hold what the producer's environment gives, a secret included. The process reads

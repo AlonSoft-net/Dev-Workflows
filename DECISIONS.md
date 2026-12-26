@@ -31,7 +31,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - Each value keeps the `%NAME%` references the consumer wrote, as
     [the design](docs/accepted/pre-test-nuget-configuration-design.md#reading-through-nuget) sets out. The process
     reads what NuGet decides with the environment's values, and copies the items while each environment variable holds
-    its own reference. The folders NuGet resolves are written in full.
+    its own reference. The folders NuGet resolves are written in full. The item copied for a source is the one NuGet
+    read, of the source's key, protocol version and location, since a section can give one key at two versions.
   - The file holds the credentials the consumer's files give, and none a `NuGetPackageSourceCredentials_<source>`
     variable gives. The restore reads the variables from its own environment.
   - NuGet's save writes the file alone. A probe on December 26, 2026 showed it writes over the file it's given: on

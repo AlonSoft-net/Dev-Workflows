@@ -119,6 +119,7 @@ try {
     # local source's folder, a certificate's file, and a fallback folder's and a repository path's folder, each from the
     # folder of the file that gives it, so each is written in full.
     $resolved = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    $positions = [System.Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
     $credentialed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $certified = [System.Collections.Generic.List[object]]::new()
     $paths = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
@@ -129,7 +130,27 @@ try {
 
     foreach ($entry in $placed) {
         $section, $source = $entry
-        if ($source.IsLocal) { $resolved["$section`n$($source.Name)"] = $source.AsSourceItem() }
+        if ($source.IsLocal) {
+            $resolved["$section`n$($source.Name)"] = $source.AsSourceItem()
+        }
+        else {
+            # A section can give one key at two protocol versions, and the item kept is the one NuGet read: its key, its
+            # protocol version, version 2 where it gives none, and its location.
+            $items = @($settings.GetSection($section).Items)
+            $chosen = @(for ($position = 0; $position -lt $items.Count; $position++) {
+                $item = $items[$position]
+                if ($item -isnot [SourceItem] -or $item.Key -cne $source.Name) { continue }
+                $version = 0
+                if (-not [int]::TryParse($item.ProtocolVersion, [ref] $version)) { $version = 2 }
+                if ($version -eq $source.ProtocolVersion -and $item.GetValueAsPath() -ceq $source.Source) { $position }
+            })
+            if ($chosen.Count -ne 1) {
+                $held = "its settings' $section hold $($chosen.Count) items of that key, protocol version and location"
+                throw "NuGet reads the source $($source.Name) at $($source.Source), and $held."
+            }
+            $positions["$section`n$($source.Name)"] = $chosen[0]
+        }
+
         if ($source.Credentials) { $null = $credentialed.Add($source.Name) }
         if (@($source.ClientCertificates).Where({ $_ }).Count -eq 0) { continue }
 
@@ -172,9 +193,7 @@ try {
                 continue
             }
 
-            $item = @($settings.GetSection($section).Items).Where({ $_ -is [AddItem] -and $_.Key -ceq $source.Name }, 'First')
-            if ($item.Count -eq 0) { throw "NuGet reads the source $($source.Name), and its settings' $section hold no item of that key." }
-            $written.Add(@($section, $item[0].Clone()))
+            $written.Add(@($section, @($settings.GetSection($section).Items)[$positions[$key]].Clone()))
         }
 
         $credentialSection = $settings.GetSection('packageSourceCredentials')
