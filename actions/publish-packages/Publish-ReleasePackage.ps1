@@ -336,7 +336,7 @@ try {
     $manifested = Test-Path -LiteralPath $manifestPath -PathType Leaf
 
     if (-not $manifested -and -not $fill -and $saved.Count -gt 0) {
-        throw "$Directory holds no release manifest, which a release with packages has."
+        throw "$Directory holds no release manifest, which a release with packages has. The full gate writes it where each pack job runs actions/comparison-pass and packs through its module, and the job that gathers the packages runs actions/release-manifest."
     }
 
     $set = @(if ($manifested) {

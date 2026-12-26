@@ -3957,6 +3957,14 @@ function global:Get-Date { $global:CheckNow }
                     if ($attempt -ceq 'a release the workflow creates') {
                         $withoutToken = try { $null = & $publishScript -Directory $release -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken '' -Repository sample-org/sample -Workspace $clone 6>$null; 'published' } catch { $_.Exception.Message }
                         if ($withoutToken -cne 'The github-token input, which reads the GitHub releases of the packages the release carries forward, is empty.') { "the publication of $attempt without a GitHub token gave: $withoutToken" }
+                        $unmanifested = Join-Path $repository.Directory 'release-unmanifested'
+                        Copy-Item -LiteralPath $release -Destination $unmanifested -Recurse
+                        Remove-Item -LiteralPath (Join-Path $unmanifested 'release-manifest.json')
+                        $sums = Join-Path $unmanifested 'SHA256SUMS'
+                        [System.IO.File]::WriteAllText($sums, ((@([System.IO.File]::ReadAllLines($sums)) | Where-Object { $_ -notlike '*release-manifest.json' }) -join "`n") + "`n")
+                        $withoutManifest = try { $null = & $publishScript -Directory $unmanifested -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken gh-token -Repository sample-org/sample -Workspace $clone 6>$null; 'published' } catch { $_.Exception.Message }
+                        if ($withoutManifest -cne "$unmanifested holds no release manifest, which a release with packages has. The full gate writes it where each pack job runs actions/comparison-pass and packs through its module, and the job that gathers the packages runs actions/release-manifest.") { "the publication of $attempt without a release manifest gave: $withoutManifest" }
+                        Remove-Item -LiteralPath $unmanifested -Recurse -Force
                         $published = & $publish
                         if ($published -cne "Refused: The release isn't published as it has to be: https://api.nuget.org/v3/index.json lacks Sample.Core 1.1.0.") { "the publication of $attempt, with nuget.org lacking Sample.Core 1.1.0, gave: $published" }
                     }
