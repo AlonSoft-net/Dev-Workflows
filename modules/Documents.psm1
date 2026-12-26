@@ -3304,13 +3304,20 @@ function ConvertTo-DecisionForm {
 
             if ($given.Count -gt 0) {
                 $first = $given[0].Lines[0]
-                # The text the Review gave follows a full stop now, so it opens with a capital.
-                $text = [regex]::Replace($first.Text, '^(?<head>[-*+]\s+\*\*Review:\*\*)\s*(?<rest>.*)$', {
-                        param($match)
-                        $rest = $match.Groups['rest'].Value
-                        if ($rest) { $rest = $rest.Substring(0, 1).ToUpperInvariant() + $rest.Substring(1) }
-                        "$($match.Groups['head'].Value) $review $rest"
-                    })
+                # The text the Review gave follows a full stop now, so it opens with a capital where its first word is
+                # an ordinary one, ASCII letters alone before a space, a comma, a semicolon, a colon or its end, and
+                # never code, a version or a name such as rc.3 or dev/next. The word compare takes that word back.
+                $match = [regex]::Match($first.Text, '^(?<head>[-*+]\s+\*\*Review:\*\*)\s*(?<rest>.*)$')
+                $rest = $match.Groups['rest'].Value
+                $word = [regex]::Match($rest, '^(?<word>[a-z][a-z]*)(?=[,;:]?(?:\s|$))')
+
+                if ($word.Success) {
+                    $capital = $word.Value.Substring(0, 1).ToUpperInvariant() + $word.Value.Substring(1)
+                    $rest = $capital + $rest.Substring($word.Length)
+                    $Context.Capitalized.Add([pscustomobject]@{ Title = $unit.Title; From = $word.Value; To = $capital })
+                }
+
+                $text = "$($match.Groups['head'].Value) $review $rest"
                 $given[0].Lines[0] = [pscustomobject]@{ Index = $first.Index; Text = $text.TrimEnd(); Prose = $text.TrimEnd() }
             }
             else {
@@ -3700,12 +3707,14 @@ function Get-RecordUnitWord {
 }
 
 # The parts of one of the five records whose words a conversion would change, each with its title and the words it would lose
-# and gain, from the record's lines before and after it.
+# and gain, from the record's lines before and after it. Each word the conversion capitalized, as it opened a sentence,
+# counts once as it was, in the part whose title it names.
 function Compare-RecordWord {
     param(
         [Parameter(Mandatory)] [string] $Name,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Before,
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $After
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $After,
+        [AllowEmptyCollection()] [object[]] $Capitalized = @()
     )
 
     $old = @(Get-RecordUnitWord -Name $Name -Line $Before)
@@ -3721,12 +3730,18 @@ function Compare-RecordWord {
         $gained = [System.Collections.Generic.List[string]]::new()
         $counts = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
 
-        # A word's first letter counts in either case, since a sentence the conversion joins opens with a capital.
+        $newWords = [System.Collections.Generic.List[string]]::new()
+        foreach ($word in $new[$index].Words) { $newWords.Add($word) }
+
+        foreach ($capital in $Capitalized | Where-Object { $_.Title -ceq $new[$index].Title }) {
+            $at = $newWords.IndexOf($capital.To)
+            if ($at -ge 0) { $newWords[$at] = $capital.From }
+        }
+
         # A word is named as the record first writes it.
-        $keyOf = { param($word) $word.Substring(0, 1).ToLowerInvariant() + $word.Substring(1) }
         $spelling = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
-        foreach ($word in $old[$index].Words) { $key = & $keyOf $word; if (-not $spelling.ContainsKey($key)) { $spelling[$key] = $word }; $counts[$key] = 1 + $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 }) }
-        foreach ($word in $new[$index].Words) { $key = & $keyOf $word; if (-not $spelling.ContainsKey($key)) { $spelling[$key] = $word }; $counts[$key] = $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 }) - 1 }
+        foreach ($key in $old[$index].Words) { if (-not $spelling.ContainsKey($key)) { $spelling[$key] = $key }; $counts[$key] = 1 + $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 }) }
+        foreach ($key in $newWords) { if (-not $spelling.ContainsKey($key)) { $spelling[$key] = $key }; $counts[$key] = $(if ($counts.ContainsKey($key)) { $counts[$key] } else { 0 }) - 1 }
 
         foreach ($pair in $counts.GetEnumerator()) {
             if ($pair.Value -gt 0) { $lost.Add($spelling[$pair.Key]) }
@@ -4101,7 +4116,7 @@ function Convert-RecordForm {
     # Every record is converted and its words compared before any is written.
     foreach ($name in $files.Keys) {
         $before = $files[$name].Lines
-        $context = [pscustomobject]@{ Record = $record; DecisionField = $declared; Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new() }
+        $context = [pscustomobject]@{ Record = $record; DecisionField = $declared; Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new(); Capitalized = [System.Collections.Generic.List[object]]::new() }
         $marked = [string[]] (& $script:RecordRewrite[$name] $before $context)
 
         # Each note names the line it's on in the converted record, whose mark is taken away.
@@ -4110,7 +4125,7 @@ function Convert-RecordForm {
             $mark = [regex]::Match($marked[$index], '\x00(?<note>\d+)\x00$')
             if ($mark.Success) { $noteAt[[int] $mark.Groups['note'].Value] = $index + 1; $marked[$index].Substring(0, $mark.Index) } else { $marked[$index] }
         })
-        $differences = @(Compare-RecordWord -Name $name -Before $before -After $after)
+        $differences = @(Compare-RecordWord -Name $name -Before $before -After $after -Capitalized @($context.Capitalized))
 
         if ($differences.Count -gt 0) {
             $first = $differences[0]

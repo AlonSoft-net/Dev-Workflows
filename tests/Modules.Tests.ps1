@@ -10288,7 +10288,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if ($converted -cne '- **Kind:** beside DOMQL''s [D121](https://example.org/decisions.md#d121), the `kind` field and **its** rule.') { "the Kind's qualifier was converted to: $converted" }
-        if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves docs/decisions.md as it is, since converting it would change the words of ''Forms are checked'', losing D121, https, example, org, decisions, md*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
+        if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves docs/decisions.md as it is, since converting it would change the words of ''Forms are checked'', losing https, example, org, decisions, md, d121*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
     }
 
     'Convert-RecordForm ends a bold lead only at a separator before a space, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
@@ -10531,7 +10531,10 @@ $null = @(Convert-RecordForm -Path $Directory)
                     '## Forms are typed', '', '*Recorded on December 6, 2026 · Original decision-maker unrecorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
                     '## Forms are listed', '', '*December 4, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · Superseded by [Forms are checked](#forms-are-checked)*', '',
                     '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** approved with its list.', '',
-                    '## Forms are loose', '', '*December 3, 2026. Original decision-maker unrecorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.') -join "`n"))
+                    '## Forms are loose', '', '*December 3, 2026. Original decision-maker unrecorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.', '',
+                    '## Forms are versioned', '', '*December 2, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · In force*', '', '- **Decision:** forms are versioned.', '- **Why:** versions.', '- **Review:** rc.3 confirmed it.', '',
+                    '## Forms are installed', '', '*December 1, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · In force*', '', '- **Decision:** forms are installed.', '- **Why:** packages.', '- **Review:** `npm` confirmed it.', '',
+                    '## Forms are branched', '', '*November 30, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · In force*', '', '- **Decision:** forms are branched.', '- **Why:** branches.', '- **Review:** dev/next confirmed it.') -join "`n"))
 
         $failures = @()
         $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
@@ -10543,13 +10546,38 @@ $null = @(Convert-RecordForm -Path $Directory)
         '## Forms are typed', '', '*December 6, 2026 · Decision-maker not recorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
         '## Forms are listed', '', '*December 4, 2026 · Decision-maker not recorded · Superseded by [Forms are checked](#forms-are-checked)*', '',
         '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. Approved with its list.', '',
-        '## Forms are loose', '', '*December 3, 2026 · Decision-maker not recorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.'
+        '## Forms are loose', '', '*December 3, 2026 · Decision-maker not recorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.', '',
+        '## Forms are versioned', '', '*December 2, 2026 · Decision-maker not recorded · In force*', '', '- **Decision:** forms are versioned.', '- **Why:** versions.', '- **Review:** Introduced in `1.0.0`. rc.3 confirmed it.', '',
+        '## Forms are installed', '', '*December 1, 2026 · Decision-maker not recorded · In force*', '', '- **Decision:** forms are installed.', '- **Why:** packages.', '- **Review:** Introduced in `1.0.0`. `npm` confirmed it.', '',
+        '## Forms are branched', '', '*November 30, 2026 · Decision-maker not recorded · In force*', '', '- **Decision:** forms are branched.', '- **Why:** branches.', '- **Review:** Introduced in `1.0.0`. dev/next confirmed it.'
         $outcome = ' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
-        $expectedWorklist = "docs/decisions.md:7's entry 'Forms are checked'$outcome | docs/decisions.md:15's entry 'Forms are typed'$outcome | docs/decisions.md:22's entry 'Forms are listed'$outcome | docs/decisions.md:22's entry 'Forms are listed' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it"
+        $expectedWorklist = "docs/decisions.md:7's entry 'Forms are checked'$outcome | docs/decisions.md:15's entry 'Forms are typed'$outcome | docs/decisions.md:22's entry 'Forms are listed'$outcome | docs/decisions.md:22's entry 'Forms are listed' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it" +
+            " | docs/decisions.md:37's entry 'Forms are versioned'$outcome | docs/decisions.md:45's entry 'Forms are installed'$outcome | docs/decisions.md:53's entry 'Forms are branched'$outcome"
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($converted -join ' | ')" }
         if ((@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object { $_.Departure }) -join ' | ') -cne $expectedWorklist) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object Departure) -join ' | ')" }
+    }
+
+    'the record word compare counts a word in another case as changed, but for the word a conversion capitalized, once, in the part it names' = {
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+        $before = '# Decisions', '', '## Forms are checked', '', '- **Review:** approved by the maintainer.'
+        $after = '# Decisions', '', '## Forms are checked', '', '- **Review:** Introduced in 1.0.0. Approved by the Maintainer.'
+        $capital = [pscustomobject]@{ Title = 'Forms are checked'; From = 'approved'; To = 'Approved' }
+        $elsewhere = [pscustomobject]@{ Title = 'Forms are typed'; From = 'approved'; To = 'Approved' }
+        $results = & $documents {
+            param($before, $after, $capital, $elsewhere)
+            , @(Compare-RecordWord -Name 'docs/decisions.md' -Before $before -After $after)
+            , @(Compare-RecordWord -Name 'docs/decisions.md' -Before $before -After $after -Capitalized @($capital))
+            , @(Compare-RecordWord -Name 'docs/decisions.md' -Before $before -After $after -Capitalized @($elsewhere))
+            , @(Compare-RecordWord -Name 'docs/decisions.md' -Before $before -After ($after -replace 'the Maintainer', 'the maintainer') -Capitalized @($capital))
+        } $before $after $capital $elsewhere
+        $describe = { param($found) @($found | ForEach-Object { "$($_.Title): lost $($_.Lost -join ', '); gained $($_.Gained -join ', ')" }) -join ' | ' }
+
+        if ((& $describe $results[0]) -cne 'Forms are checked: lost approved, maintainer; gained Introduced, in, 1, 0, Approved, Maintainer') { "a compare without capitals gave: $(& $describe $results[0])" }
+        if ((& $describe $results[1]) -cne 'Forms are checked: lost maintainer; gained Introduced, in, 1, 0, Maintainer') { "a compare with the capital gave: $(& $describe $results[1])" }
+        if ((& $describe $results[2]) -cne (& $describe $results[0])) { "a capital for another part gave: $(& $describe $results[2])" }
+        if ((& $describe $results[3]) -cne 'Forms are checked: lost ; gained Introduced, in, 1, 0') { "a compare that changes only the capitalized word gave: $(& $describe $results[3])" }
     }
 
     'Convert-RecordForm writes every field of a request in the template''s form, keeping a label the template has no place for, keeps a tight list tight, and the documents check names each such field and its form' = {
