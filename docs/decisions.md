@@ -25,6 +25,75 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A status line's date is the decision's, or its recording's where the decision's own date is unknown
+
+*December 26, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:**
+  - `<date>` means the decision was taken on that date. `Recorded on <date>` means it was recorded on that date, and
+    its own date is unknown. Both forms are canonical in every project.
+  - The date and the decision-maker are independent, so either form of the date goes with `Decided by <who>` or
+    `Decision-maker not recorded`.
+  - The decision template, [Records](records.md#what-outlives-a-session), the record form design, the converter, the
+    check and their tests state and keep the distinction. The converter keeps `Recorded on`.
+  - Nothing treats a recording date as a decision date, or infers a supersession's effective date from one.
+  - It applies to every project alike, with no exception, setting or switch.
+- **Why:** an entry carried over from a table that kept no decision date gives only the day it was recorded. Dropping
+  `Recorded on` made more than a thousand such entries in one project's record read as decided on that day, and
+  nothing told the two kinds apart.
+- **Alternatives:**
+  - dropping `Recorded on`, as the converter first did, which loses that the decision's date is unknown;
+  - a separate marker beside the date, `Decision date not recorded`, which says the same at greater length.
+- **Supersedes:** in part, [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees):
+  that dropping `Recorded on` keeps the entry's date.
+
+## The converter adds each released version's missing total row
+
+*December 26, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** where a released version's rows in the roadmap's progress table end without its total row, the
+  converter adds it, `| **<release>** | | | **<hours>** | |`, the sum of the rows' measured model times. A release with
+  a row that gives no measured time stays for the session, on the worklist.
+- **Why:** every roadmap keeps one form, and no session adds the rows by hand. A release given as one row, which
+  [Records](records.md#the-roadmap) allows for work done before a project adopts the table, gets its total row too.
+- **Alternatives:**
+  - a release's single row standing as its own total, which leaves roadmaps two forms;
+  - each session adding the missing rows by hand, 37 in one project's roadmap alone.
+
+## A request's Asked by and a changelog item's comma convert no more
+
+*December 26, 2026 · Decided by a session, on [the maintainer's conversion policy](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees) and one project's pre-test · Accepted · In force*
+
+- **Decision:** two rows of the record form design convert less:
+  - a request's Asked by stays its own field, written in the template's form, and the worklist names it as a field
+    the template has no place for. Producer's record still becomes Related record.
+  - a changelog item's bold lead ends at a colon or a full stop before a space or the line's end, never at a comma.
+    An item with neither within twelve words stays for the session.
+- **Why:** a pre-test showed each row changing what a record says while keeping its words:
+  - Asked by names who asked, where Related record names a record on the other side, so `Asked by: a second host`
+    became a record that isn't one.
+  - A comma can separate a list's items as well as end a lead, so "**The markup a paste,** a drop from outside the
+    canvas or Paste from Word brings…" cut a list in two. In every project's changelog, no cut at a colon or a full
+    stop lands after an abbreviation.
+- **Alternatives:** keeping both rows, which the words-kept check can't catch, since only the label or the emphasis
+  changes.
+
+## Dev-Workflows' own decisions keep the outcome and the dates their conversion gave them
+
+*December 26, 2026 · Decided by a session, on [the maintainer's conversion policy](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees) · Accepted · In force*
+
+- **Decision:** the 269 entries the conversion gave Accepted keep it, and the 20 supersessions it dated keep their
+  dates. The policy leaves both to the project's session, and Dev-Workflows' session settled them from the record.
+- **Why:**
+  - Rejected is for a decision that declined a proposal, and a declined proposal leaves the planned work for the
+    roadmap's Rejected proposals. That section has always read None, and `docs/rejected/` has never held a file.
+    Each entry's heading states a decision that holds. A review's point an entry keeps is an alternative the entry
+    declined, which stays in the decision's own entry, as [Records](records.md#the-roadmap) sets out.
+  - Each of the 20 dates is its replacement's date, and no replacement was recorded after its decision: no entry has
+    ever said Recorded on.
+- **Alternatives:** leaving the outcomes and dates out until each entry is read again, which leaves the record
+  failing its own check with nothing more to learn.
+
 ## Dev-Workflows' rules on requesting move to `docs/requesting.md`
 
 *December 26, 2026 · Decided by a session, on [the maintainer's decision on the records' paths](#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7) · Accepted · In force*
@@ -63,7 +132,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees
 
-*December 26, 2026 · Decided by the maintainer · Accepted · In force*
+*December 26, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 26, 2026, by [A status line's date is the decision's, or its recording's where the decision's own date is unknown](#a-status-lines-date-is-the-decisions-or-its-recordings-where-the-decisions-own-date-is-unknown): that dropping `Recorded on` keeps the entry's date*
 
 - **Decision:**
   - The conversion rows found in building `Convert-RecordForm` are approved, each converting only what an existing
@@ -4958,6 +5027,10 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [A status line's date is the decision's, or its recording's where the decision's own date is unknown](#a-status-lines-date-is-the-decisions-or-its-recordings-where-the-decisions-own-date-is-unknown)
+- [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row)
+- [A request's Asked by and a changelog item's comma convert no more](#a-requests-asked-by-and-a-changelog-items-comma-convert-no-more)
+- [Dev-Workflows' own decisions keep the outcome and the dates their conversion gave them](#dev-workflows-own-decisions-keep-the-outcome-and-the-dates-their-conversion-gave-them)
 - [Dev-Workflows' rules on requesting move to `docs/requesting.md`](#dev-workflows-rules-on-requesting-move-to-docsrequestingmd)
 - [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
 - [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees)
