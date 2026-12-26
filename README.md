@@ -670,7 +670,9 @@ its packages to every destination the [publishing configuration](docs/accepted/p
   environment too.
 - **The fill puts a released version's packages at a destination a later configuration adds,** run from the default
   branch with a candidate commit whose `dev-workflows.json` gives `publishing`, as
-  [Filling a destination](docs/accepted/publishing-design.md#filling-a-destination) sets out:
+  [Filling a destination](docs/accepted/publishing-design.md#filling-a-destination) sets out. The default branch's
+  release reads that file, so the commit is one of the release the default branch follows: a file that gives a setting
+  only a later release takes is refused.
 
   ```shell
   gh workflow run release.yml -f version=1.2.0 -f configuration-commit=<candidate commit> -f destination=https://npm.example.org/
@@ -995,8 +997,9 @@ Each run:
   `Test-CIWatcher` reports a failed run, or none in two days, as a session starts.
 - **A release deploys the automation:** the daily run after it moves the pin to the release, with nothing in any
   project. Its last step runs the command from the release's checkout with `-Register`, so the automation reads every
-  setting the release adds, and its projects take the release only once that run has moved the pin. An [alpha](docs/versions.md#stages) promises nothing, so the pin never moves to one. A fix to the watcher
-  or the taker goes live before its release when the command runs with `-Commit` naming the fix's commit on GitHub.
+  setting the release adds, and its projects take the release only once that run has moved the pin. An
+  [alpha](docs/versions.md#stages) promises nothing, so the pin never moves to one. A fix to the watcher or the taker
+  goes live before its release when the command runs with `-Commit` naming the fix's commit on GitHub.
   Moving the pin that way deploys the automation, which waits for the maintainer's word. The pin stays at the fix
   until a release other than an alpha holds it.
 - **It changes repository settings,** the default branch and the rulesets, so a session runs it only on the
