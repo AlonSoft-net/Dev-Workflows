@@ -418,15 +418,21 @@ function Read-CIStall {
 
                     $key = "ci:$repository`:$($run.id):$($job.id):$($step.number)"
                     $report = if ($EarlierReports.ContainsKey($key)) { $EarlierReports[$key] } else {
-                        # A fork's pull request controls what its run prints, so its log stays out of the report.
                         $head = if ($run.PSObject.Properties['head_repository'] -and $run.head_repository) { "$($run.head_repository.full_name)" } else { '' }
-                        $log = if ($head -and $head -eq $repository) { Read-JobLogTail -Repository $repository -Job $job -Calls $Calls } else {
-                            "The report leaves out the job's log, since the run's code comes from $(if ($head) { $head } else { 'no repository the run names' }), not $repository`: $($job.html_url)"
-                        }
+                        $since = "since $(ConvertTo-WatchTime $started), past its window of $(Format-WatchSpan $window), " +
+                            "twice its $(Format-WatchSpan $passed) in the latest passing run and at least ten minutes."
 
-                        "A CI job stopped moving: $repository, the workflow $($run.name), run $($run.html_url), job $($job.name), " +
-                        "in the step $($step.name) since $(ConvertTo-WatchTime $started), past its window of $(Format-WatchSpan $window), " +
-                        "twice its $(Format-WatchSpan $passed) in the latest passing run and at least ten minutes.`n$log"
+                        if ($head -and $head -eq $repository) {
+                            "A CI job stopped moving: $repository, the workflow $($run.name), run $($run.html_url), job $($job.name), " +
+                            "in the step $($step.name) $since`n$(Read-JobLogTail -Repository $repository -Job $job -Calls $Calls)"
+                        }
+                        else {
+                            # A fork's pull request controls its run's names and what it prints, so the report gives the run by
+                            # its links alone.
+                            "A CI job stopped moving: $repository, run $($run.html_url), job $($job.html_url), in its step $($step.number) " +
+                            "$since`nThe report leaves out the run's names and the job's log, since the run doesn't give $repository " +
+                            'as the repository its code comes from.'
+                        }
                     }
 
                     New-WatchStall -Key $key -Kind 'CI job' -Repository $repository -Report $report

@@ -434,7 +434,7 @@ Each kind of work stalls where it hasn't moved within its window:
   passing run doesn't hold has the job's [time limit](docs/verification.md#each-job-stops-at-a-time-limit) alone as
   its bound. A CI stall's report links the job. GitHub answers HTTP 404 for the log of a job still running, so the
   report says GitHub serves the log once the job ends. Where GitHub serves it, the report gives its tail, and any other
-  failure to read it is named, with gh's text. The report leaves out the log of a run a fork's pull request started.
+  failure to read it is named, with gh's text. The report gives a run a fork's pull request started by its links alone, leaving out its names and its log.
 - **A log's tail is quoted,** in a fence, as the work's own output rather than the watchdog's words. A visible run's
   tail goes to the session that started the run alone, and a session the stall is handed over to gets the log's path.
 - **An agent's last turn is unfinished** where its transcript ends in a tool call with no result after it, or a result
