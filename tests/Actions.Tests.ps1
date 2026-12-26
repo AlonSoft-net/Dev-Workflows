@@ -1470,6 +1470,43 @@ function global:npm {
         if (($output -join ' | ') -cne ($expected -join ' | ')) { "the check wrote: $($output -join ' | ')" }
     }
 
+    'the documents'' action reads each checkout its checkouts input names in the workspace, at the release given with it' = {
+        $directory = Join-Path $scratch 'documents-checkouts'
+        $other = Join-Path $directory 'other'
+        $null = New-Item -ItemType Directory -Force -Path $other
+        $null = Invoke-TestGit -Path $other -Arguments 'init', '--quiet', '--initial-branch=main'
+        [System.IO.File]::WriteAllText((Join-Path $other 'guide.md'), "# Guide`n`n## Using it`n")
+        $null = Invoke-TestGit -Path $other -Arguments 'add', '--', 'guide.md'
+        $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-m', 'guide'
+        $null = Invoke-TestGit -Path $other -Arguments 'tag', 'v1.0.0'
+        $null = Invoke-TestGit -Path $other -Arguments 'remote', 'add', 'origin', 'https://github.com/other-org/other.git'
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), "# Sample`n`n[kept](https://github.com/other-org/other/blob/v1.0.0/guide.md#using-it) [gone](https://github.com/other-org/other/blob/v1.0.0/guide.md#no-such) [earlier](https://github.com/other-org/other/blob/v0.9.0/guide.md)`n")
+        $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
+        $runStep = {
+            param([hashtable] $Given)
+            $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'documents'; GITHUB_WORKSPACE = $directory; GITHUB_REPOSITORY = 'sample-org/sample' }
+            foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
+            $saved = @{}
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+
+            try {
+                @(& $pwsh -NoProfile -NonInteractive -Command $step.Command 2>&1 | ForEach-Object { "$_" })
+            }
+            finally {
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+        }
+
+        $read = & $runStep @{ checkouts = 'other=v1.0.0' }
+        $unread = & $runStep @{}
+        $gone = '  README.md:3 links to https://github.com/other-org/other/blob/v1.0.0/guide.md#no-such, and its document at v1.0.0 doesn''t have a heading or id #no-such'
+        $earlier = '  README.md:3 links to https://github.com/other-org/other/blob/v0.9.0/guide.md, where a link into other-org/other names the release its checkout is given at, v1.0.0, but in an entry of a record of the past'
+
+        if ($read -cnotcontains $gone -or $read -cnotcontains $earlier) { "the checkout the input names wasn't read at its release: $($read -join ' | ')" }
+        if (@($read | Where-Object { $_ -match 'using-it' }).Count -gt 0) { "a link the checkout holds was named: $($read -join ' | ')" }
+        if (@($unread | Where-Object { $_ -match 'other-org/other' }).Count -gt 0) { "a link into a repository with no checkout given was checked: $($unread -join ' | ')" }
+    }
+
     'the documents'' action holds the documents to the standard, with no input to turn it off, and names an unrecorded document apart' = {
         $directory = Join-Path $scratch 'documents-standard'
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
