@@ -32,9 +32,6 @@ outputs:
   gate-run-id:
     description: The full-gate run the release's packages come from.
     value: ${{ steps.check.outputs.gate-run-id }}
-  versioning:
-    description: How the tag's dev-workflows.json versions the project's packages, single or individual.
-    value: ${{ steps.check.outputs.versioning }}
 
 runs:
   using: composite

@@ -7,9 +7,9 @@ Writes a release's release manifest beside the packages it publishes, merged fro
 
 .DESCRIPTION
 Reads each package-decisions.json under the folder the pack jobs' decisions were downloaded to. Where there's none, as
-for a project whose packages share the product version, a version released already or an alpha, it writes nothing and
-says so. Otherwise it merges them into release-manifest.json in the packages' folder, once they stand together and the
-folder holds exactly the packages they publish, each with the dependencies the release's versions give it.
+for a version released already or an alpha, it writes nothing and says so. Otherwise it merges them into
+release-manifest.json in the packages' folder, once they stand together and the folder holds exactly the packages they
+publish, each with the dependencies the release's versions give it.
 
 The step's output names the release manifest's path, empty where none was written.
 
@@ -63,7 +63,7 @@ if ($kept.Count -gt 0) {
     }
 }
 else {
-    $reasons = 'its packages share the product version, or its version is released already or an alpha'
+    $reasons = 'its version is released already or an alpha'
     Write-Host "No pack job kept decisions under $Decisions, so the release has no release manifest: $reasons."
 }
 

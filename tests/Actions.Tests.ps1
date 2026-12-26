@@ -132,6 +132,21 @@ function Read-TestPackage {
         $archive.Dispose()
     }
 }
+# Writes the release manifest of a release of a version that publishes every package a folder holds, decided against no
+# earlier release, beside them, and returns its path.
+function New-TestReleaseManifest {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Version)
+
+    $ids = [string[]] @(Get-ChildItem -LiteralPath $Directory -File | Where-Object { $_.Extension -in '.nupkg', '.tgz' } | ForEach-Object { (Read-TestPackage -Path $_.FullName).Id })
+    [Array]::Sort($ids, [StringComparer]::Ordinal)
+    $packages = [ordered]@{}
+    $fingerprints = [ordered]@{}
+    foreach ($id in $ids) { $packages[$id] = $Version; $fingerprints[$id] = "sha256:$('0' * 64)" }
+    $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = '0' * 40; baseline = $null; packages = $packages; fingerprints = [ordered]@{ algorithm = 2; packages = $fingerprints } }
+    $path = Join-Path $Directory 'release-manifest.json'
+    [System.IO.File]::WriteAllText($path, ($fields | ConvertTo-Json -Depth 5) + "`n")
+    $path
+}
 # Stands in for every registry this process reads, until Disable-TestRegistry. An address a package was added at answers
 # with its listing or its file, each NuGet server named answers its service index, and every other address answers not
 # found. An address under a prefix Authorization names answers 401 to a request without the Authorization header it
@@ -1744,6 +1759,8 @@ function global:gh {
             $env:CHECK_RECORD = & $record $commit '1.2.0'
             $held = & $check
             if ($LASTEXITCODE -ne 0 -or $held -notmatch "holds\s+Record\s+Run 31's record names $commit at 1\.2\.0") { "a tag the record names wasn't held: $held" }
+            # A project whose release names no packages artifact publishes no package, so its tag alone is checked.
+            if ($held -notmatch 'holds\s+Packages\s+The project publishes no package, so the tag is the release' -or $held -match 'Release manifest') { "a release without a packages artifact had its packages checked: $held" }
             if (@(Get-ChildItem -LiteralPath $env:RUNNER_TEMP).Count -gt 0) { "the check left $(@(Get-ChildItem -LiteralPath $env:RUNNER_TEMP).Name -join ', ') in the runner's temporary folder" }
 
             $env:CHECK_RECORD = & $record $commit '1.1.0'
@@ -1779,7 +1796,7 @@ function global:gh {
             Remove-Item -LiteralPath $workflow
             $workflows['no release workflow'] = @((& $workflowLine (& $check)), "FAILS the commit holds no .github/workflows/release.yml, which the install command writes from Dev-Workflows v$version's release workflow template")
             [System.IO.File]::WriteAllText($workflow, $rendered)
-            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), '{ "packageVersioning": "single" }')
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), '{}')
             $workflows['no release values'] = @((& $workflowLine (& $check)), "FAILS sample-org/sample's dev-workflows.json gives no release, the values its release workflow is rendered with.")
             Remove-Item -LiteralPath (Join-Path $clone 'dev-workflows.json')
             $workflows['no dev-workflows.json'] = @((& $workflowLine (& $check)), 'FAILS the commit holds no dev-workflows.json, whose release gives the values the release workflow is rendered with')
@@ -1903,12 +1920,13 @@ function global:gh {
         $null = New-Item -ItemType Directory -Path $assets, $runner
         $nuget = New-TestNuGetPackage -Directory $gate -Id 'Sample.Core' -Version '1.2.0-preview.3'
         $npm = New-TestNpmPackage -Directory $gate -Id '@sample/web' -Version '1.2.0-preview.3'
+        $manifest = New-TestReleaseManifest -Directory $gate -Version '1.2.0-preview.3'
         $script = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
         $digestsOf = { param($Folder) @(Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Name -cne 'SHA256SUMS' } | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }) -join ', ' }
 
-        # GitHub, as gh answers it: the gate run's artifact in gate, and the GitHub release, once created, holding the
-        # files in assets, each under the ID its upload gave it, the ones Open names left unfinished, and its notes in
-        # Body.
+        # GitHub, as gh answers it: no release tag below the release's, the gate run's artifact in gate, and the GitHub
+        # release, once created, holding the files in assets, each under the ID its upload gave it, the ones Open names
+        # left unfinished, and its notes in Body.
         $global:ReleaseState = @{ Created = $false; Gate = $gate; Assets = $assets; Ids = @{}; Next = 0; Body = ''; Open = @() }
         $global:ReleaseCalls = [System.Collections.Generic.List[string]]::new()
 
@@ -1917,6 +1935,8 @@ function global:gh {
             $call = ($args | ForEach-Object { "$_" }) -join ' '
             $global:ReleaseCalls.Add($call)
             $state = $global:ReleaseState
+
+            if ($args[0] -ceq 'api' -and "$($args[1])" -ceq 'repos/sample-org/sample/git/matching-refs/tags') { return }
 
             if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
                 if (-not $state.Created) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
@@ -1966,7 +1986,8 @@ function global:gh {
         $env:GITHUB_OUTPUT = $null
         $env:RUNNER_TEMP = $runner
         $save = { param($Target) try { & $script -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 41 -PackagesArtifact packages -Directory $Target -Name Sample 6>$null; '' } catch { $_.Exception.Message } }
-        $block = "<!-- dev-workflows:notes -->`nWhat Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md).`n<!-- /dev-workflows:notes -->"
+        $listing = "The packages it publishes:`n`n| Package | Version |`n| --- | --- |`n| @sample/web | 1.2.0-preview.3 |`n| Sample.Core | 1.2.0-preview.3 |`n`nIt carries every other package it lists forward, at the version its release manifest gives."
+        $block = "<!-- dev-workflows:notes -->`nWhat Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md).`n`n$listing`n<!-- /dev-workflows:notes -->"
 
         # A GitHub release created before the run, without its digests: its notes Body, holding a copy of each of Paths,
         # and the ones Open names left unfinished.
@@ -2075,9 +2096,9 @@ function global:gh {
             if ($refused -cne $expected) { "the files the release can't keep weren't refused: $refused" }
             if ($global:ReleaseCalls -match '^release (edit|upload)' -or $global:ReleaseState.Body -cne "Written by hand.`n") { "the files the release can't keep didn't stop the run before it changed the release: $($global:ReleaseCalls -join ' | ')" }
 
-            # A release holding every package but not their digests attaches the digests alone, and notes of whitespace
-            # alone become the workflow's part.
-            & $existing "  `r`n" $nuget, $npm
+            # A release holding every package and the release manifest but not their digests attaches the digests alone,
+            # and notes of whitespace alone become the workflow's part.
+            & $existing "  `r`n" $nuget, $npm, $manifest
             $every = & $save (Join-Path $directory 'every')
             $uploads = @($global:ReleaseCalls -match '^release upload ')
             if ($every) { "the run on a release holding every package failed: $every" }
@@ -2137,7 +2158,7 @@ function global:gh {
         $saveScript = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
         $publishScript = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
         # The checkout holds no dev-workflows.json, so the release publishes to the public defaults.
-        $publish = { param([string] $Directory) try { & $publishScript -Directory $Directory -Versioning single -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -Workspace $checkout 6>$null; '' } catch { $_.Exception.Message } }
+        $publish = { param([string] $Directory) try { & $publishScript -Directory $Directory -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken gh-token -Workspace $checkout -Repository sample-org/sample 6>$null; '' } catch { $_.Exception.Message } }
         $global:StageCalls = [System.Collections.Generic.List[string]]::new()
 
         # GitHub records each call and answers none, and the registries hold nothing yet.
@@ -2173,6 +2194,7 @@ function global:gh {
             # A beta's npm package is published under its stage's dist-tag.
             $beta = Join-Path $directory 'beta'
             $null = New-TestNpmPackage -Directory $beta -Id '@sample/web' -Version '1.2.0-beta.1'
+            $null = New-TestReleaseManifest -Directory $beta -Version '1.2.0-beta.1'
             New-DigestFile -Directory $beta -Path (Join-Path $beta 'SHA256SUMS')
             $betaRefusal = & $publish $beta
 
@@ -2200,6 +2222,7 @@ function global:gh {
         $npm = New-TestNpmPackage -Directory $directory -Id '@sample/web' -Version '1.2.0-preview.3'
         $symbols = Join-Path $directory 'Sample.Core.1.2.0-preview.3.snupkg'
         [System.IO.File]::WriteAllText($symbols, 'symbols')
+        $null = New-TestReleaseManifest -Directory $directory -Version '1.2.0-preview.3'
         New-DigestFile -Directory $directory -Path (Join-Path $directory 'SHA256SUMS')
         # A copy of Sample.Core that holds an entry the release's file doesn't.
         $otherNupkg = Join-Path $scratch 'publish-packages-other' 'Sample.Core.1.2.0-preview.3.nupkg'
@@ -2217,7 +2240,7 @@ function global:gh {
         $publish = {
             $global:TestRegistry.Calls.Clear()
             $global:TestRegistry.Waits.Clear()
-            try { (& $script -Directory $directory -Versioning single -Destinations "$nugetOrg $npmRegistry" -NuGetApiKey sample-key -Workspace $checkout -Repository sample-org/sample 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" }
+            try { (& $script -Directory $directory -Destinations "$nugetOrg $npmRegistry" -NuGetApiKey sample-key -GitHubToken gh-token -Workspace $checkout -Repository sample-org/sample 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" }
         }
         $holds = "$nugetOrg holds the release's NuGet package with the release's content`nthe npm registry holds the release's npm package with the release's content"
 
@@ -2296,6 +2319,8 @@ function global:gh {
         $archive = [System.IO.Compression.ZipFile]::Open($otherData, 'Update')
         try { $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('lib/net8.0/Extra.dll').Open()); $writer.Write('extra'); $writer.Dispose() } finally { $archive.Dispose() }
         $integrity = { param($Path) "sha512-$([Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([System.IO.File]::ReadAllBytes($Path))))" }
+        # The packages and their digests, without a release manifest, as a fill saves a release made before release
+        # manifests, whose attached packages are its set.
         New-DigestFile -Directory $packages -Path (Join-Path $packages 'SHA256SUMS')
         $script = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
         $workspace = Join-Path $directory 'workspace'
@@ -2314,6 +2339,12 @@ function global:gh {
         # reads as the defaults and the fill refuses.
         [System.IO.File]::WriteAllText((Join-Path $plain 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"], "npm": ["https://registry.npmjs.org/"] } }')
         [System.IO.File]::WriteAllText((Join-Path $implicit 'dev-workflows.json'), '{}')
+        # A release of the npm package alone, with its release manifest.
+        $webRelease = Join-Path $directory 'web-release'
+        $null = New-Item -ItemType Directory -Path $webRelease
+        [System.IO.File]::Copy($web, (Join-Path $webRelease (Split-Path -Leaf $web)))
+        $null = New-TestReleaseManifest -Directory $webRelease -Version '1.2.0-rc.1'
+        New-DigestFile -Directory $webRelease -Path (Join-Path $webRelease 'SHA256SUMS')
         # A release that publishes no npm package, as an alpha's saves none.
         $nothing = Join-Path $directory 'nothing'
         $null = New-Item -ItemType Directory -Path $nothing
@@ -2456,7 +2487,7 @@ function global:gh {
             $global:PublishDestinations.Pushes = $Pushes
             $global:PublishDestinations.NpmFails = [bool] $NpmFails
             $global:PublishDestinations.NpmConflict = $NpmConflict
-            $arguments = @{ Directory = $packages; Versioning = 'single' }
+            $arguments = @{ Directory = $packages }
             foreach ($name in $Inputs.Keys) { $arguments[$name] = $Inputs[$name] }
             $said = try { @(& $script -Repository sample-org/sample @arguments -WhatIf:$WhatIf 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
             $global:PublishDestinations.Reads = $reads
@@ -2542,7 +2573,7 @@ function global:gh {
                 'the npm registry'                         = @((& $publish @{ Destination = 'https://registry.npmjs.org/'; Workspace = $plain }), "Published @sample/web 1.2.0-rc.1 to the npm registry under rc | the npm registry holds the release's npm package with the release's content; called $publicRead; $publicRead; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry https://registry.npmjs.org/ --@sample:registry=https://registry.npmjs.org/ --access public; $publicRead; $publicRead")
                 'the configuration commit'                 = @(((& $publish @{ Destination = $server; RegistryCredentials = "$server key-a"; ConfigurationCommit = $verified; Workspace = $clone }) -replace '; called .*$', ''), $pushedAll)
                 'the checkout beside the commit'           = @((& $publish @{ Destination = $server; Workspace = $clone }), (& $notListed $server "$github, https://npm.pkg.github.com/"))
-                'a configuration that lists no npm destination' = @((& $publish @{ Destinations = $server; RegistryCredentials = "$server key-a"; ConfigurationCommit = $nugetOnly; Workspace = $clone }), "Refused: The publishing configuration lists no npm destination, and the release holds @sample/web 1.2.0-rc.1: it has to list a destination for every ecosystem the project packs.; called ")
+                'a configuration that lists no npm destination' = @((& $publish @{ Destinations = $server; RegistryCredentials = "$server key-a"; GitHubToken = 'gh-token'; ConfigurationCommit = $nugetOnly; Workspace = $clone; Directory = $webRelease }), "Refused: The publishing configuration lists no npm destination, and the release holds @sample/web 1.2.0-rc.1: it has to list a destination for every ecosystem the project packs.; called ")
                 'a commit without the configuration'       = @((& $publish @{ Destination = $server; ConfigurationCommit = $repository.First; Workspace = $clone }), "Refused: The fill publishes by the publishing configuration in dev-workflows.json, and the configuration commit $($repository.First) gives none.; called ")
                 'a configuration commit that isn''t whole' = @((& $publish @{ Destination = $server; ConfigurationCommit = $verified.Substring(0, 12); Workspace = $clone }), "Refused: The configuration commit $($verified.Substring(0, 12)) isn't a full commit SHA.; called ")
                 'a folder inside the checkout'             = @((& $publish @{ Destination = $server; RegistryCredentials = "$server key-a"; Workspace = $inside }), "Refused: publish-packages reads the publishing configuration from the top of the repository's checkout, and $inside is a folder inside one.; called ")
@@ -2607,7 +2638,7 @@ function global:gh {
                     $warnings = $null
 
                     try {
-                        $said = try { & $script -Repository sample-org/sample -Directory $packages -Versioning single -Destination $npmA -RegistryCredentials "$npmA token-a" -Workspace $workspace -WarningVariable warnings -WarningAction SilentlyContinue 6>$null; 'published' } catch { "Refused: $($_.Exception.Message)" }
+                        $said = try { & $script -Repository sample-org/sample -Directory $packages -Destination $npmA -RegistryCredentials "$npmA token-a" -Workspace $workspace -WarningVariable warnings -WarningAction SilentlyContinue 6>$null; 'published' } catch { "Refused: $($_.Exception.Message)" }
                         $kept["$fails"] = "$said | $(@($warnings) -join ' | ')"
                     }
                     finally {
@@ -2691,7 +2722,7 @@ function global:gh {
         $actionPath = Join-Path $scratch 'publish-step'
         $null = New-Item -ItemType Directory -Path $actionPath
         [System.IO.File]::WriteAllText((Join-Path $actionPath 'Publish-ReleasePackage.ps1'), @'
-param([string] $Directory, [string] $Versioning, [string] $Destinations, [string] $Destination, [string] $NuGetApiKey, [string] $RegistryCredentials, [string] $GitHubToken, [string] $ConfigurationCommit, [switch] $Plan)
+param([string] $Directory, [string] $Destinations, [string] $Destination, [string] $NuGetApiKey, [string] $RegistryCredentials, [string] $GitHubToken, [string] $ConfigurationCommit, [switch] $Plan)
 $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBoundParameters[$_] -replace "`r?`n", '\n')" })
 $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
 "given: $($given -join ', '); environment: $(if ($held) { $held -join ', ' } else { 'none' })"
@@ -2711,14 +2742,14 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             }
         }
 
-        $release = @{ directory = 'release-packages'; versioning = 'individual'; destinations = 'https://api.nuget.org/v3/index.json https://packages.example.org/npm/'; 'registry-credentials' = "https://packages.example.org/npm/ npm-secret`nhttps://packages.example.org/v3/index.json key-a"; 'github-token' = 'gh-token' }
-        $fill = @{ directory = 'fill-packages'; versioning = 'single'; destination = 'https://packages.example.org/npm/'; 'configuration-commit' = 'c' * 40; 'github-token' = 'gh-token' }
+        $release = @{ directory = 'release-packages'; destinations = 'https://api.nuget.org/v3/index.json https://packages.example.org/npm/'; 'registry-credentials' = "https://packages.example.org/npm/ npm-secret`nhttps://packages.example.org/v3/index.json key-a"; 'github-token' = 'gh-token' }
+        $fill = @{ directory = 'fill-packages'; destination = 'https://packages.example.org/npm/'; 'configuration-commit' = 'c' * 40; 'github-token' = 'gh-token' }
         $credentials = 'https://packages.example.org/npm/ npm-secret\nhttps://packages.example.org/v3/index.json key-a'
         $expected = [ordered]@{
-            'a release''s plan'        = @((& $run $plan $release), "given: ConfigurationCommit=, Destination=, Destinations=https://api.nuget.org/v3/index.json https://packages.example.org/npm/, Directory=release-packages, GitHubToken=gh-token, Plan=True, RegistryCredentials=$credentials, Versioning=individual; environment: none")
-            'a release''s publication' = @((& $run $publishing $release), "given: ConfigurationCommit=, Destination=, Destinations=https://api.nuget.org/v3/index.json https://packages.example.org/npm/, Directory=release-packages, GitHubToken=gh-token, NuGetApiKey=nuget-key, RegistryCredentials=$credentials, Versioning=individual; environment: none")
-            'the fill''s plan'         = @((& $run $plan $fill), "given: ConfigurationCommit=$('c' * 40), Destination=https://packages.example.org/npm/, Destinations=, Directory=fill-packages, GitHubToken=gh-token, Plan=True, RegistryCredentials=, Versioning=single; environment: none")
-            'the fill''s publication'  = @((& $run $publishing $fill), "given: ConfigurationCommit=$('c' * 40), Destination=https://packages.example.org/npm/, Destinations=, Directory=fill-packages, GitHubToken=gh-token, NuGetApiKey=nuget-key, RegistryCredentials=, Versioning=single; environment: none")
+            'a release''s plan'        = @((& $run $plan $release), "given: ConfigurationCommit=, Destination=, Destinations=https://api.nuget.org/v3/index.json https://packages.example.org/npm/, Directory=release-packages, GitHubToken=gh-token, Plan=True, RegistryCredentials=$credentials; environment: none")
+            'a release''s publication' = @((& $run $publishing $release), "given: ConfigurationCommit=, Destination=, Destinations=https://api.nuget.org/v3/index.json https://packages.example.org/npm/, Directory=release-packages, GitHubToken=gh-token, NuGetApiKey=nuget-key, RegistryCredentials=$credentials; environment: none")
+            'the fill''s plan'         = @((& $run $plan $fill), "given: ConfigurationCommit=$('c' * 40), Destination=https://packages.example.org/npm/, Destinations=, Directory=fill-packages, GitHubToken=gh-token, Plan=True, RegistryCredentials=; environment: none")
+            'the fill''s publication'  = @((& $run $publishing $fill), "given: ConfigurationCommit=$('c' * 40), Destination=https://packages.example.org/npm/, Destinations=, Directory=fill-packages, GitHubToken=gh-token, NuGetApiKey=nuget-key, RegistryCredentials=; environment: none")
         }
 
         foreach ($case in $expected.Keys) {
@@ -2741,6 +2772,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
         $core = New-TestNuGetPackage -Directory $release -Id 'Sample.Core' -Version '1.2.0'
         $data = New-TestNuGetPackage -Directory $release -Id 'Sample.Data' -Version '1.2.0'
         $web = New-TestNpmPackage -Directory $release -Id '@sample/web' -Version '1.2.0'
+        $null = New-TestReleaseManifest -Directory $release -Version '1.2.0'
         New-DigestFile -Directory $release -Path (Join-Path $release 'SHA256SUMS')
         $server = 'https://packages.example.org/v3/index.json'
         $nugetOrg = 'https://api.nuget.org/v3/index.json'
@@ -2791,7 +2823,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             $global:TestRegistry.Reads.Clear()
             $global:TestRegistry.Waits.Clear()
             $global:TestRegistry.Calls.Clear()
-            $arguments = @{ Directory = $release; Workspace = $workspace; Repository = 'sample-org/sample'; Versioning = 'single'; Destinations = "$nugetOrg $server $npmRegistry"; NuGetApiKey = 'sample-key'; RegistryCredentials = "$server key-a" }
+            $arguments = @{ Directory = $release; Workspace = $workspace; Repository = 'sample-org/sample'; Destinations = "$nugetOrg $server $npmRegistry"; NuGetApiKey = 'sample-key'; GitHubToken = 'gh-token'; RegistryCredentials = "$server key-a" }
             foreach ($name in $Given.Keys) { if ($null -eq $Given[$name]) { $arguments.Remove($name) } else { $arguments[$name] = $Given[$name] } }
             $said = try { (& $publishScript @arguments 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
             "$said; waited $(if ($global:TestRegistry.Waits.Count -gt 0) { $global:TestRegistry.Waits -join ', ' } else { 'none' })"
@@ -2915,9 +2947,11 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
         $release = Join-Path $workspace 'release'
         $null = New-TestNpmPackage -Directory $release -Id '@sample/web' -Version '1.1.1'
         $null = New-TestNpmPackage -Directory $release -Id '@sample/ui' -Version '1.1.1'
+        $null = New-TestReleaseManifest -Directory $release -Version '1.1.1'
         New-DigestFile -Directory $release -Path (Join-Path $release 'SHA256SUMS')
         $candidate = Join-Path $workspace 'candidate'
         $null = New-TestNpmPackage -Directory $candidate -Id '@sample/web' -Version '1.2.0-rc.1'
+        $null = New-TestReleaseManifest -Directory $candidate -Version '1.2.0-rc.1'
         New-DigestFile -Directory $candidate -Path (Join-Path $candidate 'SHA256SUMS')
         $null = Invoke-TestGit -Path $workspace -Arguments 'init', '--quiet'
         $npmRegistry = 'https://registry.npmjs.org/'
@@ -2927,7 +2961,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             $global:TestRegistry.Calls.Clear()
             $global:TestRegistry.Waits.Clear()
             $warnings = $null
-            $said = try { (& $publishScript -Directory $Directory -Versioning single -Destinations $npmRegistry -Workspace $workspace -Repository sample-org/sample -WarningVariable warnings -WarningAction SilentlyContinue 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
+            $said = try { (& $publishScript -Directory $Directory -Destinations $npmRegistry -Workspace $workspace -Repository sample-org/sample -GitHubToken gh-token -WarningVariable warnings -WarningAction SilentlyContinue 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
             "$said$(if ($warnings) { " | warned: $(@($warnings) -join ' | ')" }); tags web $(Get-TestRegistryTag -Destination $npmRegistry -Id '@sample/web'), ui $(Get-TestRegistryTag -Destination $npmRegistry -Id '@sample/ui')"
         }
         $calls = { @($global:TestRegistry.Calls | ForEach-Object { $_ -replace ' --registry https://registry\.npmjs\.org/ --@sample:registry=https://registry\.npmjs\.org/', '' }) -join ' | ' }
@@ -2996,7 +3030,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
         $fillScript = Join-Path $root 'actions' 'fill-check' 'Save-FillPackage.ps1'
         $repository = New-TestRepository -Name 'fill'
         $clone = $repository.Clone
-        Set-TestProjectFile -Path $clone -Text '{ "packageVersioning": "individual", "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"], "npm": ["https://npm.example.org/"] }, "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release", "nugetUser": "sample-owner" } }'
+        Set-TestProjectFile -Path $clone -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"], "npm": ["https://npm.example.org/"] }, "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release", "nugetUser": "sample-owner" } }'
         $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'dev-workflows.json', '.github/workflows/release.yml'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.1.0'
         $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
@@ -3013,7 +3047,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
         $elsewhere = New-TestCommit -Path $clone -Name 'elsewhere'
         $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', $commit
 
-        # The GitHub release v1.1.0, holding a package and its digests.
+        # The GitHub release v1.1.0, made before release manifests, holding a package and its digests alone.
         $assets = Join-Path $repository.Directory 'assets'
         $null = New-TestNuGetPackage -Directory $assets -Id 'Sample.Core' -Version '1.1.0'
         New-DigestFile -Directory $assets -Path (Join-Path $assets 'SHA256SUMS')
@@ -3070,7 +3104,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             $env:GITHUB_OUTPUT = $outputs
             $directory = Join-Path $repository.Directory 'saved'
             $expected['a dispatch the rules admit'] = @((& $fill @{ Directory = $directory }), "Saved v1.1.0's packages into $directory, to fill https://npm.example.org/ by the configuration of $commit, which ci.yml passed on candidate in run 41")
-            $expected['its outputs'] = @(((Get-Content -LiteralPath $outputs) -join ', '), "directory=$directory, versioning=individual, configuration-commit=$commit")
+            $expected['its outputs'] = @(((Get-Content -LiteralPath $outputs) -join ', '), "directory=$directory, configuration-commit=$commit")
             $expected['the files it saved'] = @((@(Get-ChildItem -LiteralPath $directory -File | ForEach-Object Name | Sort-Object) -join ', '), 'Sample.Core.1.1.0.nupkg, SHA256SUMS')
             $env:GITHUB_OUTPUT = $null
             $expected['a directory that exists'] = @((& $fill @{ Directory = $directory }), "Refused: The fill saves the release's packages into $directory, which exists already.")
@@ -3206,22 +3240,23 @@ $held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { [Environment]::Get
         }
     }
 
-    'a project whose packages share the product version comes through the record, the release check, the release''s packages and their publication alike, with single or without packageVersioning, and with a release manifest left among its packages' = {
+    'a project with one package comes through the record, the release check, the release''s packages and their publication at its first release with a release manifest, which publishes it' = {
         $recordScript = Join-Path $root 'actions' 'gate-record' 'Save-GateRecord.ps1'
         $checkScript = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
         $saveScript = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
         $publishScript = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
-        $leftover = '{ "manifest": 1, "repository": "sample-org/sample", "version": "1.2.0-preview.2", "packages": { "Sample.Core": "1.2.0-preview.2" } }'
         $releaseValues = '"release": { "gateWorkflow": "ci.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release", "nugetUser": "sample-owner" }'
 
         # GitHub, as the release check's PowerShell reads it: the tag's signature verified, and the full gate passed on a
-        # push of candidate at CHECK_COMMIT, keeping the record CHECK_RECORD and every artifact asked for, with no
-        # GitHub release yet.
+        # push of candidate at CHECK_COMMIT, keeping the record CHECK_RECORD, the packages in CHECK_PACKAGES and every
+        # artifact asked for, with no GitHub release yet. The release before, 1.2.0-preview.2, was made before release manifests, so it has no GitHub
+        # release that holds one.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
     $path = "$($args[1])"
     if ($path -like '*/git/tags/*') { '{"verification":{"verified":true,"reason":"valid"}}'; return }
+    if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v1.2.0-preview.2', 'refs/tags/v1.2.0-preview.3'; return }
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -match '/actions/runs/31/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
     if ($path -like '*/releases/tags/*') { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
@@ -3231,28 +3266,28 @@ function global:gh {
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
         $directory = $args[$args.IndexOf('--dir') + 1]
         $null = New-Item -ItemType Directory -Force -Path $directory
+        if ($args[$args.IndexOf('--name') + 1] -ceq 'packages') { Copy-Item -Path (Join-Path $env:CHECK_PACKAGES '*') -Destination $directory; return }
         [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), $env:CHECK_RECORD)
         return
     }
     '{"workflow_runs":[]}'
 }
 '@
-        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; CHECK_ENVIRONMENT = $env:CHECK_ENVIRONMENT; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; CHECK_PACKAGES = $env:CHECK_PACKAGES; CHECK_ENVIRONMENT = $env:CHECK_ENVIRONMENT; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
         $env:GITHUB_OUTPUT = $null
         $env:GITHUB_STEP_SUMMARY = $null
         $env:CHECK_ENVIRONMENT = $null
         $outcomes = [ordered]@{}
 
         try {
-            $configurations = 'without the setting', 'with single', 'with single and a leftover release manifest', 'with a leftover release manifest and no setting'
+            $configurations = @('its first release with a release manifest')
 
             foreach ($configuration in $configurations) {
-                $repository = New-TestRepository -Name "single-$([array]::IndexOf($configurations, $configuration))"
+                $repository = New-TestRepository -Name "one-package-$([array]::IndexOf($configurations, $configuration))"
                 $clone = $repository.Clone
                 [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0-preview.3`n")
                 [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.2.0-preview.3```n`n*December 17, 2026*`n`n- A change.`n")
-                $setting = if ($configuration -clike 'with single*') { '"packageVersioning": "single", ' } else { '' }
-                Set-TestProjectFile -Path $clone -Text "{ $setting$releaseValues }`n"
+                Set-TestProjectFile -Path $clone -Text "{ $releaseValues }`n"
                 $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'VERSION', 'CHANGELOG.md', 'dev-workflows.json', '.github/workflows/release.yml'
                 $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.2.0-preview.3'
                 $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
@@ -3260,11 +3295,9 @@ function global:gh {
                 $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main', 'refs/tags/v1.2.0-preview.3'
                 $packages = Join-Path $repository.Directory 'packages'
                 $null = New-TestNuGetPackage -Directory $packages -Id 'Sample.Core' -Version '1.2.0-preview.3'
-                $null = New-TestNpmPackage -Directory $packages -Id '@sample/web' -Version '1.2.0-preview.3'
-
-                if ($configuration -clike '*a leftover release manifest*') {
-                    [System.IO.File]::WriteAllText((Join-Path $packages 'release-manifest.json'), $leftover)
-                }
+                # Its release manifest, decided against 1.2.0-preview.2, which holds none, so it publishes the package.
+                $manifest = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '1.2.0-preview.3'; commit = $commit; baseline = [ordered]@{ version = '1.2.0-preview.2'; manifest = $null }; packages = [ordered]@{ 'Sample.Core' = '1.2.0-preview.3' }; fingerprints = [ordered]@{ algorithm = 2; packages = [ordered]@{ 'Sample.Core' = "sha256:$('a' * 64)" } } }
+                [System.IO.File]::WriteAllText((Join-Path $packages 'release-manifest.json'), ($manifest | ConvertTo-Json -Depth 5) + "`n")
 
                 $built = @(Get-ChildItem -LiteralPath $packages -File | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" }) -join ', '
                 $outcome = [ordered]@{ Built = $built }
@@ -3284,6 +3317,7 @@ function global:gh {
 
                 # The release check, in the checkout of the tag.
                 $env:CHECK_COMMIT = $commit
+                $env:CHECK_PACKAGES = $packages
                 $checked = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -ActionCommit $TestActionCommit -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackagesArtifact packages; exit `$LASTEXITCODE" 2>&1) -join "`n"
                 $outcome.Check = "exit $LASTEXITCODE"
 
@@ -3291,7 +3325,7 @@ function global:gh {
                 if ($checked -notmatch 'holds\s+Environment\s+The release environment release admits only the default branch, main, and the release tags, v\*') { "$configuration, the release check didn't hold the environment: $checked" }
 
                 # An environment whose deployment rules admit every branch refuses the release before anything is published.
-                if ($configuration -ceq 'without the setting') {
+                if ($configuration -ceq 'its first release with a release manifest') {
                     $env:CHECK_ENVIRONMENT = 'open'
                     $open = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -ActionCommit $TestActionCommit -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackagesArtifact packages; exit `$LASTEXITCODE" 2>&1) -join "`n"
                     $code = $LASTEXITCODE
@@ -3309,8 +3343,10 @@ function global:gh {
                     $global:LASTEXITCODE = 0
                     $state = $global:SingleRelease
 
+                    if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/git/matching-refs/tags') { return 'refs/tags/v1.2.0-preview.2', 'refs/tags/v1.2.0-preview.3' }
+
                     if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
-                        if (-not $state.Created) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                        if (-not $state.Created -or "$($args[1])" -notlike '*/v1.2.0-preview.3') { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
                         return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name; state = 'uploaded' } }) } | ConvertTo-Json -Depth 5 -Compress
                     }
 
@@ -3350,10 +3386,9 @@ function global:gh {
                     $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$configuration, the release's packages weren't saved: $refusal" }
 
-                    # The release's packages, read as single with a leftover release manifest left aside, published to
-                    # nuget.org and the npm registry and checked at both.
-                    $published = try { (& $publishScript -Directory $release -Versioning single -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -Repository sample-org/sample -Workspace $clone 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
-                    if ($published -cne "Pushed Sample.Core 1.2.0-preview.3 to https://api.nuget.org/v3/index.json | Published @sample/web 1.2.0-preview.3 to the npm registry under preview | https://api.nuget.org/v3/index.json holds the release's NuGet package with the release's content | the npm registry holds the release's npm package with the release's content") { "$configuration, the publication gave: $published" }
+                    # The release's package, its release manifest's whole set, published to nuget.org and checked there.
+                    $published = try { (& $publishScript -Directory $release -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken gh-token -Repository sample-org/sample -Workspace $clone 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
+                    if ($published -cne "Pushed Sample.Core 1.2.0-preview.3 to https://api.nuget.org/v3/index.json | https://api.nuget.org/v3/index.json holds the release's NuGet package with the release's content") { "$configuration, the publication gave: $published" }
                     $outcome.Pushed = @($global:TestRegistry.Calls | Where-Object { $_ -clike 'dotnet nuget push *' -or $_ -clike 'npm publish *' } | ForEach-Object { $_ -replace ' --(source|api-key|registry) \S+| --skip-duplicate| --@sample:registry=\S+| --access public', '' }) -join ', '
                 }
                 finally {
@@ -3375,10 +3410,17 @@ function global:gh {
             }
         }
 
-        # Each configuration records the commit, its version and every file its packages directory holds, a leftover
-        # release manifest among them, attaches and digests each file to a pre-release whose notes point at the changelog,
-        # and publishes the two packages alone, each to its own feed.
-        $notes = "<!-- dev-workflows:notes -->`nWhat Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md).`n<!-- /dev-workflows:notes -->"
+        # The release records the commit, its version and every file its packages directory holds, its release manifest
+        # among them, attaches and digests each file to a pre-release whose notes point at the changelog, list the package
+        # and say why it's published, and publishes the package alone.
+        $notes = @(
+            '<!-- dev-workflows:notes -->'
+            'What Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md).', ''
+            'The packages it publishes:', '', '| Package | Version |', '| --- | --- |', '| Sample.Core | 1.2.0-preview.3 |', ''
+            'It carries every other package it lists forward, at the version its release manifest gives.', ''
+            'It publishes every package, since 1.2.0-preview.2, the release it compares against, holds no release manifest.'
+            '<!-- /dev-workflows:notes -->'
+        ) -join "`n"
         $release = "release create v1.2.0-preview.3 --repo sample-org/sample --verify-tag --title Sample 1.2.0-preview.3 --notes $notes --prerelease"
 
         foreach ($configuration in $outcomes.Keys) {
@@ -3387,13 +3429,12 @@ function global:gh {
             if ($outcome.Fields -cne 'commit, version, packages: the commit at 1.2.0-preview.3') { "$configuration, the record held $($outcome.Fields)" }
             if ($outcome.Release -cne $release) { "$configuration, the GitHub release was created as: $($outcome.Release)" }
             if ($outcome.Attached -cne $outcome.Built -or -not $outcome.Digests) { "$configuration, the release attached $($outcome.Attached), digests $($outcome.Digests), where the packages directory held $($outcome.Built)" }
-            if ($outcome.Pushed -cne 'dotnet nuget push Sample.Core.1.2.0-preview.3.nupkg, npm publish sample-web-1.2.0-preview.3.tgz --tag preview') { "$configuration, the publication pushed $($outcome.Pushed)" }
+            if ($outcome.Pushed -cne 'dotnet nuget push Sample.Core.1.2.0-preview.3.nupkg') { "$configuration, the publication pushed $($outcome.Pushed)" }
             if ($outcome.Check -cne 'exit 0') { "$configuration, the release check ended with $($outcome.Check)" }
         }
 
         $names = { param([string[]] $Listed) @($Listed | ForEach-Object { $_ -replace '=.*$', '' } | Sort-Object) -join ', ' }
-        $packaged = 'Sample.Core.1.2.0-preview.3.nupkg', 'sample-web-1.2.0-preview.3.tgz'
-        $expected = @{ 'without the setting' = $packaged; 'with single' = $packaged; 'with single and a leftover release manifest' = $packaged + 'release-manifest.json'; 'with a leftover release manifest and no setting' = $packaged + 'release-manifest.json' }
+        $expected = @{ 'its first release with a release manifest' = 'Sample.Core.1.2.0-preview.3.nupkg', 'release-manifest.json' }
 
         foreach ($configuration in $expected.Keys) {
             if (-not $outcomes.Contains($configuration)) { "$configuration didn't come through"; continue }
@@ -3415,8 +3456,7 @@ function global:gh {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'earlier' 'web'), $temporary
         $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet', '--initial-branch=dev'
         [System.IO.File]::WriteAllText((Join-Path $checkout 'VERSION'), "1.2.0`n")
-        [System.IO.File]::WriteAllText((Join-Path $checkout 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
-        $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--', 'VERSION', 'dev-workflows.json'
+        $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--', 'VERSION'
         $null = Invoke-TestGit -Path $checkout -Arguments 'commit', '--quiet', '-m', 'version'
         $commit = Invoke-TestGit -Path $checkout -Arguments 'rev-parse', 'HEAD'
         [System.IO.File]::WriteAllText((Join-Path $checkout 'earlier' 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": null, "algorithm": 2, "packages": [ { "ecosystem": "npm", "id": "@sample/web", "version": "1.2.0", "reason": "first", "published": true, "fingerprint": "sha256:' + ('0' * 64) + '", "declaredPins": [] } ] }')
@@ -3452,7 +3492,6 @@ function global:gh {
                 if (-not $values.ContainsKey($match.Groups[1].Value)) { "the action reads the step's output $($match.Groups[1].Value), which the step doesn't write" }
             }
 
-            if ($values['versioning'] -cne 'individual') { "the step gave the versioning $($values['versioning'])" }
             if ($values['module'] -cne [System.IO.Path]::GetFullPath((Join-Path $root 'modules' 'Dev-Workflows.psd1'))) { "the step named the module $($values['module'])" }
 
             # The upload step takes the decisions from the path the step wrote them to.
@@ -3465,14 +3504,14 @@ function global:gh {
         }
     }
 
-    'a project that versions its packages individually comes through the record, the release check, the release''s packages and their publication, its packages held to its release manifest and its carried-forward packages to their own releases' = {
+    'a project with several packages comes through the record, the release check, the release''s packages and their publication, its packages held to its release manifest and its carried-forward packages to their own releases, and so does a release that publishes none' = {
         $recordScript = Join-Path $root 'actions' 'gate-record' 'Save-GateRecord.ps1'
         $checkScript = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
         $saveScript = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
         $publishScript = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
         Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
         $releaseValues = '"release": { "gateWorkflow": "ci.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release", "nugetUser": "sample-owner" }'
-        $repository = New-TestRepository -Name 'individual'
+        $repository = New-TestRepository -Name 'several-packages'
         $clone = $repository.Clone
         $fingerprint = "sha256:$('a' * 64)"
         $manifestOf = {
@@ -3487,7 +3526,7 @@ function global:gh {
 
         [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.2.0```n`n*December 18, 2026*`n`n- A change.`n")
-        Set-TestProjectFile -Path $clone -Text "{ `"packageVersioning`": `"individual`", $releaseValues }`n"
+        Set-TestProjectFile -Path $clone -Text "{ $releaseValues }`n"
         $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'VERSION', 'CHANGELOG.md', 'dev-workflows.json', '.github/workflows/release.yml'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.2.0'
         $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
@@ -3581,6 +3620,8 @@ function global:Invoke-RestMethod {
     $served = [ordered]@{
         'https://api.nuget.org/v3-flatcontainer/sample.core/index.json'                     = 'Sample.Core 1.1.0', [pscustomobject]@{ versions = @('1.1.0') }
         'https://api.nuget.org/v3-flatcontainer/sample.core/1.1.0/sample.core.1.1.0.nupkg'  = 'Sample.Core 1.1.0', $nupkg
+        'https://api.nuget.org/v3-flatcontainer/sample.charts/index.json'                     = 'Sample.Charts 1.1.0', [pscustomobject]@{ versions = @('1.1.0') }
+        'https://api.nuget.org/v3-flatcontainer/sample.charts/1.1.0/sample.charts.1.1.0.nupkg' = 'Sample.Charts 1.1.0', (Join-Path $env:CHECK_COPIES 'Sample.Charts.1.1.0.nupkg')
         'https://registry.npmjs.org/@sample%2Fweb'                                          = '@sample/web 1.1.0', $npmListing
         'https://packages.example.org/v3/package/sample.core/index.json'                    = 'server Sample.Core 1.1.0', [pscustomobject]@{ versions = @('1.1.0') }
         'https://packages.example.org/v3/package/sample.core/1.1.0/sample.core.1.1.0.nupkg' = 'server Sample.Core 1.1.0', $nupkg
@@ -3658,8 +3699,23 @@ function global:Get-Date { $global:CheckNow }
             $held = "holds  Release manifest $listing, and its baseline is still 1.1.0, as when it was decided"
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $held) { "the release check ended with $($result.Code), and read: $($result.Line)" }
-            if ($result.Outputs -cne 'version=1.2.0, gate-run-id=31, versioning=individual') { "the release check gave the outputs $($result.Outputs)" }
+            if ($result.Outputs -cne 'version=1.2.0, gate-run-id=31') { "the release check gave the outputs $($result.Outputs)" }
             if ((& $waited) -cne 'none') { 'the release check waited on registries that held each package' }
+
+            # A release that changes no package publishes none: its release manifest carries every package forward, beside
+            # no package, and the check holds each to its own release and every destination.
+            $none = Join-Path $repository.Directory 'publishes-none'
+            $null = New-Item -ItemType Directory -Path $none
+            [System.IO.File]::WriteAllText((Join-Path $none 'release-manifest.json'), (& $manifestOf '1.2.0' $commit ([ordered]@{ '@sample/web' = '1.1.0'; 'Sample.Charts' = '1.1.0'; 'Sample.Core' = '1.1.0' }) $decidedAgainst))
+            $env:CHECK_PACKAGES = $none
+            $env:CHECK_RECORD = & $recordOf $none
+            $env:CHECK_REGISTRY = 'Sample.Charts 1.1.0,Sample.Core 1.1.0,@sample/web 1.1.0'
+            $result = & $check
+            $noneListing = "The release manifest names $commit and lists 3 packages: 0 published at 1.2.0, and 3 carried forward, each matching the digest its own release recorded and held with that content at every destination of its ecosystem"
+            if ($result.Code -ne 0 -or $result.Line -cne "holds  Release manifest $noneListing, and its baseline is still 1.1.0, as when it was decided") { "a release that publishes no package, the release check ended with $($result.Code), and read: $($result.Line)" }
+            $env:CHECK_PACKAGES = $packages
+            $env:CHECK_RECORD = $record
+            $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
             # Each release the check refuses, with the line it fails on.
             # A registry that lacks a carried-forward package, or fails, is asked again after each retry delay first.
@@ -3724,7 +3780,7 @@ function global:Get-Date { $global:CheckNow }
 
             # A NuGet server and a private npm registry the tag's configuration lists, beside nuget.org: the server's
             # service index names where it serves its packages, and the private registry is read with its credential.
-            Set-TestProjectFile -Path $clone -Text "{ `"packageVersioning`": `"individual`", `"publishing`": { `"nuget`": [`"https://api.nuget.org/v3/index.json`", `"https://packages.example.org/v3/index.json`", `"https://nuget.pkg.github.com/sample-org/index.json`"], `"npm`": [`"https://npm.example.org/`"] }, $releaseValues }`n"
+            Set-TestProjectFile -Path $clone -Text "{ `"publishing`": { `"nuget`": [`"https://api.nuget.org/v3/index.json`", `"https://packages.example.org/v3/index.json`", `"https://nuget.pkg.github.com/sample-org/index.json`"], `"npm`": [`"https://npm.example.org/`"] }, $releaseValues }`n"
             $private = 'https://npm.example.org/ npm-secret'
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,server Sample.Core 1.1.0,github Sample.Core 1.1.0,private @sample/web 1.1.0'
             $result = & $check -Credentials $private
@@ -3737,10 +3793,10 @@ function global:Get-Date { $global:CheckNow }
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,server Sample.Core 1.1.0,github Sample.Core 1.1.0,private @sample/web 1.1.0'
             $refusals['GitHub Packages read without the GitHub token'] = @((& $check -Credentials $private -Token ''), "FAILS  Release manifest Reading https://nuget.pkg.github.com/sample-org/index.json's service index failed: Response status code does not indicate success: 401 (Unauthorized), so Sample.Core 1.1.0 wasn't read there")
             $refusals['a private npm registry read without its credential'] = @((& $check), "FAILS  Release manifest Asking https://npm.example.org/ for @sample/web 1.1.0 failed: Response status code does not indicate success: 401 (Unauthorized), so @sample/web 1.1.0 wasn't read there")
-            Set-TestProjectFile -Path $clone -Text "{ `"packageVersioning`": `"individual`", `"publishing`": { `"nuget`": [`"https://api.nuget.org/v3/index.json`"] }, $releaseValues }`n"
+            Set-TestProjectFile -Path $clone -Text "{ `"publishing`": { `"nuget`": [`"https://api.nuget.org/v3/index.json`"] }, $releaseValues }`n"
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0'
             $refusals['a configuration that lists no npm destination'] = @((& $check), 'FAILS  Release manifest the publishing configuration lists no npm destination, and the release holds @sample/web 1.1.0')
-            Set-TestProjectFile -Path $clone -Text "{ `"packageVersioning`": `"individual`", $releaseValues }`n"
+            Set-TestProjectFile -Path $clone -Text "{ $releaseValues }`n"
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
             # A baseline that changed since the full gate decided against it: its release manifest replaced, with its digest,
@@ -3764,10 +3820,10 @@ function global:Get-Date { $global:CheckNow }
             $env:CHECK_PACKAGES = $packages
             $env:CHECK_RECORD = $record
 
-            $refusals['no packages artifact'] = @((& $check -Artifact ''), 'FAILS  Release manifest the project versions its packages individually, and the release check is given no packages artifact')
-            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"both`" }`n")
-            $refusals['a dev-workflows.json the check can''t read'] = @((& $check), 'FAILS  Release manifest The release check can''t read how the project versions its packages: sample-org/sample''s dev-workflows.json gives packageVersioning as "both", where it takes single or individual.')
-            Set-TestProjectFile -Path $clone -Text "{ `"packageVersioning`": `"individual`", $releaseValues }`n"
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
+            $toolingVersion = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+            $refusals['a dev-workflows.json the check can''t read'] = @((& $check), "FAILS  Release manifest The release check can't read where the project publishes its packages: sample-org/sample's dev-workflows.json sets packageVersioning, which Dev-Workflows $toolingVersion doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file.")
+            Set-TestProjectFile -Path $clone -Text "{ $releaseValues }`n"
 
             foreach ($name in $refusals.Keys) {
                 $result, $expected = $refusals[$name]
@@ -3785,9 +3841,10 @@ function global:Get-Date { $global:CheckNow }
             $runs = [ordered]@{}
             $stale = 'a release whose baseline changed since its release check'
             $interrupted = 'a release whose digests an upload left unfinished'
+            $publishesNone = 'a release that publishes no package'
             $refusedUnfinished = "The GitHub release v1.2.0 holds files the release can't keep: SHA256SUMS, which an upload left unfinished. Remove them from the GitHub release, and run the release again"
 
-            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere', $stale, $interrupted) {
+            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere', $stale, $interrupted, $publishesNone) {
                 $assets = Join-Path $repository.Directory "assets-$($runs.Count)"
                 $null = New-Item -ItemType Directory -Path $assets
                 $global:IndividualRelease = @{ Created = $attempt -cne 'a release the workflow creates'; Notes = ''; Edited = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Open = @(); Token = '' }
@@ -3796,6 +3853,10 @@ function global:Get-Date { $global:CheckNow }
                     $global:IndividualRelease.Before = $replaced
                     [System.IO.File]::WriteAllText((Join-Path $assets 'notes.txt'), "a note`n")
                     $global:IndividualRelease.Ids['notes.txt'] = 99
+                }
+
+                if ($attempt -ceq $publishesNone) {
+                    $global:IndividualRelease.Gate = $none
                 }
 
                 if ($attempt -ceq $interrupted) {
@@ -3861,7 +3922,7 @@ function global:Get-Date { $global:CheckNow }
 
                 try {
                     Enable-TestRegistry -Publishing
-                    $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample -Versioning individual 6>$null; '' } catch { $_.Exception.Message }
+                    $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample 6>$null; '' } catch { $_.Exception.Message }
 
                     if ($attempt -ceq $stale) {
                         $changed = "1.2.0's release manifest was decided against 1.1.0, whose release manifest is $baselineDigest, where its baseline is now 1.1.0, whose release manifest is $replacedDigest, $rerun."
@@ -3883,7 +3944,7 @@ function global:Get-Date { $global:CheckNow }
                     # publish-packages reads the carried-forward packages' GitHub releases with the github-token input's
                     # token, which its step keeps from the environment, and leaves the environment as it found it.
                     $global:IndividualRelease.Token = 'gh-token'
-                    $publish = { try { (& $publishScript -Directory $release -Versioning individual -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken gh-token -Repository sample-org/sample -Workspace $clone 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" } finally { if ($env:GH_TOKEN) { "the publication left GH_TOKEN in the environment" } } }
+                    $publish = { try { (& $publishScript -Directory $release -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken gh-token -Repository sample-org/sample -Workspace $clone 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" } finally { if ($env:GH_TOKEN) { "the publication left GH_TOKEN in the environment" } } }
                     Add-TestRegistryPackage -Destination https://registry.npmjs.org/ -Id '@sample/web' -Version '1.1.0' -Path (Join-Path $before 'sample-web-1.1.0.tgz')
 
                     if ($attempt -ceq 'a release the workflow creates') {
@@ -3892,9 +3953,10 @@ function global:Get-Date { $global:CheckNow }
                     }
 
                     Add-TestRegistryPackage -Destination https://api.nuget.org/v3/index.json -Id 'Sample.Core' -Version '1.1.0' -Path (Join-Path $before 'Sample.Core.1.1.0.nupkg')
+                    if ($attempt -ceq $publishesNone) { Add-TestRegistryPackage -Destination https://api.nuget.org/v3/index.json -Id 'Sample.Charts' -Version '1.1.0' -Path (Join-Path $before 'Sample.Charts.1.1.0.nupkg') }
                     $published = & $publish
                     $holds = "https://api.nuget.org/v3/index.json holds each of the release's 2 NuGet packages with the release's content | the npm registry holds the release's npm package with the release's content"
-                    $wanted = if ($attempt -ceq 'a release the workflow creates') { "https://api.nuget.org/v3/index.json already holds Sample.Charts 1.2.0 | $holds" } else { "Pushed Sample.Charts 1.2.0 to https://api.nuget.org/v3/index.json | $holds" }
+                    $wanted = if ($attempt -ceq 'a release the workflow creates') { "https://api.nuget.org/v3/index.json already holds Sample.Charts 1.2.0 | $holds" } elseif ($attempt -ceq $publishesNone) { $holds } else { "Pushed Sample.Charts 1.2.0 to https://api.nuget.org/v3/index.json | $holds" }
                     if ($published -cne $wanted) { "the publication of $attempt gave: $published" }
                     $pushed = @($global:TestRegistry.Calls | Where-Object { $_ -clike 'dotnet nuget push *' -or $_ -clike 'npm publish *' } | ForEach-Object { $_ -replace ' --(source|api-key) \S+| --skip-duplicate', '' }) -join ', '
                 }
@@ -3923,7 +3985,20 @@ function global:Get-Date { $global:CheckNow }
             $attached = @(Get-ChildItem -LiteralPath $run.Assets -File | ForEach-Object Name | Sort-Object) -join ', '
             if ($run.Notes -or $run.Edited -or $run.Pushed -or $attached -cne 'release-manifest.json, Sample.Charts.1.2.0.nupkg, SHA256SUMS') { "$interrupted, the GitHub release was changed: notes $($run.Notes)$($run.Edited), pushed $($run.Pushed), attached $attached" }
 
-            foreach ($attempt in @($runs.Keys | Where-Object { $_ -cne $stale -and $_ -cne $interrupted })) {
+            # A release that publishes no package attaches its release manifest alone, with notes that say so, and pushes
+            # nothing.
+            $run = $runs[$publishesNone]
+            $noneNotes = @(
+                '<!-- dev-workflows:notes -->'
+                'What Sample 1.2.0 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0/CHANGELOG.md).', ''
+                'It publishes no package, and carries every package it lists forward, at the version its release manifest gives.', ''
+                'It no longer lists Sample.Old, which 1.1.0 listed.'
+                '<!-- /dev-workflows:notes -->'
+            ) -join "`n"
+            $attached = @(Get-ChildItem -LiteralPath $run.Assets -File | ForEach-Object Name | Sort-Object) -join ', '
+            if ($run.Edited -cne $noneNotes -or $run.Notes -or $run.Pushed -or $attached -cne 'release-manifest.json, SHA256SUMS') { "$publishesNone, the GitHub release's notes were edited to:`n$($run.Edited)`nand it pushed '$($run.Pushed)' and attached $attached" }
+
+            foreach ($attempt in @($runs.Keys | Where-Object { $_ -cne $stale -and $_ -cne $interrupted -and $_ -cne $publishesNone })) {
                 $run = $runs[$attempt]
                 $written = if ($attempt -ceq 'a release the workflow creates') { $run.Notes } else { $run.Edited }
                 if ($written -cne $expectedNotes -or ($run.Notes -and $run.Edited)) { "$attempt, the GitHub release's notes were created as:`n$($run.Notes)`nand edited to:`n$($run.Edited)" }
@@ -4050,8 +4125,9 @@ function global:Get-Date { $global:CheckNow }
 
         # The pack command packs Sample.Core and Sample.Maps, which depends on Sample.Core, each holding its source file,
         # and a fresh value where src/leak.txt is. Core depends on Sample.Web at the version src/web.txt gives, where it's
-        # there. It notes the folder, the commit, the branch and the properties each build ran with, whether its checkout
-        # was fresh, as a marker it leaves shows, and the token it sees.
+        # there, and each holds the version VERSION declares where src/carried.txt is. It notes the folder, the commit,
+        # the branch and the properties each build ran with, whether its checkout was fresh, as a marker it leaves shows,
+        # and the token it sees.
         $pack = @'
 $ErrorActionPreference = 'Stop'
 foreach ($id in 'Sample.Core', 'Sample.Maps') {
@@ -4061,7 +4137,9 @@ foreach ($id in 'Sample.Core', 'Sample.Maps') {
         $dependency = if ($dependencies) { "<dependencies><group>$($dependencies -join '')</group></dependencies>" } else { '' }
         $nuspec = "<?xml version=`"1.0`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>$id</id><version>$env:PACKAGE_VERSION</version>$dependency</metadata></package>"
         $content = (Get-Content -LiteralPath (Join-Path 'src' "$id.txt") -Raw) + $(if (Test-Path -LiteralPath 'src/leak.txt') { [guid]::NewGuid() } else { '' })
-        foreach ($entry in @{ "$id.nuspec" = $nuspec; "lib/$id.txt" = $content }.GetEnumerator()) {
+        $entries = @{ "$id.nuspec" = $nuspec; "lib/$id.txt" = $content }
+        if (Test-Path -LiteralPath 'src/carried.txt') { $entries['lib/version.txt'] = (Get-Content -LiteralPath 'VERSION' -Raw).Trim() }
+        foreach ($entry in $entries.GetEnumerator()) {
             $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($entry.Key).Open())
             $writer.Write($entry.Value)
             $writer.Dispose()
@@ -4081,8 +4159,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
         [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'Sample.Core.txt'), 'core')
         [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'Sample.Maps.txt'), 'maps')
         [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0`n")
-        [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'pack.ps1', 'src', 'VERSION', 'dev-workflows.json'
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'pack.ps1', 'src', 'VERSION'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: pack the samples'
         $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
 
@@ -4162,19 +4239,19 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
         $env:GH_TOKEN = 'secret'
 
         try {
-            # The first release under individual package versioning: no release before it. The version command and the
+            # The first release with a release manifest: no release before it. The version command and the
             # pack command each end with an exit, as a step's script may, and neither sees the token.
             $outputs = & $pass -VersionCommand 'if ($env:GH_TOKEN) { exit 5 }; (Get-Content VERSION -Raw).Trim(); exit 0' -PackCommand './pack.ps1; exit $LASTEXITCODE'
             if ($outputs -is [string]) { "the first release was refused: $outputs" }
             else {
-                if ("$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne "individual|$(Join-Path $decided 'package-decisions.json')|$(Join-Path $decided 'package-versions.json')") { "the first release's outputs were $($outputs | ConvertTo-Json -Compress)" }
+                if ("$($outputs.Keys -join ',')|$($outputs['decisions'])|$($outputs['versions'])" -cne "decisions,versions,module|$(Join-Path $decided 'package-decisions.json')|$(Join-Path $decided 'package-versions.json')") { "the first release's outputs were $($outputs | ConvertTo-Json -Compress)" }
                 if ($outputs['module'] -cne [System.IO.Path]::GetFullPath((Join-Path $root 'modules' 'Dev-Workflows.psd1'))) { "the pass named the module $($outputs['module'])" }
                 $decisions = & $decisionsOf
                 if ($decisions -cne 'Sample.Core 1.2.0 first, Sample.Maps 1.2.0 first') { "the first release decided $decisions" }
                 $part = & $read 'package-decisions.json'
                 if ("$($part.version)|$($part.baseline)" -cne '1.2.0|') { "the first release's decisions name the version and the baseline $($part.version)|$($part.baseline)" }
             }
-            $source = Join-Path $comparison 'source'
+            $source = Join-Path $repository.Directory 'dev-workflows-comparison'
             $properties = '-p:Version=0.0.0-fingerprint -p:ContinuousIntegrationBuild=true -p:EnableSourceLink=false -p:IncludeSourceRevisionInInformationalVersion=false -p:RepositoryCommit=fingerprint -p:RepositoryBranch=fingerprint'
             $first, $second = foreach ($build in 'first', 'second') { , ([System.IO.File]::ReadAllText((Join-Path $comparison $build 'build.txt')) -split '\|') }
             if ("$($first[0])|$($first[1])|$($first[2])|$($first[3])" -cne "$source|$commit|HEAD|$properties") { "the first build ran as $($first -join '|')" }
@@ -4187,6 +4264,14 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             if ("$env:PACKAGES_DIRECTORY|$env:PACKAGE_PROPERTIES|$env:PACKAGE_VERSION" -cne 'kept||') { "the pass left the build's variables as $env:PACKAGES_DIRECTORY|$env:PACKAGE_PROPERTIES|$env:PACKAGE_VERSION" }
             $fingerprints = @{}
             foreach ($package in (& $read 'package-decisions.json').packages) { $fingerprints[$package.id] = $package.fingerprint }
+
+            # A build that reads a repository checked out beside the project reads it beside the pass's checkout too.
+            $sibling = Join-Path $repository.Directory 'sibling'
+            $null = New-Item -ItemType Directory -Path $sibling
+            [System.IO.File]::WriteAllText((Join-Path $sibling 'shared.txt'), 'shared')
+            $outputs = & $pass -PackCommand "if (-not (Test-Path -LiteralPath '../sibling/shared.txt')) { throw 'the repository beside the checkout is missing' }; ./pack.ps1"
+            if ($outputs -is [string]) { "a build that reads a repository beside the checkout was refused: $outputs" }
+            Remove-Item -LiteralPath $sibling -Recurse -Force
 
             # Against 1.1.0, where Core is as it was and Maps changed, after an earlier job's decisions of the same
             # version and baseline.
@@ -4237,16 +4322,16 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $global:PassReleases['1.2.0'] = & $releaseOf '1.2.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $fingerprints['Sample.Core']; 'Sample.Maps' = '1.2.0', $zeros })
             Remove-Item -LiteralPath $decided -Recurse -Force
             $outputs = & $pass -Earlier (Join-Path $repository.Directory 'none')
-            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'individual||') { "with the version released, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            if ($outputs -is [string] -or "$($outputs['decisions'])|$($outputs['versions'])" -cne '|') { "with the version released, the pass gave $($outputs | ConvertTo-Json -Compress)" }
             if (Test-Path -LiteralPath $decided) { 'with the version released, the pass wrote decisions' }
             if ($global:PassSaid -cnotcontains '1.2.0 is released already, so the comparison pass decides nothing; changed since: Sample.Maps.') { "with the version released, the pass said: $($global:PassSaid -join ' / ')" }
             # An alpha publishes no package, so the pass compares with the release before it and decides nothing.
             $outputs = & $pass -VersionCommand "'1.3.0-alpha.1'" -Earlier (Join-Path $repository.Directory 'none')
-            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'individual||' -or (Test-Path -LiteralPath $decided)) { "with an alpha, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            if ($outputs -is [string] -or "$($outputs['decisions'])|$($outputs['versions'])" -cne '|' -or (Test-Path -LiteralPath $decided)) { "with an alpha, the pass gave $($outputs | ConvertTo-Json -Compress)" }
             if ($global:PassSaid -cnotcontains '1.3.0-alpha.1 is an alpha, which publishes no package, so the comparison pass decides nothing; changed since 1.2.0: Sample.Maps.') { "with an alpha, the pass said: $($global:PassSaid -join ' / ')" }
             $global:PassReleases['1.2.0'] = & $releaseOf '1.2.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $fingerprints['Sample.Core']; 'Sample.Maps' = '1.2.0', $zeros }) -Algorithm 1
             $outputs = & $pass
-            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'individual||') { "with the version released under another fingerprint algorithm, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            if ($outputs -is [string] -or "$($outputs['decisions'])|$($outputs['versions'])" -cne '|') { "with the version released under another fingerprint algorithm, the pass gave $($outputs | ConvertTo-Json -Compress)" }
             if ($global:PassSaid -cnotcontains "1.2.0 is released already, so the comparison pass decides nothing; its release manifest's fingerprints are of algorithm 1, where the pass's are of 2, so it can't name what changed.") { "with the version released under another fingerprint algorithm, the pass said: $($global:PassSaid -join ' / ')" }
 
             # What the pass refuses.
@@ -4296,7 +4381,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             Invoke-ProjectCommand -Name 'The pack command' -Command './pack.ps1' -Folder $clone -Environment @{ PACKAGES_DIRECTORY = $direct; PACKAGE_VERSION = '0.0.0-fingerprint' }
             Remove-Item -LiteralPath (Join-Path $clone 'marker.txt')
             $pinned = @{}
-            foreach ($package in Get-PackageFingerprint -Directory $direct -Related 'Sample.Core', 'Sample.Maps', 'Sample.Web') { $pinned[$package.Id] = $package.Fingerprint }
+            foreach ($package in Get-PackageFingerprint -Directory $direct -Repository 'sample-org/sample' -Version '1.2.0-preview.2' -Related 'Sample.Core', 'Sample.Maps', 'Sample.Web') { $pinned[$package.Id] = $package.Fingerprint }
             $global:PassTags = '1.2.0-preview.1'
             $global:PassReleases['1.2.0-preview.1'] = & $releaseOf '1.2.0-preview.1' ([ordered]@{ 'Sample.Core' = '1.2.0-preview.1', $pinned['Sample.Core']; 'Sample.Maps' = '1.2.0-preview.1', $pinned['Sample.Maps']; 'Sample.Web' = '1.2.0-preview.1', $zeros })
             $webDecision = { param([bool] $Published) '{ "version": "1.2.0-preview.2", "baseline": "1.2.0-preview.1", "baselineManifest": "' + (& $manifestDigestOf '1.2.0-preview.1') + '", "algorithm": 2, "packages": [ { "ecosystem": "NuGet", "id": "Sample.Web", "version": "' + $(if ($Published) { '1.2.0-preview.2' } else { '1.2.0-preview.1' }) + '", "reason": "' + $(if ($Published) { 'changed' } else { 'unchanged' }) + '", "published": ' + "$Published".ToLowerInvariant() + ', "fingerprint": "' + $zeros + '", "declaredPins": [] } ] }' }
@@ -4335,16 +4420,29 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', '.gitmodules'
             $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: drop the submodule'
 
-            # Packages that share the product version: the pass does nothing, and packs nothing.
-            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"single`" }`n")
-            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-am', 'build: share the product version'
-            $single = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
-            $outputs = & $pass -Commit $single -PackCommand 'throw "packed"'
-            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'single||') { "with single, the pass gave $($outputs | ConvertTo-Json -Compress)" }
-            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'dev-workflows.json'
-            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: drop the project file'
-            $outputs = & $pass -Commit (Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD') -PackCommand 'throw "packed"'
-            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'single||') { "without a project file, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            # Two packages whose files carry the version the sources declare: a release that declares the next version
+            # and changes nothing else publishes both, where a release whose files still name the baseline's version
+            # carries both forward.
+            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'src/web.txt'
+            [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'carried.txt'), 'version')
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'src/carried.txt'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: ship the version'
+            $carrying = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $global:PassTags = @()
+            $outputs = & $pass -Commit $carrying
+            if ($outputs -is [string]) { "packages that carry the version were refused: $outputs" }
+            $carried = @{}
+            foreach ($package in (& $read 'package-decisions.json').packages) { $carried[$package.id] = $package.fingerprint }
+            $global:PassTags = '1.2.0'
+            $global:PassReleases['1.2.0'] = & $releaseOf '1.2.0' ([ordered]@{ 'Sample.Core' = '1.2.0', $carried['Sample.Core']; 'Sample.Maps' = '1.2.0', $carried['Sample.Maps'] })
+            $outputs = & $pass -Commit $carrying -VersionCommand "'1.3.0'"
+            $unadvanced = if ($outputs -is [string]) { $outputs } else { & $decisionsOf }
+            if ($unadvanced -cne 'Sample.Core 1.2.0 unchanged, Sample.Maps 1.2.0 unchanged') { "packages whose files name the baseline's version gave: $unadvanced" }
+            [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.3.0`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: declare 1.3.0', '--', 'VERSION'
+            $outputs = & $pass -Commit (Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD')
+            $advanced = if ($outputs -is [string]) { $outputs } else { & $decisionsOf }
+            if ($advanced -cne 'Sample.Core 1.3.0 changed, Sample.Maps 1.3.0 changed') { "packages that carry the version, at the next release, gave: $advanced" }
         }
         finally {
             foreach ($name in $savedBuild.Keys) { [Environment]::SetEnvironmentVariable($name, $savedBuild[$name]) }

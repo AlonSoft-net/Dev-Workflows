@@ -490,11 +490,11 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | [`actions/download-cache`](actions/download-cache/action.yml) | In each job that downloads what its checkout or the runner's image pins, once for each download, with the repository checked out, in place of the command that downloads | Runs the command that downloads, taking the download from GitHub's cache where [its pins](docs/verification.md#each-job-caches-the-downloads-its-inputs-pin) haven't changed, and saving it after a miss in a push, a dispatch or a scheduled run on the default branch |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |
-| [`actions/comparison-pass`](actions/comparison-pass/action.yml) | In each job of the full-gate workflow that packs the release's packages, with the commit it checks checked out, before the job's release pack | Where the project [versions its packages individually](#individual-package-versions), packs the job's packages twice at a fixed version, holds the two builds to each other, and decides each package's version |
+| [`actions/comparison-pass`](actions/comparison-pass/action.yml) | In each job of the full-gate workflow that packs the release's packages, with the commit it checks checked out, before the job's release pack | Packs the job's packages twice at a fixed version, holds the two builds to each other, and decides each package's [version](#individual-package-versions) |
 | [`actions/release-manifest`](actions/release-manifest/action.yml) | In the full-gate workflow, once every pack job has kept its decisions, in the job that gathers the packages, before `gate-record` | Merges the pack jobs' decisions into the release's [release manifest](#individual-package-versions), holds the packages to it, and writes it beside them |
 | [`actions/gate-record`](actions/gate-record/action.yml) | In the full-gate workflow, on a push to `candidate` or to a long-term line's branch, with the commit it checks checked out, once the packages are built | Records the commit, the version it declares and its package files, as the artifact `gate-record` |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the [release workflow](#the-release-workflow) a release tag's push runs | Holds the tag to the [release check](docs/releases.md#the-release-check), the release workflow to its template among them, and gives the release's version and its full-gate run |
-| [`actions/release-packages`](actions/release-packages/action.yml) | In the release workflow, after the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication), saving none for an alpha. Of a GitHub release that exists without its digests, the workflow keeps each file the release attaches, by name and digest, and refuses any other. The workflow's part of the release's notes stands between markers of its own, beside notes written by hand, and under individual package versioning lists the packages the release publishes |
+| [`actions/release-packages`](actions/release-packages/action.yml) | In the release workflow, after the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication), saving none for an alpha. Of a GitHub release that exists without its digests, the workflow keeps each file the release attaches, by name and digest, and refuses any other. The workflow's part of the release's notes stands between markers of its own, beside notes written by hand, and lists the packages the release publishes, or says it publishes none |
 | [`actions/publish-packages`](actions/publish-packages/action.yml) | In the release workflow, after `release-packages`, and in its fill | Publishes the saved packages in [dependency order](docs/packages.md#publication) to every destination the configuration lists, or to the fill's one, past what each already holds, and checks the release's whole set at each |
 | [`actions/fill-check`](actions/fill-check/action.yml) | First in the release workflow's fill | Holds a dispatch of the fill to its rules, and saves the released version's files for `publish-packages` |
 
@@ -590,8 +590,6 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   configuration lists exactly those. It publishes a NuGet package's symbols where the destination's service index
   names a symbols resource, and an npm package under the dist-tag of its stage, or under a temporary tag it then
   removes where that dist-tag names a newer version.
-- **`actions/release-check` gives how the tag's `dev-workflows.json` versions the packages** as its `versioning`
-  output, which `release-packages` takes as its `versioning` input.
 - **The full-gate workflow** uploads the packages it built and verified as an artifact, under the name the actions
   take as `packages-artifact`, kept for as long as GitHub allows.
 - **The release command reads the full-gate run,** its record and its packages, so a candidate is released once its
@@ -679,11 +677,13 @@ its packages to every destination the [publishing configuration](docs/accepted/p
 
 ### Individual package versions
 
-A project whose packages change at different paces sets `"packageVersioning": "individual"` in its
-`dev-workflows.json`. Each release publishes, at the product version, the packages that changed since the release
-before it, those that pin a package it publishes exactly under a pre-release, and those of a stage it leaves. It
-carries every other package forward at the version of the release that last published it. Its release manifest,
-`release-manifest.json` on each GitHub release, lists every package's version in that release.
+Every project that publishes packages versions them individually, with no setting. Each release publishes, at the
+product version, the packages that changed since the release before it, those that pin a package it publishes exactly
+under a pre-release, and those of a stage it leaves. It carries every other package forward at the version of the
+release that last published it, and a release that changes no package publishes none. A package whose files carry the
+product version is published in every release, so packages that promise one version between them stay at one version.
+Each release's release manifest, `release-manifest.json` on its GitHub release, lists every package's version in that
+release.
 [Package versions](docs/accepted/package-versions-design.md) sets the model out.
 
 - **Each job that packs the release's packages** runs `actions/comparison-pass`, then packs them for the release
@@ -735,9 +735,8 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   that leaves a path past 259 characters, the limit Windows' build tools take, fails, naming the package, the path
   and its length.
 - **A pre-test of a .NET tool runs the candidate's own build.** The consumer installs it into a folder of its own and
-  runs it by the path returned, then removes the folder once the round ends. The feed is the candidate's, or, under
-  [`single` versioning](docs/versions.md#individual-package-versions), the folder `dotnet pack -o` fills, where the
-  tool installs at the release's version:
+  runs it by the path returned, then removes the folder once the round ends. The feed is the candidate's, which
+  `New-CandidateFeed` fills:
 
   ```powershell
   $tool = Install-CandidateTool -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1 -Id Product.Tool
@@ -915,9 +914,8 @@ record of the instructions the [install command](#installing-them) wrote.
   wrong.
 - **Committing the file is all a project does to join.** Each job reads it on its next run, and the automation sync
   command's next run holds the rulesets it names. Deleting the file, or a job in it, opts the project out.
-- **`packageVersioning` sets how the release tooling versions the project's packages,** as
-  [Individual package versions](#individual-package-versions) sets out: `single`, the default, or `individual`. The
-  tooling reads it from the commit it checks, rather than from `dev`.
+- **A file that sets `packageVersioning` is refused,** with a message that says to remove it, since every project's
+  packages carry versions of their own, as [Individual package versions](#individual-package-versions) sets out.
 - **`publishing` lists where the project's packages are published,** as
   [Publishing](docs/accepted/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
   [release workflow](#the-release-workflow) is rendered with.** The release tooling reads both from the commit it

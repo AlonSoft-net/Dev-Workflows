@@ -6,8 +6,8 @@ and it's written for whoever builds it in `1.0.0-rc.7` and for a project whose p
 
 A package can need another package of its project at exactly the version it was built with, at every stage. A test
 driver that reads an interop package's internals through `InternalsVisibleTo` fails at run time beside any other
-version of that package, so it pins the interop package exactly. Under individual package versioning, a stable
-release otherwise holds that pin to the rule for every other dependency:
+version of that package, so it pins the interop package exactly. A stable release otherwise holds that pin to the
+rule for every other dependency:
 
 - **The release check gives a stable NuGet dependency as a floor,** its version or `[version, )`, so it would report
   an exact `[1.0.0]`.
@@ -18,9 +18,7 @@ release otherwise holds that pin to the rule for every other dependency:
 This design lets a package declare an exact pin on another of its project's packages, keeps that pin exact at every
 stage, and propagates it as a pre-release's pins propagate. Every other dependency keeps the rule
 [Packages](../packages.md#dependencies) states: exact under a pre-release, its lowest version from the stable release
-on. It serves a project that versions its packages individually. A project whose packages share the product version
-publishes every package in every release, so its exact pins always name the release's own versions, and nothing
-changes for it.
+on.
 
 ## Concepts
 

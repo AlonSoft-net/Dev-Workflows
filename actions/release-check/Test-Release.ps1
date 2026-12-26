@@ -15,14 +15,13 @@ holds the version's entry, dated; the release's packages are held by the full-ga
 release; and the commit's .github/workflows/release.yml is the release workflow template of the Dev-Workflows release
 whose release check runs, rendered from the commit's dev-workflows.json. Where the project publishes packages, the
 environment its release workflow publishes them from has deployment rules, and each admits the default branch or the
-release tags, v*. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
-the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
+release tags, v*. Where the release names a packages artifact and its version isn't an alpha, the release manifest
+beside the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
 carries forward matches the digest its own GitHub release recorded and is held, with that file's content, at every
-destination the tag's publishing configuration lists for its ecosystem, and the baseline the release manifest records
-is the release's baseline still, its release manifest matching the digest recorded, until the packages are attached to
-the tag's GitHub release. The release's version, the full-gate run and how the project versions its packages are
-written to the step's outputs. Every result is written to the log and the job's summary, and any check that fails
-fails the step.
+destination the tag's publishing configuration lists for its ecosystem, and the baseline the release manifest records is
+the release's baseline still, its release manifest matching the digest recorded, until the packages are attached to the
+tag's GitHub release. The release's version and the full-gate run are written to the step's outputs. Every result is
+written to the log and the job's summary, and any check that fails fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -230,22 +229,19 @@ else {
     $results.Add((New-CheckResult -Check 'Packages' -Holds ([bool]($unfinished.Count -eq 0 -and ($attached -or $held))) -Detail $packagesDetail))
 }
 
-# How the project versions its packages, and where it publishes them, as the tag's dev-workflows.json sets it.
+# Where the project publishes its packages, as the tag's dev-workflows.json sets it.
 $projectFile = Join-Path (Get-Location).Path 'dev-workflows.json'
 $project = $null
-$versioning = 'single'
-$versioningProblem = ''
+$projectProblem = ''
 $publishing = Get-DefaultPublishing
 
 if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
     try {
         $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectFile)) -Repository $Repository
-        $versioning = $project.PackageVersioning
         $publishing = $project.Publishing
     }
     catch {
-        $versioning = ''
-        $versioningProblem = $_.Exception.Message
+        $projectProblem = $_.Exception.Message
     }
 }
 
@@ -254,8 +250,8 @@ if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
 $actionRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $workflowVersion = (Get-Content -LiteralPath (Join-Path $actionRoot 'VERSION') -Raw).Trim()
 $workflowFile = Join-Path (Get-Location).Path '.github' 'workflows' 'release.yml'
-$workflowProblem = if ($versioningProblem) {
-    "dev-workflows.json can't be read: $versioningProblem"
+$workflowProblem = if ($projectProblem) {
+    "dev-workflows.json can't be read: $projectProblem"
 }
 else {
     $text = if (Test-Path -LiteralPath $workflowFile -PathType Leaf) { [System.IO.File]::ReadAllText($workflowFile) } else { $null }
@@ -289,21 +285,19 @@ if ($project -and $project.Release -and $project.Release.Environment) {
     $results.Add((New-CheckResult -Check 'Environment' -Holds (-not $environmentProblem) -Detail $environmentDetail))
 }
 
-# Under individual package versioning, the release manifest beside the packages lists the release's whole set: the
-# packages it publishes at its version, and each it carries forward from the release its version names.
-if ($versioningProblem) {
-    $versioningDetail = "The release check can't read how the project versions its packages: $versioningProblem"
-    $results.Add((New-CheckResult -Check 'Release manifest' -Holds $false -Detail $versioningDetail))
+# The release manifest beside the packages lists the release's whole set: the packages it publishes at its version, and
+# each it carries forward from the release its version names. A project that publishes no package names no packages
+# artifact, and its release is its tag.
+if ($PackagesArtifact -and $projectProblem) {
+    $projectDetail = "The release check can't read where the project publishes its packages: $projectProblem"
+    $results.Add((New-CheckResult -Check 'Release manifest' -Holds $false -Detail $projectDetail))
 }
-elseif ($versioning -ceq 'individual') {
+elseif ($PackagesArtifact) {
     $manifestProblems = [System.Collections.Generic.List[string]]::new()
     $manifestDetail = ''
 
     if ($tagVersion -cmatch '-alpha\.') {
         $manifestDetail = "$Tag is an alpha, whose release is its tag alone, so it has no release manifest"
-    }
-    elseif (-not $PackagesArtifact) {
-        $manifestProblems.Add('the project versions its packages individually, and the release check is given no packages artifact')
     }
     elseif (-not ($attached -or ($held -and $record))) {
         $holders = 'neither the GitHub release nor a recorded full-gate run holds'
@@ -415,7 +409,8 @@ elseif ($versioning -ceq 'individual') {
 
             $published = $set.Count - $carried.Count
             $counted = "$published published at $tagVersion, and $($carried.Count) carried forward"
-            $manifestDetail = "The release manifest names $commit and lists $($set.Count) packages: $counted, " +
+            $listedCount = if ($set.Count -eq 1) { '1 package' } else { "$($set.Count) packages" }
+            $manifestDetail = "The release manifest names $commit and lists ${listedCount}: $counted, " +
                 "each matching the digest its own release recorded and held with that content at every destination of its " +
                 "ecosystem, and $baselineDetail"
         }
@@ -434,7 +429,7 @@ elseif ($versioning -ceq 'individual') {
 
 if ($env:GITHUB_OUTPUT) {
     $gateRunId = if ($run) { $run.id }
-    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$tagVersion", "gate-run-id=$gateRunId", "versioning=$versioning"
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$tagVersion", "gate-run-id=$gateRunId"
 }
 
 $failed = Write-CheckResult -Title 'The release check' -Result $results.ToArray()

@@ -1500,7 +1500,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             if (-not $WithoutBase) { & $write $folder 'Sample.Base.0.0.0-fingerprint.nupkg' $base $time }
             & $write $folder 'sample-web-0.0.0-fingerprint.tgz' @(, @('package/package.json', "{ `"name`": `"@sample/web`", `"version`": `"0.0.0-fingerprint`", `"dependencies`": { `"@sample/base`": `"$WebRange`", `"left-pad`": `"^1.3.0`" } }"); , @('package/index.js', $Script, $Mode)) $time
             & $write $folder 'sample-base-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/base", "version": "0.0.0-fingerprint" }'); , @('package/index.js', 'export const base = 1;')) $time
-            Get-PackageFingerprint -Directory $folder -Related $Related
+            Get-PackageFingerprint -Directory $folder -Repository 'sample-org/sample' -Version '1.2.0' -Related $Related
         }
 
         $first = @(& $build 'first')
@@ -1554,8 +1554,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         # project's otherwise.
         $alone = Join-Path $directory 'alone'
         & $write $alone 'Sample.Maui.0.0.0-fingerprint.nupkg' @(, @('Sample.Maui.nuspec', (& $nuspec 'Sample.Maui' '0.0.0-fingerprint' '<dependency id="Sample.Core" version="[1.2.0]" />'))) $early
-        $unrelated = try { @(Get-PackageFingerprint -Directory $alone).Count } catch { $_.Exception.Message }
-        $related = try { $null = Get-PackageFingerprint -Directory $alone -Related 'Sample.Core'; 'nothing' } catch { $_.Exception.Message }
+        $unrelated = try { @(Get-PackageFingerprint -Directory $alone -Repository 'sample-org/sample' -Version '1.2.0').Count } catch { $_.Exception.Message }
+        $related = try { $null = Get-PackageFingerprint -Directory $alone -Repository 'sample-org/sample' -Version '1.2.0' -Related 'Sample.Core'; 'nothing' } catch { $_.Exception.Message }
         if ($unrelated -ne 1) { "a dependency on another project's package at its version was refused: $unrelated" }
         if ($related -cne 'Sample.Maui depends on Sample.Core at [1.2.0], where a comparison build packs the same project''s packages at 0.0.0-fingerprint.') { "a dependency on another job's package at a release's version was refused as: $related" }
 
@@ -1564,7 +1564,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $atComparison = Join-Path $directory 'at-comparison'
         & $write $atComparison 'Sample.Maui.0.0.0-fingerprint.nupkg' @(, @('Sample.Maui.nuspec', (& $nuspec 'Sample.Maui' '0.0.0-fingerprint' '<dependency id="Sample.Web" version="[0.0.0-fingerprint]" /><dependency id="Other.Lib" version="[0.0.0-fingerprint, 2.0.0)" />'))) $early
         & $write $atComparison 'sample-site-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/site", "version": "0.0.0-fingerprint", "dependencies": { "web": "npm:@sample/web@0.0.0-fingerprint", "left-pad": "^1.3.0" } }')) $early
-        $named = @(foreach ($package in Get-PackageFingerprint -Directory $atComparison | Sort-Object -Property Id) { "$($package.Id): $(@($package.Dependencies) -join ', ') / $(@($package.ComparisonDependencies) -join ', ')" }) -join '; '
+        $named = @(foreach ($package in Get-PackageFingerprint -Directory $atComparison -Repository 'sample-org/sample' -Version '1.2.0' | Sort-Object -Property Id) { "$($package.Id): $(@($package.Dependencies) -join ', ') / $(@($package.ComparisonDependencies) -join ', ')" }) -join '; '
         if ($named -cne '@sample/site: @sample/web, left-pad / @sample/web; Sample.Maui: Other.Lib, Sample.Web / Sample.Web') { "the dependencies at the comparison version read as: $named" }
 
         $missing = @(Test-PackageFingerprint -Reference $first -Difference $without)
@@ -1592,14 +1592,143 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             & $write $folder 'Sample.Base.0.0.0-fingerprint.nupkg' $base $early
             & $write $folder 'sample-base-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/base", "version": "0.0.0-fingerprint" }')) $early
             & $write $folder $file $entries $early
-            $refusal = try { $null = Get-PackageFingerprint -Directory $folder; 'nothing' } catch { $_.Exception.Message }
+            $refusal = try { $null = Get-PackageFingerprint -Directory $folder -Repository 'sample-org/sample' -Version '1.2.0'; 'nothing' } catch { $_.Exception.Message }
             if (-not $refusal.EndsWith($message)) { "$name was refused as: $refusal" }
         }
 
         $empty = Join-Path $directory 'empty'
         $null = New-Item -ItemType Directory -Force -Path $empty
-        $emptyRefusal = try { $null = Get-PackageFingerprint -Directory $empty; 'nothing' } catch { $_.Exception.Message }
+        $emptyRefusal = try { $null = Get-PackageFingerprint -Directory $empty -Repository 'sample-org/sample' -Version '1.2.0'; 'nothing' } catch { $_.Exception.Message }
         if ($emptyRefusal -cne "$empty holds no package.") { "a folder holding no package was refused as: $emptyRefusal" }
+    }
+
+    'a package''s fingerprint reads its documentation''s links into its own repository at the release''s tag as version-neutral, and every other change as a change' = {
+        $directory = Join-Path $scratch 'neutral-links'
+        # A package's README: links into the repository at -Tag, inline, as an image, by reference and in HTML, beside a
+        # link to another project at -Other and one to an earlier release at -Earlier, with a version in prose, in a
+        # dependency declaration, and in inline code, as an example of the logo's link at -Inline.
+        $readme = {
+            param([string] $Tag, [string] $Path = 'docs/guide.md', [string] $Query = '?plain=1', [string] $Fragment = '#install', [string] $Other = 'v3.0.0', [string] $Earlier = 'v1.1.0', [string] $Prose = 'Sample 1.0.0 draws charts.', [string] $Inline = 'v1.0.0', [string] $Declared = '1.0.0')
+
+            @(
+                '# Sample'
+                ''
+                $Prose
+                ''
+                "See [the guide](https://github.com/sample-org/sample/blob/$Tag/$Path$Query$Fragment `"The guide`") and ![the logo](https://github.com/sample-org/sample/raw/$Tag/logo.png)."
+                "Read [the reference][reference], <a href=`"https://github.com/Sample-Org/Sample/tree/$Tag/docs`">the docs</a>, [another project](https://github.com/other-org/other/blob/$Other/README.md) and [the earlier release](https://github.com/sample-org/sample/blob/$Earlier/README.md)."
+                "Show it as ``![the logo](https://github.com/sample-org/sample/raw/$Inline/logo.png)``."
+                ''
+                "[reference]: https://github.com/sample-org/sample/blob/$Tag/docs/reference.md"
+                ''
+                '```xml'
+                "<PackageReference Include=`"Sample.Core`" Version=`"$Declared`" />"
+                '```'
+                ''
+            ) -join "`r`n"
+        }
+        # Packs a NuGet package and an npm package at the comparison version, each shipping the README given.
+        $pack = {
+            param([string] $Name, [string] $Text)
+
+            $folder = Join-Path $directory $Name
+            $null = New-Item -ItemType Directory -Force -Path $folder
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $folder 'Sample.Core.0.0.0-fingerprint.nupkg'), 'Create')
+
+            try {
+                foreach ($entry in @(@('Sample.Core.nuspec', '<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Sample.Core</id><version>0.0.0-fingerprint</version><readme>README.md</readme></metadata></package>'), @('README.md', $Text), @('lib/net10.0/Sample.Core.dll', 'core-1'))) {
+                    $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($entry[0]).Open())
+                    $writer.Write($entry[1])
+                    $writer.Dispose()
+                }
+            }
+            finally {
+                $archive.Dispose()
+            }
+
+            $file = [System.IO.File]::Create((Join-Path $folder 'sample-web-0.0.0-fingerprint.tgz'))
+            $gzip = [System.IO.Compression.GZipStream]::new($file, [System.IO.Compression.CompressionMode]::Compress)
+            $tar = [System.Formats.Tar.TarWriter]::new($gzip)
+
+            try {
+                foreach ($entry in @(@('package/package.json', '{ "name": "@sample/web", "version": "0.0.0-fingerprint" }'), @('package/README.md', $Text))) {
+                    $item = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $entry[0])
+                    $item.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($entry[1]))
+                    $tar.WriteEntry($item)
+                }
+            }
+            finally {
+                $tar.Dispose()
+                $gzip.Dispose()
+                $file.Dispose()
+            }
+
+            $folder
+        }
+        $fingerprint = { param([string] $Name, [string] $Version, [string] $Text) @(Get-PackageFingerprint -Directory (& $pack $Name $Text) -Repository 'sample-org/sample' -Version $Version) }
+        $released = & $fingerprint 'released' '1.2.0' (& $readme 'v1.2.0')
+
+        # Advancing only the release's tag in the links into the repository leaves both fingerprints as they were.
+        $advanced = @(Test-PackageFingerprint -Reference $released -Difference (& $fingerprint 'advanced' '1.3.0' (& $readme 'v1.3.0')))
+        if ($advanced.Count -gt 0) { "a README whose links advanced to the next release's tag alone fingerprinted differently: $($advanced -join '; ')" }
+
+        # Every other change to a README changes both fingerprints: its content, a link's destination, query or fragment,
+        # another repository's tag, an earlier release's tag, a version in prose or in a dependency declaration, and a
+        # link at a tag that isn't the release's.
+        $changes = [ordered]@{
+            'its content'                        = & $readme 'v1.3.0' -Prose 'Sample 1.0.0 draws charts and maps.'
+            'a link''s destination'              = & $readme 'v1.3.0' -Path 'docs/usage.md'
+            'a link''s query'                    = & $readme 'v1.3.0' -Query ''
+            'a link''s fragment'                 = & $readme 'v1.3.0' -Fragment '#configure'
+            'another repository''s tag'          = & $readme 'v1.3.0' -Other 'v3.1.0'
+            'an earlier release''s tag'          = & $readme 'v1.3.0' -Earlier 'v1.2.0'
+            'a version in prose'                 = & $readme 'v1.3.0' -Prose 'Sample 1.3.0 draws charts.'
+            'a dependency declaration''s version' = & $readme 'v1.3.0' -Declared '1.3.0'
+        }
+
+        foreach ($name in $changes.Keys) {
+            $changed = @(Test-PackageFingerprint -Reference $released -Difference (& $fingerprint "changed-$([array]::IndexOf(@($changes.Keys), $name))" '1.3.0' $changes[$name]))
+            if ($changed.Count -ne 2) { "a README with $name changed fingerprinted the same in $(2 - $changed.Count) of its two packages" }
+        }
+
+        # A link in inline code is an example, whose tag counts as the text it is, even where it's the release's.
+        $example = @(Test-PackageFingerprint -Reference (& $fingerprint 'example' '1.2.0' (& $readme 'v1.2.0' -Inline 'v1.2.0')) -Difference (& $fingerprint 'example-advanced' '1.3.0' (& $readme 'v1.3.0' -Inline 'v1.3.0')))
+        if ($example.Count -ne 2) { "a README whose example link in inline code advanced to the release's tag fingerprinted the same in $(2 - $example.Count) of its two packages" }
+
+        # A link into another repository at the release's tag is that repository's, and counts as it is.
+        $otherAtTag = @(Test-PackageFingerprint -Reference (& $fingerprint 'other-at-tag' '1.2.0' (& $readme 'v1.2.0' -Other 'v1.2.0')) -Difference (& $fingerprint 'other-at-tag-advanced' '1.3.0' (& $readme 'v1.3.0' -Other 'v1.3.0')))
+        if ($otherAtTag.Count -ne 2) { "a README whose link into another repository advanced to the release's tag fingerprinted the same in $(2 - $otherAtTag.Count) of its two packages" }
+
+        $otherTag = @(Test-PackageFingerprint -Reference $released -Difference (& $fingerprint 'other-tag' '1.3.0' (& $readme 'v1.4.0')))
+        if ($otherTag.Count -ne 2) { "a README whose links name a tag other than the release's fingerprinted the same in $(2 - $otherTag.Count) of its two packages" }
+
+        # The fingerprint reads a package and leaves it as it is: its README links at the release's tag still, and its
+        # digest holds.
+        $folder = Join-Path $directory 'advanced'
+        $digests = { @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }) -join ',' }
+        $before = & $digests
+        $null = Get-PackageFingerprint -Directory $folder -Repository 'sample-org/sample' -Version '1.3.0'
+        if ((& $digests) -cne $before) { 'fingerprinting a package changed its file' }
+        $archive = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $folder 'Sample.Core.0.0.0-fingerprint.nupkg'))
+
+        try {
+            $reader = [System.IO.StreamReader]::new($archive.GetEntry('README.md').Open())
+            $shipped = $reader.ReadToEnd()
+            $reader.Dispose()
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        if ($shipped -cne (& $readme 'v1.3.0')) { 'the README the package ships no longer reads as it was packed, at the release''s tag' }
+
+        # A package whose README advanced only in its links' tag is carried forward at its earlier version, so the
+        # release keeps the package published at that version, with its links at that version's tag.
+        $baseline = [ordered]@{ manifest = 1; version = '1.2.0'; packages = [ordered]@{}; fingerprints = [ordered]@{ algorithm = 2; packages = [ordered]@{} } }
+        foreach ($package in $released) { $baseline.packages[$package.Id] = '1.2.0'; $baseline.fingerprints.packages[$package.Id] = $package.Fingerprint }
+        $baseline = $baseline | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+        $decisions = @(Get-PackageDecision -Package (& $fingerprint 'carried' '1.3.0' (& $readme 'v1.3.0')) -Version '1.3.0' -Baseline $baseline | Sort-Object -Property Id | ForEach-Object { "$($_.Id) $($_.Version) $($_.Reason) published $($_.Published)" }) -join '; '
+        if ($decisions -cne '@sample/web 1.2.0 unchanged published False; Sample.Core 1.2.0 unchanged published False') { "packages whose READMEs advanced only in their links' tag were decided as: $decisions" }
     }
 
     'a release publishes each package that changed, is new, depends on one published under a pre-release, pins one published from the stable release on, or leaves a pre-release stage, and carries the rest forward' = {
@@ -1621,7 +1750,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             param([string] $Version, [object] $Baseline, [object[][]] $Jobs)
             $decided = [System.Collections.Generic.List[object]]::new()
             try { foreach ($job in $Jobs) { $decided.AddRange([object[]]@(Get-PackageDecision -Package $job -Version $Version -Baseline $Baseline -Earlier $decided.ToArray())) } } catch { return "Refused: $($_.Exception.Message)" }
-            @(Test-PackageDecision -Decision $decided.ToArray() -Version $Version -Baseline $Baseline) -join '; '
+            @(Test-PackageDecision -Decision $decided.ToArray()) -join '; '
         }
         $preview32 = & $manifest '1.0.0-preview.32' @{}
         $native = [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Native'; Fingerprint = 'sha256:Product.Native-1'; Dependencies = @(); DeclaredPins = @() }
@@ -1632,7 +1761,6 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $preview32WithNative = $preview32 | ConvertTo-Json -Depth 5 | ConvertFrom-Json
         $preview32WithNative.packages | Add-Member -NotePropertyName 'Product.Native' -NotePropertyValue '1.0.0-preview.32'
         $preview32WithNative.fingerprints.packages | Add-Member -NotePropertyName 'Product.Native' -NotePropertyValue 'sha256:Product.Native-1'
-        $nothing = '1.0.0-rc.2 publishes no package and promotes no stage, so its release would carry nothing a consumer can install'
 
         $expectations = [ordered]@{
             'a first release' = @((& $decide '1.0.0-preview.32' $null), 'Product.Charts=preview.32/first, Product.Core=preview.32/first, Product.Localization=preview.32/first, Product.Localization.Json=preview.32/first, Product.Maps=preview.32/first')
@@ -1655,14 +1783,14 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             'a minor release''s previews promoted' = @((& $decide '1.1.0' (& $manifest '1.1.0-preview.2' @{ 'Product.Core' = '1.0.0'; 'Product.Charts' = '1.0.0'; 'Product.Localization' = '1.0.0'; 'Product.Localization.Json' = '1.0.0' })), 'Product.Charts=1.0.0/unchanged, Product.Core=1.0.0/unchanged, Product.Localization=1.0.0/unchanged, Product.Localization.Json=1.0.0/unchanged, Product.Maps=1.1.0/promoted')
             'a promotion that publishes nothing' = @((& $decide '1.1.0' (& $manifest '1.1.0-preview.2' @{ 'Product.Core' = '1.0.0'; 'Product.Charts' = '1.0.0'; 'Product.Localization' = '1.0.0'; 'Product.Localization.Json' = '1.0.0'; 'Product.Maps' = '1.0.0' })), 'Product.Charts=1.0.0/unchanged, Product.Core=1.0.0/unchanged, Product.Localization=1.0.0/unchanged, Product.Localization.Json=1.0.0/unchanged, Product.Maps=1.0.0/unchanged')
             'a pre-release with nothing to publish, decided' = @((& $decide '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{})), 'Product.Charts=rc.1/unchanged, Product.Core=rc.1/unchanged, Product.Localization=rc.1/unchanged, Product.Localization.Json=rc.1/unchanged, Product.Maps=rc.1/unchanged')
-            'a pre-release with nothing to publish, checked' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(, @(& $packages))), $nothing)
-            'a minor release''s first preview with nothing to publish' = @((& $check '1.1.0-preview.1' (& $manifest '1.0.0' @{}) @(, @(& $packages))), '1.1.0-preview.1 publishes no package and promotes no stage, so its release would carry nothing a consumer can install')
+            # A release that changes no package publishes none, and its decisions stand.
+            'a pre-release with nothing to publish, checked' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(, @(& $packages))), '')
+            'a minor release''s first preview with nothing to publish' = @((& $check '1.1.0-preview.1' (& $manifest '1.0.0' @{}) @(, @(& $packages))), '')
             'a promotion that publishes nothing, checked' = @((& $check '1.1.0' (& $manifest '1.1.0-preview.2' @{ 'Product.Core' = '1.0.0'; 'Product.Charts' = '1.0.0'; 'Product.Localization' = '1.0.0'; 'Product.Localization.Json' = '1.0.0'; 'Product.Maps' = '1.0.0' }) @(, @(& $packages))), '')
             'a later job with nothing of its own to publish' = @((& $check '1.0.0-preview.33' $preview32WithNative @(@(& $packages 'Product.Maps'), @($native))), '')
             'an earlier job with nothing of its own to publish' = @((& $check '1.0.0-preview.33' $preview32WithNative @(@($native), @(& $packages 'Product.Maps'))), '')
-            'two jobs with nothing to publish' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(@(& $packages | Where-Object Id -cne 'Product.Core'), @(& $packages | Where-Object Id -ceq 'Product.Core'))), $nothing)
-            'nothing to publish among the jobs so far' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $false }) -Version '1.1.0-preview.1' -Baseline (& $manifest '1.0.0' @{}) -Partial) -join '; '), '')
-            'a package two jobs decided' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $true }, [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'product.core'; Published = $true }) -Version '1.0.0-preview.33' -Baseline $preview32) -join '; '), 'more than one pack job decided the NuGet package Product.Core')
+            'two jobs with nothing to publish' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(@(& $packages | Where-Object Id -cne 'Product.Core'), @(& $packages | Where-Object Id -ceq 'Product.Core'))), '')
+            'a package two jobs decided' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $true }, [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'product.core'; Published = $true })) -join '; '), 'more than one pack job decided the NuGet package Product.Core')
             'an earlier job''s package published' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.33'; Published = $true }) -Package @(& $charts @())), 'Product.Charts=preview.33/propagated')
             'an earlier job''s package carried forward' = @((& $decide '1.0.0-preview.33' $preview32 'Product.Maps' -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false }) -Package @(& $packages 'Product.Maps' | Where-Object Id -cne 'Product.Core')), 'Product.Charts=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.33/changed')
             'a package an earlier job decided' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false })), 'Refused: An earlier pack job decided Product.Core already.')
@@ -2224,6 +2352,14 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $recorded = if (Test-Path -LiteralPath $written -PathType Leaf) { ConvertTo-Json -InputObject (Get-Content -LiteralPath $written -Raw | ConvertFrom-Json).baseline -Compress } else { $written }
             if ($recorded -cne $case[3]) { "the $($case[0]) release manifest records the baseline as $recorded" }
         }
+        # A release that publishes nothing lists every package at the version its baseline gives, beside no package.
+        $idle = Join-Path $directory 'idle'
+        & $decide (Join-Path $idle 'decisions' 'package-decisions-pack') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Core 1.0.0-preview.32 carried'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $idle 'packages')
+        $written = try { New-ReleaseManifest -Repository product-org/product -Commit $commit -Decisions (Join-Path $idle 'decisions') -Packages (Join-Path $idle 'packages') } catch { $_.Exception.Message }
+        $idleListed = if (Test-Path -LiteralPath $written -PathType Leaf) { @((Get-Content -LiteralPath $written -Raw | ConvertFrom-Json).packages.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', ' } else { $written }
+        if ($idleListed -cne 'Product.Core=1.0.0-preview.32') { "the release manifest of a release that publishes nothing gave $idleListed" }
+
         $again = & $manifestOf
         if ($again -cne "$gathered holds a release-manifest.json already.") { "a second release manifest was refused as: $again" }
         Remove-Item -LiteralPath (Join-Path $gathered 'release-manifest.json')
@@ -2251,9 +2387,6 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $expectations['a job that decided no package'] = @((& $manifestOf $split), "The pack job's decisions in $(Join-Path $split 'b' 'package-decisions.json') list no package.")
         & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet product.core 1.0.0-preview.34 published'
         $expectations['a package two jobs decided'] = @((& $manifestOf $split), "The pack jobs' decisions can't stand together: more than one pack job decided the NuGet package Product.Core.")
-        $idle = Join-Path $directory 'idle'
-        & $decide $idle '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Core 1.0.0-preview.32 carried'
-        $expectations['a release that publishes nothing'] = @((& $manifestOf $idle), "The pack jobs' decisions can't stand together: 1.0.0-preview.34 publishes no package and promotes no stage, so its release would carry nothing a consumer can install.")
         # The gathered packages: a carried-forward rebuild left, a package no job decided, one at another version, one in
         # two files, a pre-release's floor where it pins exactly, and a published package missing.
         $wrong = Join-Path $directory 'wrong-packages'
@@ -2762,9 +2895,9 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $build = & $ran $b.Executable
             if ($build -cne 'build B') { "candidate B ran $build" }
 
-            # A plain pack's feed, with no release manifest and no digests, as dotnet pack -o fills it under single
-            # versioning: each build at the release's version installs into a folder of its own, keyed by its
-            # package, and runs as itself. A version the feed doesn't hold is refused before anything installs.
+            # A plain pack's feed, with no release manifest and no digests, as dotnet pack -o fills it: each build at
+            # the release's version installs into a folder of its own, keyed by its package, and runs as itself. A
+            # version the feed doesn't hold is refused before anything installs.
             $plainA = Join-Path $directory 'plain-a'
             $plainB = Join-Path $directory 'plain-b'
             & $buildOf $plainA 'build A'
@@ -4803,6 +4936,8 @@ jobs:
                 $answer = Invoke-GitHubApi -Path 'repos/sample-org/read'
                 if ("$($answer.name)" -cne "rama-$ene-$branchWord") { "under $name, gh's answer read as $($answer.name)" }
                 if ($null -ne (Invoke-GitHubApi -Path 'repos/sample-org/missing' -AllowNotFound)) { "under $name, a resource GitHub doesn't hold gave an answer" }
+                # The code is the result's, so a failure the caller handles leaves no exit code a workflow step ends with.
+                if ($global:LASTEXITCODE -ne 0) { "under $name, a resource GitHub doesn't hold left the exit code $global:LASTEXITCODE" }
                 $denied = try { $null = Invoke-GitHubApi -Path 'repos/sample-org/refused'; '' } catch { $_.Exception.Message }
                 if ($denied -cne "gh api GET repos/sample-org/refused failed with exit code 1: gh: $refusal, rechazado (HTTP 403)") { "under $name, gh's refusal stopped with: $denied" }
                 & $unchanged 'a gh call that failed'
@@ -8968,8 +9103,6 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
         $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
         $rulesetsOnly = ConvertFrom-ProjectFile -Repository 'sample-org/ruled' -Text '{ "rulesets": { "gateCheck": "Gate" } }'
-        $single = ConvertFrom-ProjectFile -Repository 'sample-org/single' -Text '{ "packageVersioning": "single" }'
-        $individual = ConvertFrom-ProjectFile -Repository 'sample-org/individual' -Text '{ "packageVersioning": "individual", "sdkTaker": {} }'
 
         if ($full.Repository -cne 'sample-org/sample' -or $full.Owner -cne 'sample-org' -or $full.Name -cne 'sample' -or -not $full.Enrolled) { "the full file read as $($full | ConvertTo-Json -Compress -Depth 4)" }
         if ((($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',') -cne 'ci.yml@1.00:00:00,canary.yaml@00:30:00') { "the schedules read as $(($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',')" }
@@ -8981,9 +9114,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($nothing.Enrolled) { 'a file enabling no job read as enrolled' }
         if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
         elseif ($rulesetsOnly.Rulesets.GateCheck -cne 'Gate' -or $rulesetsOnly.Rulesets.PromotionCheck -cne '') { "rulesets naming no promotion check read as $($rulesetsOnly.Rulesets | ConvertTo-Json -Compress)" }
-        if ($full.PackageVersioning -cne 'single' -or $nothing.PackageVersioning -cne 'single') { "a file without packageVersioning read as $($full.PackageVersioning) and $($nothing.PackageVersioning), not single" }
-        if ($single.PackageVersioning -cne 'single' -or $single.Enrolled) { "packageVersioning single read as $($single.PackageVersioning), enrolled $($single.Enrolled)" }
-        if ($individual.PackageVersioning -cne 'individual' -or -not $individual.Enrolled -or $null -eq $individual.SdkTaker) { "packageVersioning individual beside the taker read as $($individual | ConvertTo-Json -Compress -Depth 4)" }
+        if ($full.PSObject.Properties['PackageVersioning']) { 'the file read gives a PackageVersioning' }
 
         $listing = { param($Destinations) (@($Destinations) | ForEach-Object { "$($_.Ecosystem) $($_.Kind) $($_.Address)" }) -join ', ' }
         $published = ConvertFrom-ProjectFile -Repository 'sample-org/published' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://localhost:5555/v3/index.json", "https://nuget.pkg.github.com.example.org/v3/index.json", "https://[::1]:5555/v3/index.json"], "npm": ["https://npm.pkg.github.com", "https://LocalHost:4873/", "https://registry.npmjs.org/"] } }'
@@ -8995,14 +9126,18 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ((& $listing $published.Publishing.Npm) -cne 'npm GitHubPackages https://npm.pkg.github.com/, npm NpmServer https://localhost:4873/, npm NpmRegistry https://registry.npmjs.org/') { "the npm destinations read as $(& $listing $published.Publishing.Npm)" }
         if (-not $nugetOnly.Publishing.Configured -or (& $listing $nugetOnly.Publishing.NuGet) -cne 'NuGet NuGetOrg https://api.nuget.org/v3/index.json' -or @($nugetOnly.Publishing.Npm).Count -ne 0) { "a file listing NuGet's destinations alone read as $($nugetOnly.Publishing | ConvertTo-Json -Compress -Depth 4)" }
 
+        $versioningRefused = "sets packageVersioning, which Dev-Workflows $((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()) doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file."
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
-            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, packageVersioning, publishing and release')
-            'another versioning'        = @('{ "packageVersioning": "derived" }', 'gives packageVersioning as "derived", where it takes single or individual')
-            'a versioning in capitals'  = @('{ "packageVersioning": "Individual" }', 'gives packageVersioning as "Individual", where it takes single or individual')
-            'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', 'gives packageVersioning as {"mode":"individual"}, where it takes single or individual')
-            'a versioning as a list'    = @('{ "packageVersioning": ["single"] }', 'gives packageVersioning as ["single"], where it takes single or individual')
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, publishing and release')
+            # Every project's packages carry versions of their own, so the setting is refused in each of its forms.
+            'single versioning'         = @('{ "packageVersioning": "single" }', $versioningRefused)
+            'individual versioning'     = @('{ "packageVersioning": "individual", "sdkTaker": {} }', $versioningRefused)
+            'another versioning'        = @('{ "packageVersioning": "derived" }', $versioningRefused)
+            'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', $versioningRefused)
+            'a versioning as a list'    = @('{ "packageVersioning": ["single"] }', $versioningRefused)
+            'a versioning of nothing'   = @('{ "packageVersioning": null }', $versioningRefused)
             'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
             'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')
             'a budget of no minutes'    = @('{ "watcher": { "minutesBudget": 0 } }', "gives watcher a minutesBudget that isn't a count of minutes")

@@ -8,16 +8,20 @@ $WhatIfPreference = $false
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 
+# The release of Dev-Workflows the module is from, which a refusal of a setting it no longer takes names.
+$toolingVersionFile = Join-Path $PSScriptRoot '..' 'VERSION'
+$toolingRelease = if (Test-Path -LiteralPath $toolingVersionFile -PathType Leaf) { (Get-Content -LiteralPath $toolingVersionFile -Raw).Trim() } else { (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Dev-Workflows.psd1')).ModuleVersion }
+
 function ConvertFrom-ProjectFile {
     <#
     .SYNOPSIS
     Reads a project's dev-workflows.json: the jobs of Dev-Workflows' automation the project enables, their settings,
-    how its packages are versioned, and where they're published.
+    and where its packages are published.
 
     .DESCRIPTION
     Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables and its
-    package versioning and its publishing destinations, or throws, naming the repository and what's wrong, where the
-    text isn't such a file. Each job is a property of the file's object, and a job the file leaves out is off:
+    publishing destinations, or throws, naming the repository and what's wrong, where the text isn't such a file. Each
+    job is a property of the file's object, and a job the file leaves out is off:
 
     - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
       runs at, as 30m, 6h or 1d, and minutesBudget is the count of CI minutes a month the repository keeps within.
@@ -26,9 +30,8 @@ function ConvertFrom-ProjectFile {
       of the gate's check as gateCheck, and of the promotion's as promotionCheck for an earlier release's definitions,
       which require it.
 
-    The property packageVersioning is how the release tooling versions the project's packages: single, the default,
-    where every package carries the product version, or individual, where each package carries the product version of
-    the most recent release that changed it.
+    Every project's packages carry versions of their own, each the product version of the most recent release that
+    published it, so a file that holds packageVersioning is refused, with a message that says to remove it.
 
     The property publishing lists where the project's packages are published: nuget, a list of NuGet service indexes,
     and npm, a list of npm registries, each address listed once and of a kind ConvertTo-PublishingDestination reads.
@@ -76,26 +79,20 @@ function ConvertFrom-ProjectFile {
         throw "$name isn't an object."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'packageVersioning', 'publishing', 'release' })
-
-    if ($unknown.Count -gt 0) {
-        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, packageVersioning, publishing and release."
+    if ($file.Contains('packageVersioning')) {
+        throw "$name sets packageVersioning, which Dev-Workflows $toolingRelease doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file."
     }
 
-    foreach ($job in @($file.Keys | Where-Object { $_ -cne 'packageVersioning' })) {
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release' })
+
+    if ($unknown.Count -gt 0) {
+        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, publishing and release."
+    }
+
+    foreach ($job in @($file.Keys)) {
         if ($file[$job] -isnot [System.Collections.IDictionary]) {
             throw "$name gives $job as something other than an object."
         }
-    }
-
-    $packageVersioning = 'single'
-
-    if ($file.Contains('packageVersioning')) {
-        if ($file['packageVersioning'] -isnot [string] -or $file['packageVersioning'] -cnotin 'single', 'individual') {
-            throw "$name gives packageVersioning as $(ConvertTo-Json -InputObject $file['packageVersioning'] -Compress), where it takes single or individual."
-        }
-
-        $packageVersioning = $file['packageVersioning']
     }
 
     $publishing = Get-DefaultPublishing
@@ -337,16 +334,15 @@ function ConvertFrom-ProjectFile {
     $owner, $repositoryName = $Repository.Split('/')
 
     [pscustomobject]@{
-        Repository        = $Repository
-        Owner             = $owner
-        Name              = $repositoryName
-        Watcher           = $watcher
-        SdkTaker          = $sdkTaker
-        Rulesets          = $rulesets
-        PackageVersioning = $packageVersioning
-        Publishing        = $publishing
-        Release           = $release
-        Enrolled          = [bool] ($watcher -or $sdkTaker)
+        Repository = $Repository
+        Owner      = $owner
+        Name       = $repositoryName
+        Watcher    = $watcher
+        SdkTaker   = $sdkTaker
+        Rulesets   = $rulesets
+        Publishing = $publishing
+        Release    = $release
+        Enrolled   = [bool] ($watcher -or $sdkTaker)
     }
 }
 

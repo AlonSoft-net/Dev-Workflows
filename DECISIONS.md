@@ -23,6 +23,26 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, approving
+[the individual versions for every project design](docs/accepted/individual-versions-for-every-project-design.md) ·
+In force*
+
+- **Supersedes:** [A project chooses its package versioning in `dev-workflows.json`](#a-project-chooses-its-package-versioning-in-dev-workflowsjson).
+- **Supersedes:** in part, [Request 16 goes into `1.0.0-rc.3` as an opt-in](#request-16-goes-into-100-rc3-as-an-opt-in):
+  the opt-in.
+- **Decided:** every project that publishes packages versions them individually, as
+  [Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7)
+  decided, and a `dev-workflows.json` that sets `packageVersioning`, to any value, is refused wherever it's read, with
+  a message that says to remove it, as [Individual package versions](docs/versions.md#individual-package-versions)
+  sets out. The fill reads no tag's `dev-workflows.json`.
+- **Why:** with one model, the setting sets nothing, and a file that says `single` would still need refusing. A tag
+  released before this release can hold the key, and its GitHub release already says whether it holds a release
+  manifest.
+- **Turned down:** accepting `"individual"` as a value that changes nothing; and reading the tag's file in the fill,
+  tolerating the old key there.
+
 ## A package's fingerprint reads its documentation's links at the release's own tag as version-neutral
 
 *December 26, 2026, by the maintainer, on the session's proposal · In force*
@@ -3597,10 +3617,11 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A project chooses its package versioning in `dev-workflows.json`
 
-*December 17, 2026, by the maintainer · In force*
+*December 17, 2026, by the maintainer · Superseded on December 26, 2026, by
+[A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`](#a-dev-workflowsjson-that-sets-packageversioning-is-refused-in-100-rc7)*
 
 - **Decided:** a project chooses how its packages are versioned through `packageVersioning` in its own
-  `dev-workflows.json`, as the [package versions design](docs/accepted/package-versions-design.md#choosing-the-versioning-model)
+  `dev-workflows.json`, as the [package versions design](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/accepted/package-versions-design.md#choosing-the-versioning-model)
   sets out.
   - `single`, the default where the setting is absent, publishes every package at the product version at every
     release, as before. `individual` gives each package the product version of the most recent release that changed
@@ -3658,7 +3679,9 @@ the affected set is built in `1.0.0-rc.5`*
 
 ## Request 16 goes into `1.0.0-rc.3` as an opt-in
 
-*December 17, 2026, by the maintainer · In force*
+*December 17, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`](#a-dev-workflowsjson-that-sets-packageversioning-is-refused-in-100-rc7):
+the opt-in*
 
 - **Decided:** [request 16](REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed), a release that
   publishes only the packages that changed, is answered in `1.0.0-rc.3`, as an exception to
@@ -4983,6 +5006,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`](#a-dev-workflowsjson-that-sets-packageversioning-is-refused-in-100-rc7)
 - [A package's fingerprint reads its documentation's links at the release's own tag as version-neutral](#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral)
 - [The comparison pass builds beside the project's checkout](#the-comparison-pass-builds-beside-the-projects-checkout)
 - [The answers of the projects with no open session come from their files, and their pre-tests confirm them](#the-answers-of-the-projects-with-no-open-session-come-from-their-files-and-their-pre-tests-confirm-them)
@@ -5025,7 +5049,6 @@ maintainer on December 13, 2026. · In force*
 - [The upgrade command installs with npm alone](#the-upgrade-command-installs-with-npm-alone)
 - [The upgrade command also reads a file of versions](#the-upgrade-command-also-reads-a-file-of-versions)
 - [The comparison pass builds at one fixed path, twice in turn, the second time as another commit](#the-comparison-pass-builds-at-one-fixed-path-twice-in-turn-the-second-time-as-another-commit)
-- [A project chooses its package versioning in `dev-workflows.json`](#a-project-chooses-its-package-versioning-in-dev-workflowsjson)
 - [The SDK taker restores each owner's takes in one job](#the-sdk-taker-restores-each-owners-takes-in-one-job)
 - [The SDK taker's restore holds no secret, and its write runs no project code](#the-sdk-takers-restore-holds-no-secret-and-its-write-runs-no-project-code)
 - [The producer asks before building, and its consumers pre-test each candidate](#the-producer-asks-before-building-and-its-consumers-pre-test-each-candidate)

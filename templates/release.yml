@@ -70,11 +70,9 @@ jobs:
           gate-run-id: ${{ steps.check.outputs.gate-run-id }}
           packages-artifact: {{packages-artifact}}
           name: {{name}}
-          versioning: ${{ steps.check.outputs.versioning }}
       - uses: {{actions}}/publish-packages{{ref}}
         with:
           directory: ${{ steps.packages.outputs.directory }}
-          versioning: ${{ steps.check.outputs.versioning }}
           destinations: {{destinations}}
 #endif
 #if servers
@@ -111,7 +109,6 @@ jobs:
       - uses: {{actions}}/publish-packages{{ref}}
         with:
           directory: ${{ steps.fill.outputs.directory }}
-          versioning: ${{ steps.fill.outputs.versioning }}
           destination: ${{ inputs.destination }}
           configuration-commit: ${{ steps.fill.outputs.configuration-commit }}
           registry-credentials: ${{ secrets.DEV_WORKFLOWS_REGISTRY_CREDENTIALS }}

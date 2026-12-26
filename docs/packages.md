@@ -9,9 +9,9 @@ are in [releases](releases.md).
 - **A package has one id,** which it keeps once published. A package published under a new id is a new package. The
   package it replaces is deprecated, and the deprecation names the new one.
 - **Every package a release publishes carries the release's product version,** as the
-  [version rules](versions.md#what-carries-a-version) set out. A project that
-  [versions its packages individually](versions.md#individual-package-versions) carries each other package forward,
-  at the version of the release that last published it.
+  [version rules](versions.md#what-carries-a-version) set out. The release carries each other package forward, at the
+  version of the release that last published it, as
+  [Individual package versions](versions.md#individual-package-versions) sets out.
 
 ## Contents
 
@@ -125,8 +125,8 @@ is suppressed where its review sees it. A project that adopts it:
 - **Compares each package with its own previous version where that version is a release candidate or a stable
   release,** through `PackageValidationBaselineVersion`. The first release candidate is the first baseline, and
   needn't keep its preview's contract. From the first stable release on, [the NuGet rule](#nuget) holds.
-- **Reads that version from the baseline's release manifest** where the project
-  [versions its packages individually](versions.md#individual-package-versions): the package's entry under
+- **Reads that version from the baseline's [release manifest](versions.md#individual-package-versions):** the
+  package's entry under
   `packages`, read through `Read-ReleaseManifest`, which checks the manifest against the digests attached to the
   baseline's GitHub release. A package carried forward is listed
   there at the version that last published it, the version it's compared with. The product's previous version can't

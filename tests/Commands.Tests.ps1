@@ -1223,9 +1223,9 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
         }
     }
 
-    'a release that versions its packages individually is held to the baseline its release manifest records' = {
+    'a release with packages is held to the baseline its release manifest records, and one that publishes none says so' = {
         # A remote whose address names github.com: main at the project's first commit, and candidate at the release's
-        # commit, whose dev-workflows.json versions the packages individually.
+        # commit, whose release workflow names the full gate's packages artifact.
         $directory = Join-Path $scratch 'individual-release' 'github.com' 'sample-org'
         $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
         $clone = Join-Path $scratch 'individual-release' 'clone'
@@ -1238,7 +1238,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
         [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          packages-artifact: packages`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.1.0```n`n*December 18, 2026*`n`n- A change.`n")
-        [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{}`n")
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.claude')
         [System.IO.File]::WriteAllText((Join-Path $clone '.claude' 'dev-workflows.json'), "{ `"release`": `"1.0.0-rc.2`" }`n")
         $null = New-TestReleaseCheckout -Version 1.0.0-rc.2
@@ -1249,8 +1249,8 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
 
         # The release before, 1.0.0, as its GitHub release holds it: its release manifest and their digests.
         $manifestOf = {
-            param([string] $Version, [string] $Commit, [object] $Baseline)
-            $listed = [ordered]@{ Sample = $Version }
+            param([string] $Version, [string] $Commit, [object] $Baseline, [string] $Listed = $Version)
+            $listed = [ordered]@{ Sample = $Listed }
             $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = $Commit; baseline = $Baseline; packages = $listed }
             $fields['fingerprints'] = [ordered]@{ algorithm = 1; packages = [ordered]@{ Sample = "sha256:$('a' * 64)" } }
             ($fields | ConvertTo-Json -Depth 5) + "`n"
@@ -1267,12 +1267,18 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
         $digestOf = { param([string] $Folder) "sha256:$((Get-FileHash -LiteralPath (Join-Path $Folder 'release-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant())" }
         $baselineDigest = & $digestOf $before
 
-        # The full gate's packages: Sample at 1.1.0, beside the release manifest decided against the baseline it's given,
-        # or none, and the gate's record of them.
+        # The full gate's packages: Sample at 1.1.0, or with -Carried none, as Sample is carried forward at 1.0.0, beside
+        # the release manifest decided against the baseline it's given, or none, and the gate's record of them.
         $packagesOf = {
-            param([string] $Name, [object] $Baseline, [switch] $NoManifest)
+            param([string] $Name, [object] $Baseline, [switch] $NoManifest, [switch] $Carried)
             $folder = Join-Path $scratch 'individual-release' $Name
             $null = New-Item -ItemType Directory -Force -Path $folder
+
+            if ($Carried) {
+                [System.IO.File]::WriteAllText((Join-Path $folder 'release-manifest.json'), (& $manifestOf '1.1.0' $tested $Baseline '1.0.0'))
+                return $folder
+            }
+
             $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $folder 'Sample.1.1.0.nupkg'), [System.IO.Compression.ZipArchiveMode]::Create)
 
             try {
@@ -1347,6 +1353,10 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
             $decided = & $packagesOf 'packages' ([ordered]@{ version = '1.0.0'; manifest = $baselineDigest })
             $result = & $release $decided
             if ($result.Code -ne 0 -or $result.Line -cne "holds Baseline 1.1.0's release manifest was decided against 1.0.0, its baseline still" -or -not $result.Pushes) { "the release decided against its baseline ended with $($result.Code), and read: $($result.Output)" }
+
+            # A candidate that changes no package publishes none, and the release command names it.
+            $result = & $release (& $packagesOf 'carried' ([ordered]@{ version = '1.0.0'; manifest = $baselineDigest }) -Carried)
+            if ($result.Code -ne 0 -or $result.Line -cne "holds Baseline 1.1.0's release manifest was decided against 1.0.0, its baseline still; 1.1.0 publishes no package, and carries every package it lists forward" -or -not $result.Pushes) { "the release that publishes no package ended with $($result.Code), and read: $($result.Output)" }
 
             # Each release refused, with its Baseline line.
             $rerun = "so the candidate's gate runs again to decide against it"

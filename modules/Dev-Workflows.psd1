@@ -9,12 +9,12 @@
     NestedModules = @(
         'Versions.psm1'
         'GitHub.psm1'
+        'Documents.psm1'
         'Destinations.psm1'
         'Releases.psm1'
         'Packages.psm1'
         'Reach.psm1'
         'Rulesets.psm1'
-        'Documents.psm1'
         'Checks.psm1'
         'WorkRegistry.psm1'
         'ProjectFile.psm1'

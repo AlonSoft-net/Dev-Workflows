@@ -14,9 +14,10 @@ configuration has to list. The configuration is the dev-workflows.json of the ch
 of that commit, read without checking it out. The workspace has to be the top of the repository's checkout, so a job
 that checked nothing out is refused rather than read as having no dev-workflows.json.
 
-The release's complete set is each package the directory holds, and under individual package versioning, each one its
-release manifest lists, those it carries forward taken from the GitHub release that published them. A release
-publishes the directory's packages; the fill publishes the complete set to its one destination.
+The release's complete set is each package its release manifest lists, those it carries forward taken from the GitHub
+release that published them. An alpha's directory holds nothing, so its set is empty. The fill of a release made before
+release manifests, whose directory holds none, takes the packages the directory holds as the set. A release publishes
+the directory's packages; the fill publishes the complete set to its one destination.
 
 Before anything is published, the run is refused where a package is an alpha's, where the configuration lists no
 destination for an ecosystem of the complete set, where a destination's credential is missing, where nuget.org takes a
@@ -49,9 +50,6 @@ workspace's .sandbox, and is removed once compared.
 .PARAMETER Directory
 The directory the release's packages were saved in.
 
-.PARAMETER Versioning
-How the release versions its packages, single or individual, as the release check's versioning output gives it.
-
 .PARAMETER Destinations
 The addresses of a release's destinations, separated by spaces, as the install command renders them from the
 publishing configuration.
@@ -67,8 +65,8 @@ The credentials of destinations other than nuget.org, the npm registry and GitHu
 destination's address, a space, and its secret.
 
 .PARAMETER GitHubToken
-The GitHub token: GitHub Packages' credential, and under individual package versioning, what reads the GitHub
-releases of the packages the release carries forward.
+The GitHub token: GitHub Packages' credential, and what reads the GitHub releases of the packages the release carries
+forward.
 
 .PARAMETER ConfigurationCommit
 The full SHA of the commit whose dev-workflows.json gives the publishing configuration, as the fill verified it;
@@ -84,13 +82,12 @@ The top of the repository's checkout, the workflow's workspace unless given.
 The repository, as owner/name, GITHUB_REPOSITORY unless given.
 
 .EXAMPLE
-./Publish-ReleasePackage.ps1 -Directory release-packages -Versioning single -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey $key
+./Publish-ReleasePackage.ps1 -Directory release-packages -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey $key
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)] [string] $Directory,
-    [Parameter(Mandatory)] [ValidateSet('single', 'individual')] [string] $Versioning,
     [string] $Destinations = '',
     [string] $Destination = '',
     [string] $NuGetApiKey = '',
@@ -332,20 +329,22 @@ function Assert-HeldPackage {
 }
 
 try {
-    # The release's complete set. Under individual package versioning, its release manifest lists every package, and
-    # each one the release carries forward is taken from the GitHub release that published it.
-    $set = @(if ($Versioning -ceq 'individual') {
-        $manifestPath = Join-Path $Directory 'release-manifest.json'
+    # The release's complete set. Its release manifest lists every package, and each one the release carries forward is
+    # taken from the GitHub release that published it. An alpha's directory holds nothing, and a release made before
+    # release manifests holds none, which only the fill publishes.
+    $manifestPath = Join-Path $Directory 'release-manifest.json'
+    $manifested = Test-Path -LiteralPath $manifestPath -PathType Leaf
 
-        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-            throw "The release versions its packages individually, and $Directory holds no release manifest."
-        }
+    if (-not $manifested -and -not $fill -and $saved.Count -gt 0) {
+        throw "$Directory holds no release manifest, which a release with packages has."
+    }
 
+    $set = @(if ($manifested) {
         $version = try { "$((Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json).version)" } catch { throw "The release manifest in $Directory can't be read: $($_.Exception.Message)" }
         $feed = Join-Path $staging 'feed'
 
         if (-not $GitHubToken) {
-            throw 'The release versions its packages individually, and the github-token input, which reads the GitHub releases of the packages it carries forward, is empty.'
+            throw 'The github-token input, which reads the GitHub releases of the packages the release carries forward, is empty.'
         }
 
         # gh reads the GitHub releases with the token, which is in the environment only while it does.

@@ -12,9 +12,10 @@ from its dev-workflows.json, and a release environment with no deployment rules 
 default branch and the release tags, v*. The configuration commit has to be a full SHA that candidate holds, with the
 project's full-gate workflow passed on a push to candidate at it, and its dev-workflows.json has to list the
 destination. The version's release tag and GitHub release have to exist, with no upload left unfinished. The files the
-GitHub release holds are saved into the directory, each checked against its digest, and the directory, how the tag's
-dev-workflows.json versions the packages, and the configuration commit are written to the step's outputs. Nothing from
-the configuration commit or the tag is checked out or run.
+GitHub release holds are saved into the directory, each checked against its digest, and the directory and the
+configuration commit are written to the step's outputs. Nothing from the configuration commit or the tag is checked out
+or run, and the tag's dev-workflows.json isn't read: the GitHub release's files say whether it holds a release
+manifest.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -181,11 +182,8 @@ if ($digestProblems.Count -gt 0) {
     throw "The files of the GitHub release $tag don't match their digests: $($digestProblems -join '; ')."
 }
 
-$tagProject = Read-CheckoutProjectFile -Workspace $Workspace -Commit $tagged.Answer[0].Trim() -Repository $Repository -Reader fill-check
-$versioning = if ($tagProject) { $tagProject.PackageVersioning } else { 'single' }
-
 Write-Host "Saved $tag's packages into $directory, to fill $($target.Address) by the configuration of $ConfigurationCommit, which $gateWorkflow passed on candidate in run $($run.id)"
 
 if ($env:GITHUB_OUTPUT) {
-    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "directory=$directory", "versioning=$versioning", "configuration-commit=$ConfigurationCommit"
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "directory=$directory", "configuration-commit=$ConfigurationCommit"
 }

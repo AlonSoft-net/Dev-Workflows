@@ -2192,4 +2192,66 @@ function Measure-WorkTime {
     [pscustomobject]@{ Commits = $ordered.Count; ActiveTime = $active; Hours = [Math]::Round($active.TotalHours, 1, [MidpointRounding]::AwayFromZero) }
 }
 
-Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard, Measure-WorkTime
+# A Markdown document's text with each link into the repository at the release's tag given at the ref [release]
+# instead, which no tag can be, and every other character as it is. A link counts where the documents check reads it,
+# in prose outside code blocks: an inline link or image, a reference definition, or an HTML link or image whose target
+# holds no character reference. Its target is a link into the repository at a ref, of the form RepositoryLinkPattern
+# reads, whose repository is the repository given and whose ref is v and the version exactly. Each such target is
+# replaced where it stands as a link's destination, outside inline code, and nowhere else.
+function ConvertTo-VersionNeutralDocument {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version
+    )
+
+    $tag = "v$Version"
+
+    # A document that names the tag nowhere holds no link at it.
+    if (-not $Text.Contains("/$tag")) {
+        return $Text
+    }
+
+    $lines = $Text -split "`n"
+    $content = @($lines | ForEach-Object { if ($_.EndsWith("`r")) { $_.Substring(0, $_.Length - 1) } else { $_ } })
+    $proseIndex = @(Get-ProseLineIndex -Line $content)
+    $prose = @($proseIndex | ForEach-Object { $content[$_] })
+    $targets = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+
+    foreach ($link in Get-MarkdownLink -Line $prose) {
+        $linked = [regex]::Match($link.Target, $script:RepositoryLinkPattern, 'IgnoreCase')
+
+        if ($linked.Success -and $linked.Groups['repository'].Value -ieq $Repository -and $linked.Groups['ref'].Value -ceq $tag) {
+            $at = $linked.Groups['ref'].Index
+            $targets[$link.Target] = $link.Target.Substring(0, $at) + '[release]' + $link.Target.Substring($at + $tag.Length)
+        }
+    }
+
+    if ($targets.Count -eq 0) {
+        return $Text
+    }
+
+    # A destination follows a link's ](, a reference definition's label and colon, or an HTML element's href or src.
+    $before = '(?:\]\(|^ {0,3}\[[^\]\n]+\]:[ \t]*<?|\b(?i:href|src)\s*=\s*["'']?)'
+    $after = '(?=[\s)"''>]|$)'
+    $linked = ($targets.Keys | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $pattern = "(?<=$before)(?:$linked)$after"
+
+    foreach ($index in $proseIndex) {
+        $line = $content[$index]
+        $code = @([regex]::Matches($line, $script:CodeSpanPattern) | ForEach-Object { [pscustomobject]@{ Start = $_.Index; End = $_.Index + $_.Length } })
+        $neutral = [regex]::Replace($line, $pattern, {
+                param($match)
+                $inCode = @($code | Where-Object { $match.Index -ge $_.Start -and $match.Index -lt $_.End }).Count -gt 0
+                if ($inCode) { $match.Value } else { $targets[$match.Value] }
+            })
+
+        if ($neutral -cne $line) {
+            $lines[$index] = if ($lines[$index].EndsWith("`r")) { "$neutral`r" } else { $neutral }
+        }
+    }
+
+    $lines -join "`n"
+}
+
+Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard, Measure-WorkTime, ConvertTo-VersionNeutralDocument

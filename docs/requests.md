@@ -106,23 +106,20 @@ pinned.
 
 - **A package** is packed by the producer into a local feed, a folder on the machine. The consumer runs its
   [fast gate](verification.md#the-gates) against the packed candidate and walks the screens the change touches. For
-  that run alone, it overrides its pinned version and adds the local feed as a source.
+  that run alone, it adds the local feed as a source and moves its references to the candidate's versions.
 
   The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
   its release will publish, so a cached copy of it would stand in for the published one afterwards. The cache is in
   the `.sandbox` of the consumer's main working tree, one for each worktree and each build of the candidate, so a
   snapshot worktree's depth stays out of its paths, and the consumer removes it once the round ends.
 
-  A producer that [versions its packages individually](versions.md#individual-package-versions) fills the feed through
-  Dev-Workflows' [`New-CandidateFeed`](../README.md#individual-package-versions), which adds each package the
-  candidate carries forward from the release that published it. The consumer runs `Update-ProductRelease` against that
-  feed in place of overriding its pinned version.
+  The producer fills the feed through Dev-Workflows' [`New-CandidateFeed`](../README.md#individual-package-versions),
+  which adds each package the candidate carries forward from the release that published it, since each package
+  carries [a version of its own](versions.md#individual-package-versions). The consumer moves its references by
+  running `Update-ProductRelease` against that feed.
 - **A .NET tool** is installed from the candidate's feed with Dev-Workflows'
   [`Install-CandidateTool`](../README.md#individual-package-versions), into a folder of its own for each build of the
-  candidate, and run by the path the command returns. The consumer removes the folder once the round ends. A
-  producer under [`single` versioning](versions.md#individual-package-versions), the default, gives the folder its
-  `dotnet pack -o` fills as the feed, once that pack has passed, and the tool is installed at the release's
-  version.
+  candidate, and run by the path the command returns. The consumer removes the folder once the round ends.
 
   A local tool restored through the tool manifest would run whatever build of that version .NET's tool resolver cache
   last recorded, so a candidate cut again under the same version, or the published package afterwards, would run an
@@ -172,7 +169,7 @@ The others stay on the release they pin.
 - **A consumer pins exactly and restores locked.** It depends on each release of another project at one exact
   version, restored from a lock file. A lock out of step with what's declared then fails the restore. A release
   reaches a consumer only by a commit that names it.
-  - A consumer of a producer that [versions its packages individually](versions.md#individual-package-versions)
+  - A consumer of a producer's packages, which carry [versions of their own](versions.md#individual-package-versions),
     takes a release through Dev-Workflows' [`Update-ProductRelease`](../README.md#individual-package-versions). The
     command moves each reference to the producer's packages to the version the release manifest gives, and pins each
     package it reaches only through another.

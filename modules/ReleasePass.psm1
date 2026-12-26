@@ -331,8 +331,7 @@ function New-ReleaseManifest {
     }
 
     $decided = @($parts | ForEach-Object Decisions)
-    $baseline = if ($first.Baseline) { [pscustomobject]@{ version = $first.Baseline } }
-    $problems = @(Test-PackageDecision -Decision $decided -Version $first.Version -Baseline $baseline)
+    $problems = @(Test-PackageDecision -Decision $decided)
 
     if ($problems.Count -gt 0) {
         throw "The pack jobs' decisions can't stand together: $($problems -join '; ')."

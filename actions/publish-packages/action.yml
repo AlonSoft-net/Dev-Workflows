@@ -12,9 +12,6 @@ inputs:
   directory:
     description: The directory the release's packages were saved in, release-packages' or the fill check's directory output.
     required: true
-  versioning:
-    description: How the release versions its packages, single or individual, the release check's or the fill check's versioning output.
-    required: true
   destinations:
     description: >-
       A release's destinations, their addresses separated by spaces, which the install command renders from the
@@ -30,8 +27,8 @@ inputs:
     default: ''
   github-token:
     description: >-
-      GitHub Packages' credential, a token that writes the owner's packages, as packages write gives it, and under
-      individual package versioning, what reads the GitHub releases of the packages the release carries forward.
+      GitHub Packages' credential, a token that writes the owner's packages, as packages write gives it, and what reads
+      the GitHub releases of the packages the release carries forward.
     default: ${{ github.token }}
   configuration-commit:
     description: >-
@@ -49,7 +46,6 @@ runs:
       shell: pwsh
       env:
         PACKAGES_DIRECTORY: ${{ inputs.directory }}
-        PACKAGE_VERSIONING: ${{ inputs.versioning }}
         PUBLISH_DESTINATIONS: ${{ inputs.destinations }}
         PUBLISH_DESTINATION: ${{ inputs.destination }}
         REGISTRY_CREDENTIALS: ${{ inputs.registry-credentials }}
@@ -59,7 +55,7 @@ runs:
         $secrets = @{ RegistryCredentials = $env:REGISTRY_CREDENTIALS; GitHubToken = $env:PUBLISH_GITHUB_TOKEN };
         foreach ($name in 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN') { [Environment]::SetEnvironmentVariable($name, $null) };
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-ReleasePackage.ps1') -Plan -Directory $env:PACKAGES_DIRECTORY
-        -Versioning $env:PACKAGE_VERSIONING -Destinations $env:PUBLISH_DESTINATIONS -Destination $env:PUBLISH_DESTINATION
+        -Destinations $env:PUBLISH_DESTINATIONS -Destination $env:PUBLISH_DESTINATION
         -ConfigurationCommit $env:CONFIGURATION_COMMIT @secrets
 
     - if: steps.plan.outputs.npm == 'true'
@@ -87,7 +83,6 @@ runs:
       shell: pwsh
       env:
         PACKAGES_DIRECTORY: ${{ inputs.directory }}
-        PACKAGE_VERSIONING: ${{ inputs.versioning }}
         PUBLISH_DESTINATIONS: ${{ inputs.destinations }}
         PUBLISH_DESTINATION: ${{ inputs.destination }}
         NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
@@ -100,5 +95,5 @@ runs:
         foreach ($name in 'NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN') {
         [Environment]::SetEnvironmentVariable($name, $null) };
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-ReleasePackage.ps1') -Directory $env:PACKAGES_DIRECTORY
-        -Versioning $env:PACKAGE_VERSIONING -Destinations $env:PUBLISH_DESTINATIONS -Destination $env:PUBLISH_DESTINATION
+        -Destinations $env:PUBLISH_DESTINATIONS -Destination $env:PUBLISH_DESTINATION
         -ConfigurationCommit $env:CONFIGURATION_COMMIT @secrets

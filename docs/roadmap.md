@@ -77,7 +77,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | 0.6 h | ☑ On dev |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | 0.0 h | ☑ On dev |
-| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~4–5 h | ◐ Implementing |
+| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~4–5 h | ☑ On dev |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | **`1.0.0-rc.7`** | | | **~11–14 h** | |
@@ -97,13 +97,6 @@ exercise the same behavior directly, measured in paired runs, as
 [its decision](../DECISIONS.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
 sets out. A fast gate and a full gate apart go to the maintainer as a design where the remaining cost justifies them.
 
-### 54. Per-package versioning for every project
-
-Built in `1.0.0-rc.7` from [its design](accepted/individual-versions-for-every-project-design.md), as
-[its decision](../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7) sets out, with documentation links at the release's tag read as
-version-neutral and the comparison pass checked out beside the project. Two projects that publish one library to npm and NuGet rely on both packages carrying one version, which the
-design keeps.
-
 ## Outstanding work
 
 | Gap | What closes it | Dependency |
@@ -113,8 +106,8 @@ design keeps.
 The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
 the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
 [the README](../README.md#dev-workflows-releases) sets. The cases' own times come to about 2,000 seconds under that
-load, so six at once can't take less than about 330. The longest are the case of a project that versions its packages
-individually, about 200 seconds, and the upgrade command's three cases, about 130 to 170 seconds each. Each `dotnet`
+load, so six at once can't take less than about 330. The longest are the case of a project with several packages,
+about 200 seconds, and the upgrade command's three cases, about 130 to 170 seconds each. Each `dotnet`
 run in the upgrade cases takes one to two seconds: a restore graph for each project outside the solution, and a
 restore of every target again once the command pins a package or restores against a candidate's feed, which the
 command keeps. The two-minute aim stays the goal the gate's speed is improved toward, as

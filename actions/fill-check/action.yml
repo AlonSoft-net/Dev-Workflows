@@ -26,9 +26,6 @@ outputs:
   directory:
     description: The directory the release's files are saved in, each matching its digest.
     value: ${{ steps.fill.outputs.directory }}
-  versioning:
-    description: How the tag's dev-workflows.json versions the project's packages, single or individual.
-    value: ${{ steps.fill.outputs.versioning }}
   configuration-commit:
     description: The configuration commit, checked, which publish-packages reads the configuration from.
     value: ${{ steps.fill.outputs.configuration-commit }}

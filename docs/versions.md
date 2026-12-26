@@ -6,9 +6,8 @@ version is higher, by SemVer's precedence, than the version of every release bef
 ## What carries a version
 
 - **The product version** is the version of a project's release, which the release's tag names. Every package the
-  release publishes carries it as its package version. A project that
-  [versions its packages individually](#individual-package-versions) carries each other package forward, at the
-  version of the release that last published it.
+  release publishes carries it as its package version. The release carries each other package forward, at the version
+  of the release that last published it, as [Individual package versions](#individual-package-versions) sets out.
 - **A contract version** is the version of a specification or a language the project defines. It moves
   independently of the product version:
   - a release records the contract versions it implements;
@@ -22,9 +21,10 @@ version is higher, by SemVer's precedence, than the version of every release bef
 
 ## Individual package versions
 
-A project whose packages change at different paces versions each on its own, by setting
-`"packageVersioning": "individual"` in its [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson). The
-default, `single`, gives every package the product version.
+Every project that publishes packages versions each on its own, with no setting: a package carries the product version
+of the most recent release that published it. A project publishes packages where its release in
+[`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson) names a packages artifact. A project that names none is
+released by its tag alone.
 
 - **A release publishes a package for one of three reasons,** each at the product version:
   - it changed since its baseline, the highest release below it that isn't an alpha, or the baseline doesn't hold
@@ -32,8 +32,11 @@ default, `single`, gives every package the product version.
   - it pins exactly a package the release publishes, while the release is a pre-release;
   - it's a pre-release of a stage the release leaves, as every `1.0.0-preview.N` package is when the release is
     `1.0.0-rc.1`.
-- **Every other package is carried forward** at its version in the baseline. A candidate that publishes no package is
-  refused, unless it promotes a stage.
+- **Every other package is carried forward** at its version in the baseline. A release that changes no package
+  publishes none.
+- **A package whose files carry the product version is published in every release,** so packages that promise one
+  version between them, such as one library published to npm and to NuGet, stay at one version where each of them
+  carries it.
 - **A package's change is decided by its fingerprint,** the digest of its content packed at a fixed version, compared
   with the baseline's.
 - **The release manifest lists every package's version in the release,** the carried-forward packages included. It's

@@ -2152,7 +2152,7 @@ function Install-CandidateTool {
     $feedPackages = @(Get-PackageInventory -Directory $Feed)
 
     # A feed with a release manifest or digests is a candidate's, read through its manifest. A plain pack's folder, with
-    # neither, as dotnet pack -o fills it under single versioning, holds the tool at the release's version.
+    # neither, as dotnet pack -o fills it, holds the tool at the release's version.
     if ((Test-Path -LiteralPath (Join-Path $Feed 'release-manifest.json')) -or (Test-Path -LiteralPath (Join-Path $Feed 'SHA256SUMS'))) {
         $release = Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
         $listed = $release.packages.PSObject.Properties[$Id]

@@ -167,7 +167,7 @@ one, and only a release made before it lacks one.
 ### The documents
 
 The change rewrites each document the setting appears in: the package versions design's
-[Choosing the versioning model](../accepted/package-versions-design.md#choosing-the-versioning-model),
+[The projects it reaches](../accepted/package-versions-design.md#the-projects-it-reaches),
 [A release with nothing to publish](../accepted/package-versions-design.md#a-release-with-nothing-to-publish),
 [Adoption](../accepted/package-versions-design.md#adoption) and its turned-down entries that keep the setting;
 [Individual package versions](../versions.md#individual-package-versions) in the versions document; the README's
@@ -216,7 +216,7 @@ for release candidates. The changelog gives each migration under Breaking change
 | Project | Its migration, in the commit that takes this release |
 | --- | --- |
 | Already on individual versions, with several packages | Removes `packageVersioning` from `dev-workflows.json`. Nothing else changes. Its first release publishes every package once, for the fingerprint's version 2 |
-| Publishing several packages under one version | Removes the setting where it's there. Takes up [Adoption](../accepted/package-versions-design.md#a-project-that-chooses-it): each pack job runs the comparison pass and packs through its module, the gathering job writes the release manifest, package validation compares with each package's own previous version, and the README points a host at `Update-ProductRelease`. Keeps the version in the files of the packages that promise one version, and holds those files to the declaration |
+| Publishing several packages under one version | Removes the setting where it's there. Takes up [Adoption](../accepted/package-versions-design.md#a-project-that-publishes-packages): each pack job runs the comparison pass and packs through its module, the gathering job writes the release manifest, package validation compares with each package's own previous version, and the README points a host at `Update-ProductRelease`. Keeps the version in the files of the packages that promise one version, and holds those files to the declaration |
 | Publishing one package | The same adoption, with one entry. A release that changes only its documents or tooling publishes no package |
 | Publishing no package | Nothing. It names no packages artifact, and its release is its tag |
 

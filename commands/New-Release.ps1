@@ -307,10 +307,8 @@ try {
 
     $results.Add((New-CheckResult -Check 'Version' -Holds ($versionProblems.Count -eq 0) -Detail $versionDetail))
 
-    # Under individual package versioning, the packages were decided against a baseline, which the release manifest
-    # records. That has to be the version's baseline still, as the release check holds it too.
-    $versioning = 'single'
-    $baselineProblem = ''
+    # The project's file, which the release workflow is rendered from. A file that can't be read fails the release
+    # workflow's check.
     $project = $null
     $projectProblem = ''
 
@@ -319,22 +317,22 @@ try {
 
         if ($projectPath) {
             $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectPath)) -Repository $Repository
-            $versioning = $project.PackageVersioning
         }
     }
     catch {
-        $versioning = 'individual'
         $projectProblem = $_.Exception.Message
-        $baselineProblem = "how the project versions its packages can't be read: $projectProblem"
     }
 
-    if ($versioning -ceq 'individual') {
+    # A release with packages was decided against a baseline, which the release manifest records. That has to be the
+    # version's baseline still, as the release check holds it too.
+    if ($packagesArtifact) {
         # An alpha's release is its tag alone, which has no release manifest.
         $isAlpha = $Version -cmatch '-alpha\.'
+        $baselineProblem = ''
         $manifest = $null
         $manifestPath = if ($packagesDirectory) { Join-Path $packagesDirectory 'release-manifest.json' } else { '' }
 
-        if (-not $baselineProblem -and -not $isAlpha) {
+        if (-not $isAlpha) {
             if (-not $packagesDirectory) {
                 $baselineProblem = "the release manifest is read from the full-gate run's packages, which weren't read"
             }
@@ -356,10 +354,17 @@ try {
             }
         }
 
+        # A release that changes no package publishes none, and says so before it's approved.
+        $publishesNone = -not $baselineProblem -and -not $isAlpha -and @($manifest.packages.PSObject.Properties | Where-Object { "$($_.Value)" -ceq $Version }).Count -eq 0
         $baselineDetail = if ($baselineProblem) { $baselineProblem }
         elseif ($isAlpha) { "$Version is an alpha, whose release is its tag alone, so it has no release manifest" }
         elseif ($manifest.baseline) { "$Version's release manifest was decided against $($manifest.baseline.version), its baseline still" }
         else { "No release is below $Version still, as when its release manifest was decided" }
+
+        if ($publishesNone) {
+            $baselineDetail += "; $Version publishes no package, and carries every package it lists forward"
+        }
+
         $results.Add((New-CheckResult -Check 'Baseline' -Holds (-not $baselineProblem) -Detail $baselineDetail))
     }
 

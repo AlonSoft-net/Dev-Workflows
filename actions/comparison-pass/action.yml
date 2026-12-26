@@ -1,5 +1,5 @@
 name: Comparison pass
-description: Packs a job's packages twice at the comparison version, holds the two builds' fingerprints to each other, and decides each package's version against the release the product version compares against, for a project whose packages carry versions of their own.
+description: Packs a job's packages twice at the comparison version, beside the job's checkout, holds the two builds' fingerprints to each other, and decides each package's version against the release the product version compares against.
 
 inputs:
   path:
@@ -25,9 +25,6 @@ inputs:
     default: ${{ github.token }}
 
 outputs:
-  versioning:
-    description: How the project versions its packages, single or individual, as its dev-workflows.json gives it.
-    value: ${{ steps.pass.outputs.versioning }}
   decisions:
     description: The path of the file holding the job's decisions, each package's version and reason; empty where the pass decided nothing.
     value: ${{ steps.pass.outputs.decisions }}

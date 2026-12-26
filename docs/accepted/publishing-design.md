@@ -23,7 +23,7 @@ only. No credential and no registry setting goes in it.
   - Each is a [kind of registry](#credentials-stay-with-their-destination) the module supports.
 - **Invalid:** every step that reads it refuses, naming the problem. Nothing falls back to a public registry.
 
-One function in the module reads it, as it reads `packageVersioning`. The release command, `release-check`,
+One function in the module reads it, with the rest of `dev-workflows.json`. The release command, `release-check`,
 `publish-packages` and [the fill](#filling-a-destination) all use it. It reads `release` too, the values of
 [the release workflow](#the-release-workflow-is-dev-workflows-template). A NuGet destination's
 address is its service index, and an npm destination's is its registry.
@@ -90,8 +90,8 @@ That check runs at three points:
 2. **`publish-packages`.** A version the destination already holds is skipped where its content matches. It's refused
    where the content differs, naming the destination, the package and the version.
 3. **The publication check,** the last part of `publish-packages`, once it has published.
-   - It reads the release's complete set of packages, published and carried forward, as the release check's
-     `versioning` output says the release versions them.
+   - It reads the release's complete set of packages, published and carried forward, from the release manifest, or
+     in a fill of a release made before release manifests, from the packages that release attached.
    - It checks every package at every destination it published to, naming each package a destination lacks or holds
      with other content.
 
@@ -352,7 +352,7 @@ What a project changes to take the release that brings this design:
 - **Checking a version by its listing alone:** this misses a destination that holds different contents under the same
   version.
 - **Relying on the next release to catch a missing publication check:** the next release may never catch it. It may
-  publish every package again, use single versioning, or never come.
+  publish every package again, or never come.
 - **One shared temporary tag:** two publications would remove it from each other.
 - **A temporary tag for each run attempt:** telling a finished attempt's tag from a running one's takes GitHub's API,
   and a version's own tag needs neither.

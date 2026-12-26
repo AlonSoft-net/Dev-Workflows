@@ -13,11 +13,12 @@ earlier run left partway or one created by hand, has each file it holds checked 
 the release attaches, by name and digest, is kept, and any other file, or one an upload left unfinished, refuses the
 run. The workflow writes its part of the notes between markers of its own, so notes written by hand beside it stay.
 Notes that name dev-workflows:notes anywhere but in one start marker followed by one end marker refuse the run. Every
-saved package is checked against its digest, and the directory is written to the step's outputs. An alpha's release is its tag alone, so its run attaches nothing, and saves no package beside an
-empty digests file. Where the project versions its packages individually, the packages are attached only where the
-baseline the release manifest records is the release's baseline still, and the GitHub release's notes list the
-packages the release publishes, from its release manifest, and name each package that baseline listed that it no
-longer lists.
+saved package is checked against its digest, and the directory is written to the step's outputs. An alpha's release
+is its tag alone, so its run attaches nothing, and saves no package beside an empty digests file. The packages are
+attached only where the baseline the release manifest records is the release's baseline still. The GitHub release's
+notes list the packages the release publishes, from its release manifest, or say it publishes none, say why it
+publishes every package where its baseline holds no release manifest or one of another fingerprint algorithm, and name
+each package that baseline listed that it no longer lists.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -40,9 +41,6 @@ The project's name, which titles the GitHub release with the version.
 .PARAMETER Changelog
 The changelog's path in the repository, which the GitHub release links to at the tag.
 
-.PARAMETER Versioning
-How the project versions its packages, as the release check gives it: single or individual.
-
 .EXAMPLE
 ./Save-ReleasePackage.ps1 -Repository <owner>/<repository> -Tag v1.0.0-preview.1 -GateRunId 123 -PackagesArtifact packages -Directory release -Name <Project>
 #>
@@ -55,8 +53,7 @@ param(
     [Parameter(Mandatory)] [string] $PackagesArtifact,
     [Parameter(Mandatory)] [string] $Directory,
     [Parameter(Mandatory)] [string] $Name,
-    [string] $Changelog = 'CHANGELOG.md',
-    [ValidateSet('single', 'individual')] [string] $Versioning = 'single'
+    [string] $Changelog = 'CHANGELOG.md'
 )
 
 Set-StrictMode -Version Latest
@@ -71,7 +68,7 @@ function Read-ArtifactManifest {
 
     if ($manifestFile.Count -ne 1) {
         $holds = "holds $($manifestFile.Count) release-manifest.json files"
-        throw "The artifact $PackagesArtifact of run $GateRunId $holds, where the project versions its packages individually and its release has one."
+        throw "The artifact $PackagesArtifact of run $GateRunId $holds, where a release with packages has one, which the full gate's job that gathers the packages writes through actions/release-manifest."
     }
 
     $manifest = try { Get-Content -LiteralPath $manifestFile[0].FullName -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
@@ -84,17 +81,32 @@ function Read-ArtifactManifest {
     $manifest
 }
 
-# The part of the GitHub release's notes that lists the packages the release publishes, from its release manifest, and
-# names each package the baseline it records listed that it no longer lists.
+# The part of the GitHub release's notes that lists the packages the release publishes, from its release manifest, or
+# says it publishes none, says why it publishes every package where the baseline it records holds no release manifest or
+# one of another fingerprint algorithm, and names each package that baseline listed that it no longer lists.
 function Get-ReleaseNote {
     param([Parameter(Mandatory)] [object] $Manifest, [Parameter(Mandatory)] [string] $Baseline)
 
     $listed = @($Manifest.packages.PSObject.Properties | ForEach-Object Name)
     $published = @($Manifest.packages.PSObject.Properties | Where-Object { "$($_.Value)" -ceq $version })
     $rows = @($published | ForEach-Object { "| $($_.Name) | $version |" })
-    $carried = 'It carries every other package it lists forward, at the version its release manifest gives.'
-    $lines = @('The packages it publishes:', '', '| Package | Version |', '| --- | --- |') + $rows + @('', $carried)
+    $lines = @(
+        if ($published.Count -eq 0) {
+            'It publishes no package, and carries every package it lists forward, at the version its release manifest gives.'
+        }
+        else {
+            @('The packages it publishes:', '', '| Package | Version |', '| --- | --- |') + $rows + @('', 'It carries every other package it lists forward, at the version its release manifest gives.')
+        }
+    )
     $before = Read-RecordedBaseline -Repository $Repository -Manifest $Manifest -Directory $Baseline
+
+    if ($before.Version -and -not $before.Manifest) {
+        $lines += @('', "It publishes every package, since $($before.Version), the release it compares against, holds no release manifest.")
+    }
+    elseif ($before.Manifest -and $before.Manifest.fingerprints.algorithm -ne $Manifest.fingerprints.algorithm) {
+        $algorithms = "algorithm $($before.Manifest.fingerprints.algorithm), and its own by algorithm $($Manifest.fingerprints.algorithm)"
+        $lines += @('', "It publishes every package, since $($before.Version), the release it compares against, takes its fingerprints by $algorithms.")
+    }
 
     if ($before.Manifest) {
         $removed = @($before.Manifest.packages.PSObject.Properties | ForEach-Object Name | Where-Object { $listed -notcontains $_ })
@@ -190,16 +202,14 @@ if (-not $attached) {
 
         # The release is held to the baseline its release manifest records until its packages are attached, which starts
         # its publication.
-        if ($Versioning -ceq 'individual') {
-            $manifest = Read-ArtifactManifest -Files $files
-            $baselineProblem = Test-ReleaseBaseline -Repository $Repository -Manifest $manifest -Directory $baseline
+        $manifest = Read-ArtifactManifest -Files $files
+        $baselineProblem = Test-ReleaseBaseline -Repository $Repository -Manifest $manifest -Directory $baseline
 
-            if ($baselineProblem) {
-                throw "$baselineProblem."
-            }
-
-            $notes += "`n`n" + (Get-ReleaseNote -Manifest $manifest -Baseline $baseline)
+        if ($baselineProblem) {
+            throw "$baselineProblem."
         }
+
+        $notes += "`n`n" + (Get-ReleaseNote -Manifest $manifest -Baseline $baseline)
 
         $kept = @()
 

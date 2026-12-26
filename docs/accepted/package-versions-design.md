@@ -1,47 +1,39 @@
 # Package versions design
 
-How a project that publishes several packages releases only the packages that changed, while its maintainer still
-manages one product version. It answers
+How a project that publishes packages releases only the packages that changed, while its maintainer still manages
+one product version. It answers
 [request 16](../../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed).
 
-It's written for whoever builds or changes the release tooling, for a project turning it on, and for a project that
-takes another's packages. [The roadmap](../roadmap.md) says where building it stands.
+It's written for whoever builds or changes the release tooling, for a project that publishes packages, and for a
+project that takes another's packages. [The roadmap](../roadmap.md) says where building it stands.
 
 ## The principle
 
 Managing a release of any number of packages feels as close as possible to managing a release of one. The maintainer
 chooses one product version, approves one release and runs one release command. A consumer upgrades to a product
 release in one command, however many of its packages it references. Everything between is Dev-Workflows' own work, and
-no project that chooses it carries an exception of its own.
+no project carries an exception of its own.
 
-## Choosing the versioning model
+## The projects it reaches
 
-A project chooses how its packages are versioned in its own `dev-workflows.json`, at its repository's root, through
-`packageVersioning`. The setting reaches every package the repository produces, and leaves the product version and
-the assemblies' versions alone.
+**Every project that publishes packages versions them individually,** with no setting. A project publishes packages
+where its release in `dev-workflows.json` gives `packagesArtifact`, the artifact its full gate keeps them in.
+Individual versions reach every package the repository produces, and leave the product version and the assemblies'
+versions alone.
 
-```json
-{
-  "packageVersioning": "individual"
-}
-```
-
-| Setting | Behavior |
-| --- | --- |
-| Absent | `single` |
-| `"single"` | Every package carries the product version and is published at every release, as [Packages](../packages.md#identity) sets out |
-| `"individual"` | Each package carries the product version of the most recent release that changed it, as this design sets out |
-| Any other value | Refused |
-
-- **Every step of the full gate and the release workflow reads the setting from the commit it works on.**
-- **The release manifest records the outcome, and never chooses the model.** Under `single`, a release manifest left
-  in the packages directory is ignored. Under `individual`, a step that needs a release manifest fails where it's
-  missing or invalid.
-- **A project chooses `individual` once, in a commit of its own,** after taking the release that carries it, and its
-  next release publishes every package once, as the [first release under this design](#kinds-of-release-and-their-edges)
-  does. Its consumers then follow its packages' own versions, as [Consumers](#consumers) sets out.
-- **A project whose packages promise one version between them keeps `single`,** such as one that publishes the same
-  library to two ecosystems under one version.
+- **A `dev-workflows.json` that sets `packageVersioning`,** to any value, is refused wherever the file is read, with a
+  message that says to remove it.
+- **Each release with packages but an alpha has a release manifest.** A step that needs it fails where it's missing or
+  invalid.
+- **A project that names no packages artifact** is released by its tag alone, and runs no comparison pass.
+- **A package whose files carry the product version is published in every release.** Packages that promise one
+  version between them, such as one library published to npm and to NuGet, each carry it, so they stay at one version
+  with no setting and no group, as
+  [Packages that promise one version between them](individual-versions-for-every-project-design.md#packages-that-promise-one-version-between-them)
+  sets out.
+- **A project's first release with a release manifest publishes every package once,** as the
+  [first release with a release manifest](#kinds-of-release-and-their-edges) does. Its consumers then follow its
+  packages' own versions, as [Consumers](#consumers) sets out.
 
 ## Terms
 
@@ -135,26 +127,6 @@ installs the package. A package holding a path twice, or a path with a control c
 A package packed at another version than the comparison version, or with a dependency on the same project's package at
 another version, is refused, since either would put a release's version into its fingerprint.
 
-#### Documentation links at the release's tag
-
-**A link in a package's documentation into the project's own repository at the declared release's tag is read as
-version-neutral,** so a package whose documentation only moves its links to the next release keeps its fingerprint, as
-[its decision](../../DECISIONS.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) sets out. Shipped documentation keeps linking at the release it
-ships with, as the writing standard asks: a package carried forward keeps its README with links at the release that
-published it, and a package published anew carries links at the release that publishes it.
-
-- **An eligible link** is a link the documents check reads in a Markdown file the package ships: an inline link or
-  image, a reference definition, or an HTML link or image, in prose outside code blocks and inline code. Its target is
-  a GitHub link into a repository at a ref, the form the documents check reads, with the project's own repository and
-  the tag `v<the declared version>` exactly.
-- **The fingerprint hashes the file with each eligible link's tag read as `v0.0.0-fingerprint`,** the comparison
-  version, and with everything else as the package holds it: the link's path, query and fragment, and all the text
-  around it.
-- **Nothing else is normalized:** a link to another repository or to an earlier release, a version in prose or an
-  example, a dependency's declaration and executable content stay as they are. The README stays in the fingerprint.
-- **Only the fingerprint reads it so.** The published package, its artifact's digest and the documents check's link
-  validation are unchanged.
-
 **Deterministic.** The compiler derives each assembly's identity from its content, and those properties leave no
 commit in it. What a build can still pick up is its surroundings: a static web assets manifest records the folder it
 was built in, and a Razor component library's assembly varies with its folder. The comparison pass holds the folder
@@ -180,9 +152,28 @@ changes it too.
 published. An update that leaves the output alone publishes nothing.
 
 **The algorithm has a version,** recorded in every release manifest. A release whose algorithm differs from its
-baseline's publishes every package once, as the first release under this design does, since fingerprints of two
-algorithms can't be compared. It's an explicit migration: the release notes say every package was published because
-the algorithm changed, and no historical toolchain or comparison is kept to avoid it.
+baseline's publishes every package once, as a project's first release with a release manifest does, since
+fingerprints of two algorithms can't be compared. It's an explicit migration: the release notes say every package was
+published because the algorithm changed, and no historical toolchain or comparison is kept to avoid it.
+
+#### Documentation links at the release's tag
+
+**A link in a package's documentation into the project's own repository at the declared release's tag is read as
+version-neutral,** so a package whose documentation only moves its links to the next release keeps its fingerprint, as
+[its decision](../../DECISIONS.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) sets out. Shipped documentation keeps linking at the release it
+ships with, as the writing standard asks: a package carried forward keeps its README with links at the release that
+published it, and a package published anew carries links at the release that publishes it.
+
+- **An eligible link** is a link the documents check reads in a Markdown file the package ships: an inline link or
+  image, a reference definition, or an HTML link or image, in prose outside code blocks and inline code. Its target is
+  a GitHub link into a repository at a ref, the form the documents check reads, with the project's own repository and
+  the tag `v<the declared version>` exactly.
+- **The fingerprint hashes the file with each eligible link's tag read as `[release]`,** a ref no tag can be, and
+  with everything else as the package holds it: the link's path, query and fragment, and all the text around it.
+- **Nothing else is normalized:** a link to another repository or to an earlier release, a version in prose or an
+  example, a dependency's declaration and executable content stay as they are. The README stays in the fingerprint.
+- **Only the fingerprint reads it so.** The published package, its artifact's digest and the documents check's link
+  validation are unchanged.
 
 ### Propagation
 
@@ -218,9 +209,13 @@ still at a pre-release is promoted.
 
 ### A release with nothing to publish
 
-**A candidate that publishes no package is refused,** unless it promotes a stage, since its release would carry
-nothing a consumer can install. A project that publishes no packages at all, such as an application, is released by
-its tag as before, and the rule doesn't reach it.
+**A release that changes no package publishes none.** Its release manifest lists every package at the version its
+baseline gives, and the release check holds each to its own release's digest and to every destination. Its GitHub
+release holds the release manifest and its digests alone, with notes that say the release publishes no package. The
+release command says so before the maintainer approves the release.
+
+A project that publishes no packages at all, such as an application, is released by its tag, and the rule doesn't
+reach it.
 
 ## Dependency floors
 
@@ -331,7 +326,7 @@ packages, one the baseline's release manifest lists or one at the comparison ver
 earlier job holds that package, since the jobs run in the order of their packages' dependencies. It writes the job's
 decisions, and the versions of its own and the earlier jobs' packages, which the release pass reads. It keeps the
 decisions with the run, for the jobs after it and the step that gathers the packages, each leg of a matrix under a
-name of its own. For a project whose packages share the product version, it does nothing and says so.
+name of its own.
 
 **Where the version the commit declares is released already, or is an alpha,** the action compares against that
 release, or for an alpha against its baseline, names the packages that changed since, still holds each package's two
@@ -434,14 +429,15 @@ holds the version.
 | Case | Behavior |
 | --- | --- |
 | A project's first release | Has no baseline, so every package is published |
-| The first release under this design | Publishes every package once, establishing the first release manifest and its fingerprints |
+| A project's first release with a release manifest | Publishes every package once, establishing its first release manifest and its fingerprints |
 | A new package | Isn't in the baseline, so it's published at the product version |
 | A removed package | Is missing from the release manifest, and the release notes name it. Its deprecation stays the maintainer's step, as [Packages](../packages.md#identity) sets out |
 | A long-term patch | Compares against its line's previous release, and publishes what changed at the patch's version |
 | A release after a long-term patch | Compares against the patch where it's the highest release below, as `1.3.0` on `main` against `1.2.1` on `release/1.2`, so a package unchanged since the patch keeps the patch's version |
 | A tip build | Publishes every package at the tip version, since a tip build promises nothing and the next replaces it. It serves development and early integration, and never stands in for a candidate's final pre-test, since a set of one version can pass where the candidate's mixed versions fail |
+| A release that changes no package | Publishes none, and its release manifest carries every package forward |
 | A single-package project | Follows the same rules with one entry, and needs no configuration |
-| A project without packages | Is released by its tag alone, as before |
+| A project without packages | Is released by its tag alone |
 
 ## Consumers
 
@@ -613,9 +609,9 @@ against from there. Dev-Workflows reads and verifies release manifests, and neve
 
 ## Adoption
 
-### A project that chooses it
+### A project that publishes packages
 
-- **Its `dev-workflows.json`** sets `"packageVersioning": "individual"`.
+- **Its `dev-workflows.json`** names the packages artifact in its release, and sets no `packageVersioning`.
 - **Its pack jobs** pack through the arguments that read Dev-Workflows' targets for the versions file. Its exact
   pinning of pre-release dependencies stays as it is, now reading each referenced project's package version.
 - **Its package metadata that names a release,** such as a release-notes link, reads the package's own version, so
@@ -624,8 +620,10 @@ against from there. Dev-Workflows reads and verifies release manifests, and neve
   manifest's versions.
 - **Its release workflow** takes Dev-Workflows' actions that attach the release manifest, verify the carried-forward
   packages and push only what the release published.
-- **Its packages' files carry no release's version,** such as a version in a README's example, since the comparison
-  pass packs them at a fixed one.
+- **Its packages' files carry no release's version,** such as a version in a README's example, unless the package is
+  to be published in every release, as packages that promise one version between them are. A documentation link at
+  the release's tag doesn't carry it, as
+  [Documentation links at the release's tag](#documentation-links-at-the-releases-tag) sets out.
 - **Its package validation** compares each package with its own previous version.
 - **Its README's install section** points a host at the upgrade command for upgrading.
 
@@ -643,7 +641,7 @@ while another doesn't.
 - **A later product release** that leaves those packages alone keeps them at their versions, so the tool recognizes
   them as a match without knowing the release exists, and needs no release of its own.
 
-### A consumer of a project that chose it
+### A consumer of a project that publishes packages
 
 - **A shared version property stops working** at the first release that carries a package forward, since the
   product's packages no longer share one version. The upgrade command replaces it with each reference's own version
@@ -656,9 +654,10 @@ while another doesn't.
 
 1. **Dev-Workflows** releases the capability: the rules, the actions, the build integration, the upgrade command and
    the command that reads a release manifest.
-2. **A project** takes that release, chooses `individual`, and removes any release's version from its packages'
-   files. Its next release publishes every package once, the first release manifest with it. A consumer's shared
-   version property still works for that release.
+2. **A project** takes that release, removes `packageVersioning` from its `dev-workflows.json` where it's there, and
+   takes up [Adoption](#a-project-that-publishes-packages). Its next release publishes every package once, with its
+   first release manifest or for the fingerprint's new algorithm. A consumer's shared version property still works for
+   that release.
 3. **A tool that records the release it was built against** takes the release manifest reading and the per-package
    check, and its next release records the packages of the product release it targets.
 4. **Each consumer** runs the upgrade command at the first release of the product after its baseline.
@@ -690,8 +689,6 @@ Each step lands in its own project, through its own session and gates.
 - **Setting each checked-out file's time before the comparison build,** which can't reach a file the build generates,
   such as a scoped CSS bundle.
 - **Setting a generated file's time inside the build,** which hooks the SDK's own targets and breaks as they change.
-- **Making it the rule for every project at once,** which a release candidate can't do. A project chooses it.
-- **The release manifest's presence choosing the model,** where a file a pass writes, or one left behind, would change
-  how a project releases. The setting chooses, and the release manifest records the outcome.
-- **A setting named for the version's source,** such as `"packageVersions": "derived"`, where naming the two models
-  states both and makes the default explicit.
+- **A setting that keeps one version across every package,** `packageVersioning`'s `single`, where the packages that
+  promise one version keep it through their own files, as
+  [Individual versions for every project](individual-versions-for-every-project-design.md#turned-down) sets out.

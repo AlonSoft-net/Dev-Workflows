@@ -8,15 +8,15 @@ fingerprints to each other, and decides each package's version against the relea
 against.
 
 .DESCRIPTION
-Reads how the checked-out commit's dev-workflows.json versions the project's packages. Where they share the product
-version, the pass does nothing and says so.
-
-Under individual package versioning, it runs the pack command twice, in turn, each time in a fresh checkout at one
-fixed path: first of the commit, then of another commit of the same tree on a branch of its own. Each build packs into
-a folder of its own, with the MSBuild properties of a .NET comparison build in PACKAGE_PROPERTIES and the comparison
-version in PACKAGE_VERSION. The pass fails where any package's two fingerprints differ. The version command and the
-pack command each run in a PowerShell of their own, as a workflow's pwsh step runs its script, without GH_TOKEN, which
-carries the step's token. A commit that holds submodules is refused, since the builds check out the commit without them.
+It runs the pack command twice, in turn, each time in a fresh checkout at one fixed path, dev-workflows-comparison
+beside the project's own checkout, so a repository checked out beside the project resolves from it as it does from the
+checkout: first of the commit, then of another commit of the same tree on a branch of its own. Each build packs into
+a folder of its own under the comparison folder, with the MSBuild properties of a .NET comparison build in
+PACKAGE_PROPERTIES and the comparison version in PACKAGE_VERSION. Each package is fingerprinted with its documentation's
+links into the repository at the product version's tag read as version-neutral, and the pass fails where any package's
+two fingerprints differ. The version command and the pack command each run in a PowerShell of their own, as a
+workflow's pwsh step runs its script, without GH_TOKEN, which carries the step's token. A commit that holds submodules
+is refused, since the builds check out the commit without them.
 
 It reads the release manifest of the release the product version compares against from its GitHub release, and decides
 each package's version and its reason after the decisions of the pack jobs this one follows. It writes the job's
@@ -28,8 +28,7 @@ decisions hold it.
 Where the product version is released already, or is an alpha, which publishes no package, it names each package that
 changed since the release it compares against and decides nothing, reading no earlier job's decisions.
 
-The step's outputs name how the project versions its packages, the paths of the two files and the module the pass ran
-with.
+The step's outputs name the paths of the two files and the module the pass ran with.
 
 .PARAMETER Commit
 The commit the run checks, which the workflow has checked out.
@@ -52,7 +51,7 @@ The repository, as owner/name.
 The folder the job's decisions and versions are written to.
 
 .PARAMETER Comparison
-The folder the comparison builds run in, the same for every release.
+The folder the comparison builds pack into and the baseline's release manifest is read into.
 
 .EXAMPLE
 ./Invoke-ComparisonPass.ps1 -Commit (git rev-parse HEAD) -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackCommand 'dotnet pack -c Release -o $env:PACKAGES_DIRECTORY ($env:PACKAGE_PROPERTIES -split " ")' -Repository sample-org/sample -Directory .sandbox/decisions -Comparison .sandbox/comparison
@@ -116,18 +115,7 @@ if ($checkedOut -cne $Commit) {
     throw "The workflow checked out $checkedOut in $checkout; the comparison pass is of the commit the run checks, $Commit."
 }
 
-$outputs = [ordered]@{ versioning = 'single'; decisions = ''; versions = ''; module = $module }
-$projectFile = Join-Path $checkout 'dev-workflows.json'
-
-if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
-    $outputs['versioning'] = (ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectFile)) -Repository $Repository).PackageVersioning
-}
-
-if ($outputs['versioning'] -cne 'individual') {
-    Write-Host "$Repository's packages share the product version, so the comparison pass has nothing to do."
-    Write-PassOutput -Value $outputs
-    return
-}
+$outputs = [ordered]@{ decisions = ''; versions = ''; module = $module }
 
 if ((Invoke-GitCommand -Path $checkout -Arguments 'cat-file', '-e', "$Commit`:.gitmodules").Code -eq 0) {
     throw "$Commit holds submodules, as its .gitmodules lists them, and the comparison pass's builds check out the commit without them, so a package built from a submodule's files would be fingerprinted without them."
@@ -198,8 +186,9 @@ foreach ($item in $earlierParts) {
     }
 }
 
-# The comparison builds, at one path in turn: the commit, then another commit of its tree on a branch of its own.
-$source = Join-Path $Comparison 'source'
+# The comparison builds, at one path beside the checkout in turn: the commit, then another commit of its tree on a branch
+# of its own.
+$source = Join-Path (Split-Path -Parent $checkout) 'dev-workflows-comparison'
 $branch = 'dev-workflows/comparison'
 $builds = @((Join-Path $Comparison 'first'), (Join-Path $Comparison 'second'))
 $listed = @(if ($baseline.Manifest) { $baseline.Manifest.packages.PSObject.Properties.Name })
@@ -256,7 +245,7 @@ foreach ($index in 0, 1) {
     }
 }
 
-$fingerprints = @(foreach ($build in $builds) { , @(Get-PackageFingerprint -Directory $build -Related $related) })
+$fingerprints = @(foreach ($build in $builds) { , @(Get-PackageFingerprint -Directory $build -Repository $Repository -Version $version -Related $related) })
 $differences = @(Test-PackageFingerprint -Reference $fingerprints[0] -Difference $fingerprints[1])
 
 if ($differences.Count -gt 0) {
@@ -309,7 +298,7 @@ if ($unheld.Count -gt 0) {
 }
 
 $decisions = @(Get-PackageDecision -Package $packages -Version $version -Baseline $baseline.Manifest -Earlier $earlierDecisions)
-$problems = @(Test-PackageDecision -Decision (@($earlierDecisions) + $decisions) -Version $version -Baseline $baseline.Manifest -Partial)
+$problems = @(Test-PackageDecision -Decision (@($earlierDecisions) + $decisions))
 
 if ($problems.Count -gt 0) {
     throw "The pack jobs' decisions can't stand together: $($problems -join '; ')."
@@ -337,7 +326,7 @@ Write-PassFile -Path $versionsPath -Value ([ordered]@{ packages = $versioned; fi
 $outputs['decisions'] = $decisionsPath
 $outputs['versions'] = $versionsPath
 Write-PassOutput -Value $outputs
-$against = if ($baseline.Version) { "against $($baseline.Version)" } else { 'as its first release under individual package versioning' }
+$against = if ($baseline.Version) { "against $($baseline.Version)" } else { 'as its first release with a release manifest' }
 $rows = @($decisions | ForEach-Object { "| $($_.Ecosystem) | $($_.Id) | $($_.Version) | $($_.Reason) |" })
 Write-Host "The comparison pass decided $version's packages ${against}:"
 $decisions | ForEach-Object { Write-Host "  $($_.Ecosystem) $($_.Id) $($_.Version) ($($_.Reason))" }

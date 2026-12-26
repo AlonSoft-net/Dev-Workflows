@@ -36,6 +36,9 @@ function Invoke-NativeCommand {
         $running = { if ($hasInput) { $StandardInput | & $Command @Arguments 2>&1 } else { & $Command @Arguments 2>&1 } }
         $written = @(if ($ShowOutput) { & $running | ForEach-Object { "$_" | Out-Host; $_ } } else { & $running })
         $code = $LASTEXITCODE
+        # The exit code is the result's to give, so a failure its caller handles doesn't end a workflow step, whose
+        # PowerShell exits with the last exit code a script leaves.
+        $global:LASTEXITCODE = 0
     }
     catch [System.Management.Automation.CommandNotFoundException] {
         if ($_.Exception.CommandName -cne $Command) {

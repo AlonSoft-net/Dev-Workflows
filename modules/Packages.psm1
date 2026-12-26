@@ -9,6 +9,7 @@ Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Releases.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Documents.psm1')
 
 # The packages in a directory, in its subfolders and hidden ones included, each with its ecosystem, id, version, the
 # ids it depends on and the range each of its dependencies gives, read from the package itself.
@@ -1103,19 +1104,46 @@ function Add-FingerprintEntry {
     $Entries[$Path] = $Value
 }
 
+# The bytes of a Markdown entry a fingerprint reads: in UTF-8, with each documentation link into the repository at the
+# release's tag at a neutral ref, and as they are where they aren't UTF-8.
+function ConvertTo-FingerprintDocument {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]] $Bytes,
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version
+    )
+
+    $encoding = [System.Text.UTF8Encoding]::new($false, $true)
+
+    try {
+        $text = $encoding.GetString($Bytes)
+    }
+    catch [System.Text.DecoderFallbackException] {
+        return , $Bytes
+    }
+
+    , $encoding.GetBytes((ConvertTo-VersionNeutralDocument -Text $text -Repository $Repository -Version $Version))
+}
+
 # The fingerprint of each package in a directory, packed at the comparison version, 0.0.0-fingerprint: a SHA-256 over
 # the package's entries, each as the SHA-256 of its bytes, an npm entry's execute permission and its path, sorted
 # ordinally by path and headed by the algorithm's version, with the ids the package depends on and those it declares a
 # pin on. A package's manifest, its nuspec or its package.json, is read with its dependencies on the same project's
 # packages reduced to their ids, and a nuspec's to their ids and whether each is a declared pin, and a static web assets
-# manifest, *.PackageAssets.json, without its assets' LastWriteTime and its endpoints' Last-Modified headers. A NuGet
-# package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature, .signature.p7s, are
-# left out, and so are symbol packages. A dependency on a package in the directory, or on one of the related ids
-# another job packs, names the comparison version, and a nuspec's repository names its commit and its branch as
-# fingerprint. Each package also carries the ids it depends on at the comparison version, which only the same project's
-# packages are packed at.
+# manifest, *.PackageAssets.json, without its assets' LastWriteTime and its endpoints' Last-Modified headers. A Markdown
+# entry, *.md, is read with each documentation link into the repository at the release's tag, v and the version, at a
+# neutral ref. A NuGet package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature,
+# .signature.p7s, are left out, and so are symbol packages. A dependency on a package in the directory, or on one of the
+# related ids another job packs, names the comparison version, and a nuspec's repository names its commit and its branch
+# as fingerprint. Each package also carries the ids it depends on at the comparison version, which only the same
+# project's packages are packed at.
 function Get-PackageFingerprint {
-    param([Parameter(Mandatory)] [string] $Directory, [AllowEmptyCollection()] [string[]] $Related = @())
+    param(
+        [Parameter(Mandatory)] [string] $Directory,
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version,
+        [AllowEmptyCollection()] [string[]] $Related = @()
+    )
 
     # An archive that fails to read stops the fingerprint, rather than leaving it over the entries read before.
     $ErrorActionPreference = 'Stop'
@@ -1160,11 +1188,11 @@ function Get-PackageFingerprint {
                             $reader.Dispose()
                         }
 
-                        $repository = $nuspec.SelectSingleNode("//*[local-name()='metadata']/*[local-name()='repository']")
+                        $repositoryNode = $nuspec.SelectSingleNode("//*[local-name()='metadata']/*[local-name()='repository']")
 
                         foreach ($attribute in 'commit', 'branch') {
-                            if ($repository -and $repository.HasAttribute($attribute) -and $repository.GetAttribute($attribute) -cne $script:ComparisonRevision) {
-                                throw "$($package.Id)'s repository names the $attribute $($repository.GetAttribute($attribute)), where a comparison build sets RepositoryCommit and RepositoryBranch to $script:ComparisonRevision."
+                            if ($repositoryNode -and $repositoryNode.HasAttribute($attribute) -and $repositoryNode.GetAttribute($attribute) -cne $script:ComparisonRevision) {
+                                throw "$($package.Id)'s repository names the $attribute $($repositoryNode.GetAttribute($attribute)), where a comparison build sets RepositoryCommit and RepositoryBranch to $script:ComparisonRevision."
                             }
                         }
 
@@ -1216,6 +1244,13 @@ function Get-PackageFingerprint {
                     $stream = $entry.Open()
 
                     try {
+                        if ($path -like '*.md') {
+                            $bytes = [System.IO.MemoryStream]::new()
+                            $stream.CopyTo($bytes)
+                            $stream.Dispose()
+                            $stream = [System.IO.MemoryStream]::new((ConvertTo-FingerprintDocument -Bytes $bytes.ToArray() -Repository $Repository -Version $Version))
+                        }
+
                         Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $path -Value (Get-StreamDigest -Stream $stream)
                     }
                     finally {
@@ -1262,6 +1297,9 @@ function Get-PackageFingerprint {
                                 }
                             })
                         $bytes = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $manifest -Depth 100 -Compress)))
+                    }
+                    elseif ($entry.Name -like '*.md') {
+                        $bytes = [System.IO.MemoryStream]::new((ConvertTo-FingerprintDocument -Bytes $bytes.ToArray() -Repository $Repository -Version $Version))
                     }
 
                     # npm keeps an entry's execute permission as it installs the package.
@@ -1443,25 +1481,12 @@ function Get-PackageDecision {
     $decisions
 }
 
-# The problems with a release's package decisions: a package more than one pack job decided, and, where the decisions
-# are every pack job's rather than those of the jobs so far, a release that publishes nothing, unless it leaves the
-# pre-release stage its baseline was at.
+# The problems with a release's package decisions: each package more than one pack job decided.
 function Test-PackageDecision {
-    param(
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Decision,
-        [Parameter(Mandatory)] [string] $Version,
-        [object] $Baseline,
-        [switch] $Partial
-    )
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Decision)
 
     foreach ($group in $Decision | Group-Object -Property { "$($_.Ecosystem) $("$($_.Id)".ToLowerInvariant())" } | Where-Object Count -gt 1 | Sort-Object -Property Name) {
         "more than one pack job decided the $($group.Group[0].Ecosystem) package $($group.Group[0].Id)"
-    }
-
-    $promotes = $Baseline -and "$($Baseline.version)".Contains('-') -and (Compare-Version -Left (Get-VersionStage -Version "$($Baseline.version)") -Right (Get-VersionStage -Version $Version)) -lt 0
-
-    if (-not $Partial -and $Decision.Count -gt 0 -and @($Decision | Where-Object Published).Count -eq 0 -and -not $promotes) {
-        "$Version publishes no package and promotes no stage, so its release would carry nothing a consumer can install"
     }
 }
 

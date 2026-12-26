@@ -37,6 +37,22 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   `contents: read` and calls `actions/tip-pack` with the same `version-command` and `pack-command`. The publish job
   needs it, runs on Linux, holds `packages: write` alone, and calls `actions/tip-publish` with the pack job's
   `version` and the `nuget`, `npm` and `token` inputs the step gave `tip-build`.
+- **Every project that publishes packages versions them individually, and a `dev-workflows.json` that sets
+  `packageVersioning` is refused,** as [Individual package versions](docs/versions.md#individual-package-versions) sets
+  out. Each release publishes the packages that changed and carries every other package forward, at the version of
+  the release that last published it. A package whose files carry the product version is published in every release,
+  so packages that promise one version between them stay at one version. Every release with packages but an alpha has
+  a release manifest. The `versioning` outputs of `actions/release-check`, `actions/fill-check` and
+  `actions/comparison-pass`, and the `versioning` inputs of `actions/release-packages` and `actions/publish-packages`,
+  are removed.
+  **Migration:** in the commit that takes this release, remove `packageVersioning` from `dev-workflows.json`, and
+  render the release workflow again through the install command. A project that publishes packages under one version
+  takes up [Adoption](docs/accepted/package-versions-design.md#a-project-that-publishes-packages): each pack job runs
+  `actions/comparison-pass` and packs through its module, the job that gathers the packages runs
+  `actions/release-manifest`, package validation compares each package with its own previous version, and the README
+  points a host at `Update-ProductRelease`. A package that's to keep the product version keeps it in its files. The
+  project's first release with a release manifest publishes every package once, and its consumers then take its
+  releases through `Update-ProductRelease`.
 
 ### Added features
 
@@ -65,8 +81,20 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 ### Changed behavior
 
 - **The package fingerprint's algorithm is version 2,** which reads whether each dependency on the project's own
-  packages is a declared pin. A project that versions its packages individually publishes every package once, in its
-  first release taken with this release, each for the reason `algorithm`, as
+  packages is a declared pin. A project publishes every package once, in its first release taken with this release,
+  as [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out: each for the reason `algorithm`
+  where its baseline has a release manifest, or `first` where it has none.
+- **A package's fingerprint reads each documentation link into the project's own repository at the release's tag as
+  version-neutral,** as
+  [Documentation links at the release's tag](docs/accepted/package-versions-design.md#documentation-links-at-the-releases-tag)
+  sets out, so a package whose README only moves its links to the next release is carried forward. The published
+  package, its digest and the documents check are unchanged.
+- **A release that changes no package publishes none,** as
+  [A release with nothing to publish](docs/accepted/package-versions-design.md#a-release-with-nothing-to-publish) sets
+  out, where it was refused. Its release manifest carries every package forward, the release command's result says
+  so, and its GitHub release's notes say it publishes no package.
+- **The comparison pass checks out its builds beside the project's checkout,** in the folder that holds it, so a build
+  that reads a repository checked out beside the project resolves there too, as
   [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out.
 - **A pre-test's NuGet configuration is read and written through the NuGet of the .NET SDK the consumer's folder
   selects,** in a PowerShell of its own, as [the pre-test configuration's design](docs/accepted/pre-test-nuget-configuration-design.md)
@@ -113,6 +141,8 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 ### Fixed issues
 
+- **A release check whose baseline has no GitHub release passes,** where its step failed once every check had held:
+  a GitHub read that the check handled left its exit code to the step.
 - **The link check reads HTML links and GitHub line links:** an `a` element's `href` and an `img` element's `src`
   are checked as Markdown links are. A link's query is read apart from its path, so a relative `guide.md?plain=1`
   names `guide.md`. A line link, `#L<n>` or `#L<n>-L<m>`, into a file GitHub shows as its source, or into a file in a

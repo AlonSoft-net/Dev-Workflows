@@ -10,7 +10,7 @@ changes the release tooling it proves: the [package versions design](package-ver
 `AlonSoft-net/Dev-Workflows-Tests`, private and permanent. It serves later changes to the release tooling as well as
 the ones it was made for.
 
-- `dev-workflows.json` sets `packageVersioning` and `publishing`. `publishing` lists GitHub Packages, and the
+- `dev-workflows.json` sets `publishing`, which lists GitHub Packages, and the
   [hosted registries](#the-hosted-registries), `https://localhost:5555/v3/index.json` and `https://localhost:4873/`,
   in the series that add them.
 - `fixture/` holds the base source every series starts from:
@@ -53,7 +53,7 @@ organization's included minutes.
 The trial only moves forward. It never force-pushes, and never deletes a tag, a release or a package.
 
 **A series follows the stages, as every project's versions do.** A major version's first release comes after at least
-one preview and one release candidate. An individually versioned series proves one rule at each release:
+one preview and one release candidate. A series proves one rule at each release:
 
 | Version | What it proves |
 | --- | --- |
@@ -65,8 +65,8 @@ one preview and one release candidate. An individually versioned series proves o
 | `N.0.1` | Stable dependency floors: a package published again raises its floors, and a dependency's new version alone publishes nothing |
 | `N.1.0` | Stable packages at versions of their own in one release |
 
-The next series starts at `N+1.0.0-preview.1`. A single-versioned series runs the same stages, with every package at
-each release's version.
+The next series starts at `N+1.0.0-preview.1`. A series whose packages carry the product version in their files runs
+the same stages, with every package published at each release.
 
 **Each series sets its own starting state.** A new major version alone doesn't give a fresh baseline. The series'
 first release takes the previous series' last release as its baseline, so a package unchanged since then would be
@@ -75,7 +75,7 @@ carried forward. The series' first commit therefore:
 1. copies `fixture/` over `src/` and `consumer/`;
 2. writes the series' number into every package, so each package differs from the baseline and the first release
    publishes every package;
-3. sets the product version to `N.0.0-preview.1`, and the series' package versioning.
+3. sets the product version to `N.0.0-preview.1`.
 
 A scenario that needs a package carried forward from the start leaves that package's number unchanged. The first
 commit is an ordinary commit through `candidate`, so the rulesets apply as they do for any project. Each candidate is
@@ -175,9 +175,8 @@ and each failure that reproduces deterministically. Each scenario here establish
 real registries show. A scenario runs on a series of its own where it needs one.
 
 - **Releases and versions:**
-  - an individually versioned series: its first publication and baseline, then a release that publishes only its
-    changed packages;
-  - a single-versioned series;
+  - a series: its first publication and baseline, then a release that publishes only its changed packages;
+  - a series whose packages carry the product version in their files, each published at every release;
   - signed tags, and the GitHub releases they make;
   - the mixed set installing and running, and a consumer upgrade.
 - **Publication:**
