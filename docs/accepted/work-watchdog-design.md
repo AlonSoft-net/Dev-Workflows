@@ -177,7 +177,11 @@ time it returns. Its return wakes the session, which reports the stall to the ma
   a recorded API.
 - **A live probe before it lands:** whether GitHub serves the log of a job still running, which decides what a CI
   stall's report carries; and a stalled CI step made on purpose, a job that sleeps in one step past its window,
-  reported by a session's `Watch-Work`.
+  reported by a session's `Watch-Work`. The probe ran on December 26, 2026, in run 51884145942 of this repository:
+  - Asked for the log of the job while its step ran, GitHub answered HTTP 404, from the storage its API redirects to,
+    so a CI stall's report says GitHub serves the log once the job ends.
+  - The job held its step from 02:29:33 UTC, past its window of ten minutes, and a session's `Watch-Work` reported it
+    at about 02:40 UTC, with the step, its window and its time in the latest passing run.
 
 ## Related decisions
 
