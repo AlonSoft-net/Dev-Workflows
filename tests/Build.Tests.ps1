@@ -12,7 +12,16 @@ wrong. The script writes each case's result and returns one line for each proble
 #>
 
 [CmdletBinding()]
-param()
+param(
+    # The cases it runs, by wildcard patterns of their names; every case unless named.
+    [string[]] $Case = @(),
+
+    # The cases it leaves out, by wildcard patterns of their names.
+    [string[]] $Except = @(),
+
+    # Returns the names of the cases it would run, and runs none.
+    [switch] $List
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -528,7 +537,28 @@ Start-Sleep -Seconds 60
     }
 }
 
+# The cases named run, or else every case, apart from those left out. A pattern that names no case is a problem, so a
+# share the gate runs on its own can't quietly run nothing.
+$unmatched = @(@($Case) + @($Except) | Where-Object { $pattern = $_; -not @($cases.Keys | Where-Object { $_ -like $pattern }) })
+
+foreach ($name in @($cases.Keys)) {
+    $isNamed = $Case.Count -eq 0 -or @($Case | Where-Object { $name -like $_ }).Count -gt 0
+
+    if (-not $isNamed -or @($Except | Where-Object { $name -like $_ }).Count -gt 0) {
+        $cases.Remove($name)
+    }
+}
+
 try {
+    if ($List) {
+        return @($cases.Keys)
+    }
+
+    foreach ($pattern in $unmatched) {
+        Write-Host "  FAIL no case's name matches $pattern"
+        "No case's name matches $pattern"
+    }
+
     foreach ($name in $cases.Keys) {
         # A case that throws reports what it threw, and the cases after it still run.
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
