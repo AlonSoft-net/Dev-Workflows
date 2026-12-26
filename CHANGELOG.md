@@ -40,12 +40,12 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 - **Every project that publishes packages versions them individually, and a `dev-workflows.json` that sets
   `packageVersioning` is refused by the release check, the release command, the comparison pass and the install
   command,** as [Individual package versions](docs/versions.md#individual-package-versions) sets out. The CI watcher,
-  the SDK taker, the work watchdog and the automation sync command go on reading a file that keeps it. Each release publishes the packages that changed and carries every other package forward, at the version of
-  the release that last published it. A package whose files carry the product version is published in every release,
-  so packages that promise one version between them stay at one version. Every release with packages but an alpha has
-  a release manifest. The `versioning` outputs of `actions/release-check`, `actions/fill-check` and
-  `actions/comparison-pass`, and the `versioning` inputs of `actions/release-packages` and `actions/publish-packages`,
-  are removed.
+  the SDK taker, the work watchdog and the automation sync command go on reading a file that keeps it. Each release
+  publishes the packages that changed and carries every other package forward, at the version of the release that last
+  published it. A package whose files carry the product version is published in every release, so packages that
+  promise one version between them stay at one version. Every release with packages but an alpha has a release
+  manifest. The `versioning` outputs of `actions/release-check`, `actions/fill-check` and `actions/comparison-pass`,
+  and the `versioning` inputs of `actions/release-packages` and `actions/publish-packages`, are removed.
   **Migration:** in the commit that takes this release, remove `packageVersioning` from `dev-workflows.json`, and
   render the release workflow again through the install command. A project that publishes packages under one version
   takes up [Adoption](docs/accepted/package-versions-design.md#a-project-that-publishes-packages): each pack job runs
