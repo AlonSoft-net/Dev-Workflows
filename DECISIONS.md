@@ -23,6 +23,96 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A package's fingerprint reads its documentation's links at the release's own tag as version-neutral
+
+*December 26, 2026, by the maintainer, on the session's proposal · In force*
+
+- **Decided,** in `1.0.0-rc.7`, as part of
+  [individual versions for every project](#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7):
+  - shipped documentation keeps linking into the project's repository at the release's tag, as the writing standard
+    asks;
+  - the fingerprint treats the release tag in those links as version-neutral, and nothing else does:
+    - it normalizes only recognized documentation links into the project's own repository at the declared release's
+      tag;
+    - it keeps each link's destination path, query string and fragment, and all the content around it;
+    - links to other repositories and to earlier releases stay as they are;
+    - version numbers in prose, examples, dependency declarations and executable content stay as they are;
+    - the README stays in the fingerprint;
+    - the published package and its artifact's digest are never changed;
+    - the documents check's link validation stays as it is;
+  - a package carried forward keeps its original README and its links at the release that published it. A package
+    published anew carries links at the release that publishes it;
+  - it's part of the fingerprint's algorithm version 2, before `1.0.0-rc.7` ships, so the migration republishes every
+    package once;
+  - regression tests show that:
+    1. advancing only the release tag in eligible links leaves the fingerprint unchanged;
+    2. changing a README's content changes it;
+    3. changing a link's destination, query or fragment changes it;
+    4. changing the tag of a link to another repository changes it;
+    5. the published README keeps its actual links at the release's tag;
+    6. a package carried forward keeps its original version and documentation links;
+  - a project's shipped documentation that declares the product's own version where no consumer needs it drops that
+    declaration in the project, rather than the normalization widening to take it in;
+  - individual package versions stay every project's one model, with no setting.
+- **Why:** a packed README that links at the release's tag changes in every release, so every package was published
+  in every release and nothing was carried forward. The project with 66 packages published all 66 in its last
+  release, where its earlier releases carried 45 to 54 of them forward while its READMEs linked to a branch.
+- **Turned down:** packed READMEs linking to a branch, which reverses the rule for shipped documentation and shows a
+  reader of an older package today's documents; leaving every package published in every release; and widening the
+  normalization to other declarations of the version.
+
+## The comparison pass builds beside the project's checkout
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided,** in `1.0.0-rc.7`: the comparison pass checks out each of its two builds in the folder that holds the
+  project's own checkout, at one fixed path, so a path the project's build takes from its checkout's parent, such as
+  a repository checked out beside it, resolves there as it does in the project's gate. Nothing configures it.
+- **Why:** a project whose build references a repository checked out beside it can't pack in the runner's temporary
+  folder, and individual versions make the pass every such project's. `1.0.0-rc.7` republishes every package once for
+  the fingerprint's version 2, so the moved path costs no extra release.
+- **Turned down:** linking each folder beside the project's checkout into the temporary folder, which reaches the same
+  outcome with more to build and test; and a setting that names the repositories a build needs.
+
+## The answers of the projects with no open session come from their files, and their pre-tests confirm them
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** for the individual-versions design, the answers of the two projects that have no open session are read
+  from their files and recorded as read, not confirmed. Building goes on, and each project confirms them when it
+  pre-tests the candidate, before `1.0.0-rc.7` is released.
+- **Why:** their files settle the design's questions: one has the same shape as a project that answered, and the
+  other is one package whose README links at its release. The pre-test comes before the release in any case.
+- **Turned down:** holding the build until a session is opened for each.
+
+## The gate within two minutes is reached by reducing the gate's total cost, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer · In force*
+
+- **Decided:**
+  - [The gate within two minutes](docs/roadmap.md#52-the-gate-within-two-minutes) stays in `1.0.0-rc.7`, aimed at
+    the gate's total cost. Splitting cases alone can't reach it: about 2,000 seconds of cases across six processes
+    already exceed the five-minute budget with perfect scheduling.
+  - The two proposed levers, one MSBuild node for the upgrade command's restores and one PowerShell for a case's
+    release checks, aren't built, since the probes put their effect at seconds against a spread of about 150 seconds.
+  - For each expensive case, the work finds:
+    - where its time goes;
+    - its redundant setup, process starts, restores and repeated runs;
+    - which scenarios need a run end to end, and which can exercise the same behavior directly.
+  - It splits independent scenarios where that helps, and keeps the behavior covered, each case isolated and each
+    failure detected.
+  - Production correctness is never weakened for a test's speed, and concurrency rises only on evidence that it helps.
+  - Representative paired runs under comparable load measure it, and the report gives the cumulative time, the wall
+    time and the longest cases, before and after.
+  - The two-minute target and the five-minute budget hold. Where the remaining cost justifies a fast gate and a full
+    gate apart, that design goes to the maintainer for approval in `1.0.0-rc.7`, on the existing decision and
+    affected-check infrastructure.
+  - The row doesn't close because the proposed levers proved ineffective.
+- **Why:** the gate's 545 seconds are set by four cases of 126 to 264 seconds each, which no share can split, and the
+  rest of its cost is the cases' own work.
+- **Turned down:** dropping the levers and splitting the cases later; splitting the slow cases alone; and measuring
+  the levers anyway.
+
 ## Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`
 
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
@@ -4893,6 +4983,9 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [A package's fingerprint reads its documentation's links at the release's own tag as version-neutral](#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral)
+- [The comparison pass builds beside the project's checkout](#the-comparison-pass-builds-beside-the-projects-checkout)
+- [The answers of the projects with no open session come from their files, and their pre-tests confirm them](#the-answers-of-the-projects-with-no-open-session-come-from-their-files-and-their-pre-tests-confirm-them)
 - [Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`](#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7)
 - [The pre-test configuration holds what the consumer's files say, and NuGet's writer writes it alone](#the-pre-test-configuration-holds-what-the-consumers-files-say-and-nugets-writer-writes-it-alone)
 - [A stable package may pin another exactly, under the fingerprint's version 2](#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
@@ -5014,6 +5107,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [The gate within two minutes is reached by reducing the gate's total cost, in `1.0.0-rc.7`](#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
 - [Workflows are linted by actionlint, and a link's problem names its line, in `1.0.0-rc.7`](#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7)
 - [CI caches its pinned downloads, saved only on the default branch](#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)
 - [Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them](#dev-workflows-gate-reads-each-actions-metadata-and-each-workflow-as-github-reads-them)

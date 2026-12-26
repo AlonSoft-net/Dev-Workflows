@@ -123,7 +123,7 @@ installs the package. A package holding a path twice, or a path with a control c
 | Compiled assemblies and reference assemblies | Yes |
 | Embedded resources, static web assets, locale files, scripts | Yes |
 | Shipped build files, such as `build/` and `buildTransitive/` targets | Yes |
-| The README, the license and the notice | Yes |
+| The README, the license and the notice | Yes, with a documentation link at the release's tag read as version-neutral, as [Documentation links at the release's tag](#documentation-links-at-the-releases-tag) sets out |
 | Dependencies on other projects' packages, with their versions | Yes |
 | Dependencies on the same project's packages | By id, target framework and, in a nuspec, whether each is a [declared pin](exact-dependency-pins-design.md#concepts), since [propagation](#propagation) decides their versions: the nuspec or `package.json` is read with their ranges left out, and a declared pin's range read as a pin |
 | An npm entry's execute permission | Yes |
@@ -135,12 +135,33 @@ installs the package. A package holding a path twice, or a path with a control c
 A package packed at another version than the comparison version, or with a dependency on the same project's package at
 another version, is refused, since either would put a release's version into its fingerprint.
 
+#### Documentation links at the release's tag
+
+**A link in a package's documentation into the project's own repository at the declared release's tag is read as
+version-neutral,** so a package whose documentation only moves its links to the next release keeps its fingerprint, as
+[its decision](../../DECISIONS.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) sets out. Shipped documentation keeps linking at the release it
+ships with, as the writing standard asks: a package carried forward keeps its README with links at the release that
+published it, and a package published anew carries links at the release that publishes it.
+
+- **An eligible link** is a link the documents check reads in a Markdown file the package ships: an inline link or
+  image, a reference definition, or an HTML link or image, in prose outside code blocks and inline code. Its target is
+  a GitHub link into a repository at a ref, the form the documents check reads, with the project's own repository and
+  the tag `v<the declared version>` exactly.
+- **The fingerprint hashes the file with each eligible link's tag read as `v0.0.0-fingerprint`,** the comparison
+  version, and with everything else as the package holds it: the link's path, query and fragment, and all the text
+  around it.
+- **Nothing else is normalized:** a link to another repository or to an earlier release, a version in prose or an
+  example, a dependency's declaration and executable content stay as they are. The README stays in the fingerprint.
+- **Only the fingerprint reads it so.** The published package, its artifact's digest and the documents check's link
+  validation are unchanged.
+
 **Deterministic.** The compiler derives each assembly's identity from its content, and those properties leave no
 commit in it. What a build can still pick up is its surroundings: a static web assets manifest records the folder it
 was built in, and a Razor component library's assembly varies with its folder. The comparison pass holds the folder
 constant:
 
-- **It builds at one fixed path,** under the runner's temporary folder, the same for every release.
+- **It builds at one fixed path,** beside the project's own checkout, in the folder that holds it, the same for every
+  release, so a repository checked out beside the project resolves there too.
 - **It builds twice, in turn,** each time in a fresh checkout at that path with its own intermediate and output
   directories. The second checks out the same tree as another commit, on a branch of its own, so whatever a package
   takes from the commit or the branch differs between the two.

@@ -28,10 +28,15 @@ Three rules make one model serve every project:
   artifact its full gate keeps the packages in. The release workflow's template already renders its publishing jobs
   from that value alone.
 - **A version-carrying package** is a package whose files name the product version, such as a bundled script that
-  reports its own version, or a README that links into the repository at the release's tag. The comparison pass packs
-  every package at `0.0.0-fingerprint`, which fixes the package's metadata but leaves its files as the commit holds
-  them. Each release declares a new product version, so a version-carrying package's fingerprint differs from its
-  baseline's in every release.
+  reports its own version, or a file a tool reads that names the release. The comparison pass packs every package at
+  `0.0.0-fingerprint`, which fixes the package's metadata but leaves its files as the commit holds them. Each release
+  declares a new product version, so a version-carrying package's fingerprint differs from its baseline's in every
+  release.
+- **A documentation link at the release's tag** is a link in a Markdown file a package ships into the project's own
+  repository at the declared release's tag, as the writing standard asks of documentation that ships outside its
+  repository. The fingerprint reads its tag as version-neutral, as
+  [Documentation links at the release's tag](../accepted/package-versions-design.md#documentation-links-at-the-releases-tag)
+  sets out, so such links alone don't make a package version-carrying.
 - **Packages that promise one version between them** are packages a project holds to one version, by its own rule and
   its own gate, such as the npm and NuGet packages of one library. Dev-Workflows keeps that promise where each of them
   is version-carrying.
@@ -49,6 +54,13 @@ was published, or it's at a pre-release of a stage the release leaves. Every oth
 | Publishes packages that promise one version between them | Each of them, at the product version, where each is version-carrying. Each other package as above |
 | Publishes one package | The package where it changed or a stage is left. Otherwise nothing, and the package is carried forward |
 | Publishes no package | Its tag, as now. No comparison pass runs and no release manifest is written |
+
+### The comparison pass's checkout
+
+**The comparison pass checks out its two builds beside the project's own checkout,** in the folder that holds it, at
+one fixed path, as [its decision](../../DECISIONS.md#the-comparison-pass-builds-beside-the-projects-checkout) sets out. A path the project's build takes from
+its checkout's parent, such as a project referenced from a repository checked out beside it, then resolves in the pass
+as it does in the project's gate. Only the checkouts move: the builds' packages stay in the runner's temporary folder.
 
 ### Packages that promise one version between them
 
@@ -136,8 +148,19 @@ one, and only a release made before it lacks one.
   - a case of a release that publishes no package, through the release check, the release's packages and their
     publication;
   - a case of the fill of a release whose GitHub release holds no release manifest;
+  - a case of a project whose build references a repository checked out beside it, which packs in the comparison
+    pass;
   - every other case drops `"packageVersioning": "individual"` from the file it writes, and the refusal of an unreadable
     file names the new message.
+- **`tests/Modules.Tests.ps1`,** the fingerprint's cases for
+  [documentation links at the release's tag](../accepted/package-versions-design.md#documentation-links-at-the-releases-tag),
+  as [their decision](../../DECISIONS.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) lists them:
+  1. advancing only the release tag in eligible links leaves the fingerprint unchanged;
+  2. changing a README's content changes it;
+  3. changing a link's destination, query or fragment changes it;
+  4. changing the tag of a link to another repository changes it;
+  5. the published README keeps its actual links at the release's tag;
+  6. a package carried forward keeps its original version and documentation links.
 - **`tests/Commands.Tests.ps1`,** the release command's baseline case: the file it writes drops the setting, and a case
   holds a candidate that publishes no package to a result that names it.
 

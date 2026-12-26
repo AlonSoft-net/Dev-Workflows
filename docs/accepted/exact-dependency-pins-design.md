@@ -99,8 +99,10 @@ job](../accepted/package-versions-design.md#more-than-one-pack-job) already stat
 
 ### The fingerprint algorithm
 
-**The fingerprint's text changes, so its algorithm becomes version 2.** A package's fingerprint under version 1 can't
-be compared with one under version 2, so each project that versions its packages individually publishes every
+**The fingerprint's text changes, so its algorithm becomes version 2.** Version 2 also reads a documentation link at
+the release's tag as version-neutral, as
+[Documentation links at the release's tag](package-versions-design.md#documentation-links-at-the-releases-tag) sets
+out. A package's fingerprint under version 1 can't be compared with one under version 2, so each project that versions its packages individually publishes every
 package once, in its first release taken with this change, and its release notes say why, as
 [Fingerprints](../accepted/package-versions-design.md#fingerprints) sets out for any change of the algorithm.
 

@@ -71,16 +71,16 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | 0.9 h | ☑ On dev |
 | 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 52 | The gate within two minutes | `1.0.0-rc.7` | ~2–4 h | ◐ Implementing |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | 0.6 h | ☑ On dev |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | 0.0 h | ☑ On dev |
-| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~3–4 h | ☐ Next · Blocked |
+| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~4–5 h | ◐ Implementing |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~9–12 h** | |
+| **`1.0.0-rc.7`** | | | **~11–14 h** | |
 
 ## Needs a decision
 
@@ -91,15 +91,17 @@ None.
 ### 52. The gate within two minutes
 
 Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine, where it
-takes 300 to 420 seconds. `1.0.0-rc.7` tries the two levers left, one PowerShell for a case's release checks and one
-MSBuild node for the upgrade command's restores, and keeps each only where paired runs show it helps, as
-[the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+takes about 545 seconds, set by four cases of 126 to 264 seconds each. `1.0.0-rc.7` reduces the gate's total cost:
+where each expensive case spends its time, its redundant setup, process starts and restores, and which scenarios can
+exercise the same behavior directly, measured in paired runs, as
+[its decision](../DECISIONS.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
+sets out. A fast gate and a full gate apart go to the maintainer as a design where the remaining cost justifies them.
 
 ### 54. Per-package versioning for every project
 
 Built in `1.0.0-rc.7` from [its design](accepted/individual-versions-for-every-project-design.md), as
-[its decision](../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7) sets out, once the projects that publish packages answer the design's
-questions. Two projects that publish one library to npm and NuGet rely on both packages carrying one version, which the
+[its decision](../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7) sets out, with documentation links at the release's tag read as
+version-neutral and the comparison pass checked out beside the project. Two projects that publish one library to npm and NuGet rely on both packages carrying one version, which the
 design keeps.
 
 ## Outstanding work
