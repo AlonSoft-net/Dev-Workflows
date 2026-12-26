@@ -9194,6 +9194,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'a field with a colon'      = @('{ "records": { "decisionFields": ["Legal:"] } }', 'gives records decisionFields "Legal:", where each is a field')
             'a field with two spaces'   = @('{ "records": { "decisionFields": ["Legal  documents"] } }', 'gives records decisionFields "Legal  documents", where each is a field')
             'a template field'          = @('{ "records": { "decisionFields": ["Why"] } }', "gives records decisionFields Why, which is one of the decision template's own fields.")
+            'a field ending in a newline' = @('{ "records": { "decisionFields": ["Owner\n"] } }', 'gives records decisionFields "Owner\n", where each is a field')
             'a field listed twice'      = @('{ "records": { "decisionFields": ["Legal documents", "Legal documents"] } }', 'lists Legal documents more than once under records decisionFields.')
             'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
             'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')

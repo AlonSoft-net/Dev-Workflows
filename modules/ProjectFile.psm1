@@ -363,7 +363,7 @@ function ConvertFrom-ProjectFile {
         # none of the template's own six.
         $template = 'Decision', 'Why', 'Alternatives', 'Applies to', 'Review', 'Supersedes'
         $decisionFields = @(foreach ($field in $fields) {
-            if ($field -isnot [string] -or $field -cnotmatch "^\p{L}[\p{L}\p{N} '’-]{0,38}[\p{L}\p{N}]$" -or $field -match '  ') {
+            if ($field -isnot [string] -or $field -cnotmatch "^\p{L}[\p{L}\p{N} '’-]{0,38}[\p{L}\p{N}]\z" -or $field -match '  ') {
                 throw "$name gives records decisionFields $(ConvertTo-Json -InputObject $field -Compress), where each is a field's name of letters, digits, single spaces, hyphens and apostrophes, at most 40 characters."
             }
 
