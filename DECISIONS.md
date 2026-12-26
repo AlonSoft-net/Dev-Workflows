@@ -23,6 +23,27 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A setting a release adds reaches every reader before a project gives it
+
+*December 26, 2026, by a session, on [the maintainer's principle](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows) · In force*
+
+- **Decided:**
+  - The automation sync command runs from a release's checkout with `-Register` as the release's last step, and the
+    release's projects take it only once that run has moved the automation's pin, as the
+    [README](README.md#set-up-automation) sets out. The CI watcher, the SDK taker and the sync then read every setting
+    the release adds, such as `records` in `1.0.0-rc.7`, before any project's file gives it.
+  - The work watchdog leaves a project that follows a later release than its own to that release's watchdogs, as
+    [the work watchdog design](docs/accepted/work-watchdog-design.md) sets out, since that project's file may give
+    settings the watchdog's release doesn't take.
+- **Why:** a released parser refuses a setting it doesn't know, and can't change. A project that gave `records` while
+  the automation ran `1.0.0-rc.6` would drop out of the CI watcher and the SDK taker, and once a later release adds a
+  setting, every session on `1.0.0-rc.7` would report its project's file as a stall.
+- **Turned down:**
+  - a parser that leaves out the settings of a later release, which would weaken, for every reader, the one place that
+    refuses an unknown setting;
+  - a project giving a new setting only once every project on the machine follows a release that takes it, which
+    would tie each project's adoption to the others'.
+
 ## Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows
 
 *December 26, 2026, by the maintainer · In force*
@@ -5138,6 +5159,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [A setting a release adds reaches every reader before a project gives it](#a-setting-a-release-adds-reaches-every-reader-before-a-project-gives-it)
 - [Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
 - [Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7)
 - [A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`](#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7)
