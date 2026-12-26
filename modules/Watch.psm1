@@ -34,8 +34,9 @@ $waitWindow = [timespan]::FromHours(1)
 $transcriptHorizon = [timespan]::FromDays(1)
 $toldKept = [timespan]::FromDays(1)
 
-# How many of a log's last lines a stall's report gives.
+# How many of a log's last lines a stall's report gives, and how much of a transcript's end a pass reads first.
 $tailLines = 15
+$transcriptTail = 1MB
 
 # What the watchdog reads of the clock, and how Watch-Work pauses between its readings. A test replaces them in the
 # module's scope, so no case waits on the clock.
@@ -99,6 +100,36 @@ function Read-WatchText {
     try {
         $reader = [System.IO.StreamReader]::new($stream, [System.Text.UTF8Encoding]::new($false))
         $reader.ReadToEnd()
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+# A file's last bytes, as many as given, from the first line that starts in them, read as Read-WatchText reads, and
+# whether that's the whole file. Nothing where it's gone.
+function Read-WatchTail {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [long] $Bytes)
+
+    try {
+        $stream = [System.IO.FileStream]::new($Path, 'Open', 'Read', [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+    }
+    catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+        return
+    }
+
+    try {
+        $start = [Math]::Max([long] 0, $stream.Length - $Bytes)
+        $null = $stream.Seek($start, [System.IO.SeekOrigin]::Begin)
+        $text = [System.IO.StreamReader]::new($stream, [System.Text.UTF8Encoding]::new($false)).ReadToEnd()
+
+        # The bytes may start inside a line, so its part is left out.
+        if ($start -gt 0) {
+            $end = $text.IndexOf("`n")
+            $text = if ($end -lt 0) { '' } else { $text.Substring($end + 1) }
+        }
+
+        [pscustomobject]@{ Text = $text; Whole = $start -eq 0 }
     }
     finally {
         $stream.Dispose()
@@ -490,60 +521,74 @@ function Read-VisibleRunStall {
 }
 
 # Where an agent's transcript says its last turn stands: Finished, or else what it's in, from its last record that's
-# an assistant's or a user's, and where that's a tool's result, the call before it. The records are read from the end,
-# so a pass reads little of a long transcript. Throws, naming the line, where a record it reads isn't one Claude Code's
-# transcripts give.
+# an assistant's or a user's, and where that's a tool's result, the call before it. A pass reads the transcript's last
+# megabyte, and reads further back, four times as far each time, only where the records it needs aren't in what it
+# read. Throws, naming the line, where a record it reads isn't one Claude Code's transcripts give: counted from the
+# start where it read the whole transcript, and from the end otherwise.
 function Read-AgentTurn {
     param([Parameter(Mandatory)] [string] $Path)
 
-    $lines = @((Read-WatchText -Path $Path) -split '\r?\n' | Where-Object { $_.Trim() })
-    $tools = @{}
-    $last = $null
-    $lastNumber = 0
-    $wanted = $null
+    $bytes = $transcriptTail
 
-    for ($index = $lines.Count - 1; $index -ge 0; $index--) {
-        try {
-            $record = $lines[$index] | ConvertFrom-Json -AsHashtable
-        }
-        catch {
-            # Claude Code may be writing the last line.
-            if ($index -eq $lines.Count - 1) { continue }
-            throw "its line $($index + 1) isn't JSON."
+    while ($true) {
+        $read = Read-WatchTail -Path $Path -Bytes $bytes
+        $whole = -not $read -or $read.Whole
+        $lines = @($(if ($read) { $read.Text }) -split '\r?\n' | Where-Object { $_.Trim() })
+        $name = { param([int] $Index) if ($whole) { "its line $($Index + 1)" } else { "its line $($lines.Count - $Index) from its end" } }
+        $tools = @{}
+        $last = $null
+        $lastName = ''
+        $wanted = $null
+        $concluded = $false
+
+        for ($index = $lines.Count - 1; $index -ge 0; $index--) {
+            try {
+                $record = $lines[$index] | ConvertFrom-Json -AsHashtable
+            }
+            catch {
+                # Claude Code may be writing the last line.
+                if ($index -eq $lines.Count - 1) { continue }
+                throw "$(& $name $index) isn't JSON."
+            }
+
+            $type = "$(Get-WatchValue $record 'type')"
+            if ($type -cnotin 'assistant', 'user') { continue }
+
+            # Read directly, since a function's output would unroll a list of one block.
+            $message = Get-WatchValue $record 'message'
+            $content = $null
+            if ($message -is [System.Collections.IDictionary] -and $message.Contains('content')) { $content = $message['content'] }
+            $blocks = if ($content -is [string]) { , @(@{ type = 'text'; text = $content }) } elseif ($content -is [System.Collections.IList]) { , @($content) } else { $null }
+
+            if ($null -eq $blocks -or @($blocks | Where-Object { $_ -isnot [System.Collections.IDictionary] -or -not (Get-WatchValue $_ 'type') }).Count -gt 0) {
+                throw "$(& $name $index), an $type record, holds no message content of blocks with types, as Claude Code's transcripts give."
+            }
+
+            foreach ($block in @($blocks | Where-Object { $_['type'] -ceq 'tool_use' })) {
+                $tools["$(Get-WatchValue $block 'id')"] = $block
+            }
+
+            if (-not $last) {
+                $last = @{ Type = $type; Record = $record; Blocks = $blocks }
+                $lastName = & $name $index
+                $result = @($blocks | Where-Object { $_['type'] -ceq 'tool_result' }) | Select-Object -First 1
+                if (-not $result) { $concluded = $true; break }
+                $wanted = "$(Get-WatchValue $result 'tool_use_id')"
+            }
+            elseif ($tools.ContainsKey($wanted)) {
+                $concluded = $true
+                break
+            }
         }
 
-        $type = "$(Get-WatchValue $record 'type')"
-        if ($type -cnotin 'assistant', 'user') { continue }
-
-        # Read directly, since a function's output would unroll a list of one block.
-        $message = Get-WatchValue $record 'message'
-        $content = $null
-        if ($message -is [System.Collections.IDictionary] -and $message.Contains('content')) { $content = $message['content'] }
-        $blocks = if ($content -is [string]) { , @(@{ type = 'text'; text = $content }) } elseif ($content -is [System.Collections.IList]) { , @($content) } else { $null }
-
-        if ($null -eq $blocks -or @($blocks | Where-Object { $_ -isnot [System.Collections.IDictionary] -or -not (Get-WatchValue $_ 'type') }).Count -gt 0) {
-            throw "its line $($index + 1), an $type record, holds no message content of blocks with types, as Claude Code's transcripts give."
-        }
-
-        foreach ($block in @($blocks | Where-Object { $_['type'] -ceq 'tool_use' })) {
-            $tools["$(Get-WatchValue $block 'id')"] = $block
-        }
-
-        if (-not $last) {
-            $last = @{ Type = $type; Record = $record; Blocks = $blocks }
-            $lastNumber = $index + 1
-            $result = @($blocks | Where-Object { $_['type'] -ceq 'tool_result' }) | Select-Object -First 1
-            if (-not $result) { break }
-            $wanted = "$(Get-WatchValue $result 'tool_use_id')"
-        }
-        elseif ($tools.ContainsKey($wanted)) {
-            break
-        }
+        if ($concluded -or $whole) { break }
+        $bytes *= 4
     }
+
     if (-not $last) { throw "it holds no assistant or user record, as Claude Code's transcripts give." }
 
     $point = "$(Get-WatchValue $last.Record 'uuid')"
-    if (-not $point) { $point = "line $lastNumber" }
+    if (-not $point) { $point = $lastName }
     $describe = {
         param([object] $Call)
         $description = "$(Get-WatchValue (Get-WatchValue $Call 'input') 'description')"
@@ -577,7 +622,7 @@ function Read-AgentTurn {
         }
     }
 
-    throw "its last record, on line $lastNumber, an $($last.Type) record, holds only blocks of the types $($types -join ', '), which the watchdog doesn't read as a turn."
+    throw "its last record, $lastName, an $($last.Type) record, holds only blocks of the types $($types -join ', '), which the watchdog doesn't read as a turn."
 }
 
 # The stalls of the agents: each agent whose transcript, written within the last day, hasn't grown in fifteen minutes

@@ -74,8 +74,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - A pass reads the agents' transcripts Claude Code wrote within the last day, and only those that haven't grown
     within the agent's window of fifteen minutes.
   - An agent's last turn is finished where it ends in a reply that ends the turn, in the result of the agent's
-    `SubagentHandback` call, or in its session's interruption. A transcript is read from its end, as far as its last
-    record and the tool call a last result answers.
+    `SubagentHandback` call, or in its session's interruption. A pass reads a transcript's last megabyte, and reads
+    further back, four times as far each time, only where the tool call a last result answers lies before it.
 - **Why:** an agent's run ends at its hand-back, whose result is the transcript's last record, so the design's rule, a
   result with no reply after it, reads every agent that reported as stalled. A transcript holds nothing that says its
   agent was stopped, so one stopped mid-call reads as stalled; the day bounds those reports to the agents of the day,

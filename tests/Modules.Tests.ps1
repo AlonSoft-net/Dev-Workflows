@@ -5810,6 +5810,39 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
     }
 
+    'the work watchdog reads an agent''s transcript from its last megabyte, and further back only for the call a result answers' = {
+        $machine = New-WatchMachine -Name 'watch-tail'
+        $locked = $null
+
+        try {
+            Set-WatchApi -Answers @{}
+            # Records Claude Code writes beside the turns, which the pass passes over: 1,500 of a kilobyte each.
+            $filler = @(1..1500 | ForEach-Object { "{`"type`":`"system`",`"content`":`"$('x' * 1000)`"}" })
+            $near = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'near' -MinutesStill 20 -Records (@($filler) + @($filler) + @((New-TranscriptRecord call), (New-TranscriptRecord result)))
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'far' -MinutesStill 20 -Records (@(New-TranscriptRecord call -Tool 'Read') + @($filler) + @(New-TranscriptRecord result))
+
+            # On Windows, the transcript's first half megabyte is locked, so a pass that reads more than its last
+            # megabyte can't read it.
+            if ($IsWindows) {
+                $locked = [System.IO.FileStream]::new($near, 'Open', 'ReadWrite', 'ReadWrite')
+                $locked.Lock(0, 512KB)
+                [System.IO.File]::SetLastWriteTimeUtc($near, $machine.Clock.Now.AddMinutes(-20))
+            }
+
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a')
+            $expected = @(
+                'An agent stopped moving: the far agent, agent far, of session session-a. * after the result of Read (Run the Read step), with no reply after it.'
+                'An agent stopped moving: the near agent, agent near, of session session-a. * after the result of Bash (Run the Bash step), with no reply after it.'
+            )
+            $sorted = @($said | Sort-Object)
+            if ($sorted.Count -ne 2 -or $sorted[0] -notlike $expected[0] -or $sorted[1] -notlike $expected[1]) { "the transcripts told '$($said -join ' || ')', where they tell '$($expected -join ' || ')'" }
+        }
+        finally {
+            if ($locked) { $locked.Dispose() }
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
     'the work watchdog names a visible run''s record it can''t remove as a source it can''t read, and goes on' = {
         $machine = New-WatchMachine -Name 'watch-remove'
         $runs = Join-Path $machine.Home 'watch' 'runs'
