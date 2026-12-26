@@ -238,7 +238,7 @@ function Write-TestRecordForm {
         'README.md'       = '# Sample', '', 'A sample of the records'' form.', '', '## First use', '', 'Install it.', '', '## Example', '', 'It runs.', '', '## Guide', '', 'More.', '', '## Project', '',
         '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md) · [Catalog](docs/catalog.md)'
         'CHANGELOG.md'    = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'It answers request 2.', '',
-        '### Breaking changes', '', '- **A setting** changed.', '  - **Migration** — set it again.', '', '### Fixed issues', '', '#### Forms', '', '- **A form** works.', '',
+        '### Breaking changes', '', '- **A setting** changed.', '  - **Migration** — set it again.', '', '### Fixed issues', '', '#### Forms', '', '- **A form** works.', '- **A form whose lead', '  wraps** works too.', '',
         '## `1.0.0`', '', '*December 1, 2026*', '', '### Added features', '', '1. **A form** is new.'
         'DECISIONS.md'    = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
         '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · Implemented · In force*', '',

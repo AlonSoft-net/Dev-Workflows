@@ -1861,8 +1861,10 @@ function Get-RecordFormProblem {
                     $hasChange = $false
                     $changes = [System.Collections.Generic.List[object]]::new()
                     $previousBlank = $true
+                    $sectionLines = @($section.Lines)
 
-                    foreach ($line in $section.Lines) {
+                    for ($lineAt = 0; $lineAt -lt $sectionLines.Count; $lineAt++) {
+                        $line = $sectionLines[$lineAt]
                         $text = $line.Text
 
                         if (-not $text.Trim()) {
@@ -1889,7 +1891,13 @@ function Get-RecordFormProblem {
                             $hasChange = $true
                             $changes.Add([pscustomobject]@{ Line = $line; Category = $category; Lines = [System.Collections.Generic.List[string]]::new() })
 
-                            if ($Matches['rest'] -cnotmatch '^\*\*(?=\S).*?\S\*\*') {
+                            # A bold lead may wrap onto the change's next lines.
+                            $opening = $Matches['rest']
+                            for ($next = $lineAt + 1; $opening -cmatch '^\*\*(?=\S)' -and $opening -cnotmatch '^\*\*(?=\S).*?\S\*\*' -and $next -lt $sectionLines.Count -and $sectionLines[$next].Text -match '^\s+\S'; $next++) {
+                                $opening += " $($sectionLines[$next].Text.Trim())"
+                            }
+
+                            if ($opening -cnotmatch '^\*\*(?=\S).*?\S\*\*') {
                                 & $problem "$(& $label $line.Index) gives a change without its bold lead, where it opens - **The affected usage** what changes: $(Get-LineQuote -Text $text)"
                             }
                         }
