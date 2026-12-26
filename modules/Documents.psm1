@@ -3175,7 +3175,8 @@ function Read-KindArea {
 # keeps it. An approval accepts the proposal it links; any other line keeps the outcome it gives, or
 # gives none, and its force as it is. Gives the line's inner text, the link an approval gives and what a line says of
 # the release that introduced the entry and of its confirmation, for its Review, or nothing where the line stays as it
-# is.
+# is. A line whose decision-maker or confirmation runs past a full stop into another sentence, outside a link's text,
+# stays as it is.
 function ConvertTo-DecisionStatus {
     param([Parameter(Mandatory)] [string] $Inner)
 
@@ -3183,17 +3184,18 @@ function ConvertTo-DecisionStatus {
     $link = $null
     $review = $null
     $converted = $Inner
+    $runsOn = { param([string] $part) [regex]::IsMatch(($part.TrimEnd('.') -replace '\[[^\]]*\]\([^)\s]*\)', ''), '\.\s') }
 
-    if ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$") {
+    if ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$" -and -not (& $runsOn $Matches['who'])) {
         $link = $Matches['link']
         $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · Accepted · $($Matches['force'])"
     }
-    elseif ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern)(?:, by |\. Decided by | · Decided by )(?<who>[^·;]+?) · (?:(?<outcome>Accepted|Rejected) · )?(?:(?<state>(?!In force|Superseded)[^·]+?) · )?(?<force>(?:In force|Superseded).*)$" -and $Matches['who'] -cnotmatch '\sby\s') {
+    elseif ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern)(?:, by |\. Decided by | · Decided by )(?<who>[^·;]+?) · (?:(?<outcome>Accepted|Rejected) · )?(?:(?<state>(?!In force|Superseded)[^·]+?) · )?(?<force>(?:In force|Superseded).*)$" -and $Matches['who'] -cnotmatch '\sby\s' -and -not (& $runsOn $Matches['who'])) {
         $outcome = if ($Matches['outcome']) { "$($Matches['outcome']) · " } else { '' }
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · $outcome$state$($Matches['force'])"
     }
-    elseif ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern)(?:\.| ·) (?:Introduced in (?<introduced>``[^``]+``|[^.·]+?)\. )?Original decision-maker unrecorded(?:\. (?<confirmed>(?:Reasons confirmed|Confirmed) by [^·]+?))?\.?(?: · (?<outcome>Accepted|Rejected))?(?: · (?<state>(?!In force|Superseded)[^·]+?))? · (?<force>(?:In force|Superseded).*)$") {
+    elseif ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern)(?:\.| ·) (?:Introduced in (?<introduced>``[^``]+``|[^.·]+?)\. )?Original decision-maker unrecorded(?:\. (?<confirmed>(?:Reasons confirmed|Confirmed) by [^·]+?))?\.?(?: · (?<outcome>Accepted|Rejected))?(?: · (?<state>(?!In force|Superseded)[^·]+?))? · (?<force>(?:In force|Superseded).*)$" -and -not ($Matches['confirmed'] -and (& $runsOn $Matches['confirmed']))) {
         $outcome = if ($Matches['outcome']) { "$($Matches['outcome']) · " } else { '' }
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $parts = @(if ($Matches['introduced']) { "Introduced in $($Matches['introduced'])." }) + @(if ($Matches['confirmed']) { "$($Matches['confirmed'])." })
@@ -4051,7 +4053,8 @@ function Convert-RecordForm {
       Accepted · <force>, the approval's link as Applies to; <date>, by <who> or <date>. Decided by <who> written
       <date> · Decided by <who> · <force>, its outcome and its state where it gives them; a line that says Original
       decision-maker unrecorded written <date> · Decision-maker not recorded · <force>, the same way, what it says of
-      the release that introduced the entry and of a confirmation opening its Review. An outcome the line doesn't
+      the release that introduced the entry and of a confirmation opening its Review. A line whose decision-maker or
+      confirmation runs past a full stop into another sentence, outside a link's text, an outcome the line doesn't
       give and a supersession's date it doesn't give stay for the session, on the worklist. Decided becomes
       Decision, Turned down and Declined Alternatives, each field written - **<Field>:**, and in the template's order
       where the entry holds fields alone, each field the root's dev-workflows.json declares after them, kept as it
