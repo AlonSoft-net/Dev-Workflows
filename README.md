@@ -923,6 +923,9 @@ record of the instructions the [install command](#installing-them) wrote.
   [Publishing](docs/accepted/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
   [release workflow](#the-release-workflow) is rendered with.** The release tooling reads both from the commit it
   checks.
+- **`records` lists, as `decisionFields`, the fields the project's own rules require of a decision** beside the
+  template's, each a name of letters, digits, single spaces, hyphens and apostrophes, as
+  [The decision record](docs/accepted/record-form-design.md#the-decision-record) sets out.
 
 ### The App
 

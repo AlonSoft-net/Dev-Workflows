@@ -35,6 +35,10 @@ function ConvertFrom-ProjectFile {
       of the gate's check as gateCheck, and of the promotion's as promotionCheck for an earlier release's definitions,
       which require it.
 
+    - records: decisionFields lists the fields the project's own rules require of a decision, each a name of its own
+      beside the decision template's six, which the documents check allows after Supersedes. The result's
+      DecisionFields holds them, or none.
+
     A setting an earlier release took, packageVersioning, is checked as that release checked it, since a project that
     follows that release keeps it validly, and the result's RemovedSettings names it. Each operation that releases a
     project refuses such a file through Assert-CurrentProjectFile.
@@ -91,10 +95,10 @@ function ConvertFrom-ProjectFile {
         throw "$name gives packageVersioning as $(ConvertTo-Json -InputObject $file['packageVersioning'] -Compress), where the release that took it took single or individual."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release' -and -not $removedSettings.Contains($_) })
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release', 'records' -and -not $removedSettings.Contains($_) })
 
     if ($unknown.Count -gt 0) {
-        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, publishing and release."
+        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, publishing, release and records."
     }
 
     foreach ($job in @($file.Keys | Where-Object { -not $removedSettings.Contains($_) })) {
@@ -339,6 +343,44 @@ function ConvertFrom-ProjectFile {
         $rulesets = [pscustomobject]@{ GateCheck = $settings['gateCheck']; PromotionCheck = $(if ($settings.Contains('promotionCheck')) { $settings['promotionCheck'] } else { '' }) }
     }
 
+    $decisionFields = @()
+
+    if ($file.Contains('records')) {
+        $settings = $file['records']
+        $unknown = @($settings.Keys | Where-Object { $_ -cne 'decisionFields' })
+
+        if ($unknown.Count -gt 0) {
+            throw "$name gives records $($unknown -join ', '), where it takes decisionFields."
+        }
+
+        $fields = $settings['decisionFields']
+
+        if ($fields -isnot [System.Collections.IList] -or $fields.Count -eq 0) {
+            throw "$name gives records no decisionFields, a list of the fields its decisions give beside the template's."
+        }
+
+        # A field's name is a label a bold field opens with, of letters, digits, spaces, hyphens and apostrophes, and
+        # none of the template's own six.
+        $template = 'Decision', 'Why', 'Alternatives', 'Applies to', 'Review', 'Supersedes'
+        $decisionFields = @(foreach ($field in $fields) {
+            if ($field -isnot [string] -or $field -cnotmatch "^\p{L}[\p{L}\p{N} '’-]{0,38}[\p{L}\p{N}]$" -or $field -match '  ') {
+                throw "$name gives records decisionFields $(ConvertTo-Json -InputObject $field -Compress), where each is a field's name of letters, digits, single spaces, hyphens and apostrophes, at most 40 characters."
+            }
+
+            if ($field -in $template) {
+                throw "$name gives records decisionFields $field, which is one of the decision template's own fields."
+            }
+
+            $field
+        })
+
+        $repeated = @($decisionFields | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name)
+
+        if ($repeated.Count -gt 0) {
+            throw "$name lists $($repeated -join ', ') more than once under records decisionFields."
+        }
+    }
+
     $owner, $repositoryName = $Repository.Split('/')
 
     [pscustomobject]@{
@@ -350,6 +392,7 @@ function ConvertFrom-ProjectFile {
         Rulesets        = $rulesets
         Publishing      = $publishing
         Release         = $release
+        DecisionFields  = $decisionFields
         RemovedSettings = $removed
         Enrolled        = [bool] ($watcher -or $sdkTaker)
     }

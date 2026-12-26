@@ -9118,7 +9118,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
         elseif ($rulesetsOnly.Rulesets.GateCheck -cne 'Gate' -or $rulesetsOnly.Rulesets.PromotionCheck -cne '') { "rulesets naming no promotion check read as $($rulesetsOnly.Rulesets | ConvertTo-Json -Compress)" }
         if ($full.PSObject.Properties['PackageVersioning']) { 'the file read gives a PackageVersioning' }
-        if (@($full.RemovedSettings).Count -ne 0) { "a file without packageVersioning read as removing $(@($full.RemovedSettings) -join ', ')" }
+        if (@($full.RemovedSettings).Count -ne 0 -or @($full.DecisionFields).Count -ne 0) { "a file without packageVersioning or records read as removing $(@($full.RemovedSettings) -join ', ') and declaring $(@($full.DecisionFields) -join ', ')" }
 
         # A setting an earlier release took is read as that release read it, and refused by the operations that release.
         $versioningRefused = "sets packageVersioning, which Dev-Workflows $((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()) doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file."
@@ -9138,6 +9138,9 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         try { Assert-CurrentProjectFile -Project $full } catch { "a current file was refused by an operation that releases: $($_.Exception.Message)" }
 
+        $declared = ConvertFrom-ProjectFile -Repository 'sample-org/declared' -Text '{ "records": { "decisionFields": ["Legal documents", "Producer\u2019s record"] } }'
+        if ((@($declared.DecisionFields) -join '|') -cne "Legal documents|Producer$([char]0x2019)s record") { "the declared decision fields read as $(@($declared.DecisionFields) -join '|')" }
+
         $listing = { param($Destinations) (@($Destinations) | ForEach-Object { "$($_.Ecosystem) $($_.Kind) $($_.Address)" }) -join ', ' }
         $published = ConvertFrom-ProjectFile -Repository 'sample-org/published' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://localhost:5555/v3/index.json", "https://nuget.pkg.github.com.example.org/v3/index.json", "https://[::1]:5555/v3/index.json"], "npm": ["https://npm.pkg.github.com", "https://LocalHost:4873/", "https://registry.npmjs.org/"] } }'
         $nugetOnly = ConvertFrom-ProjectFile -Repository 'sample-org/nuget' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"] } }'
@@ -9152,12 +9155,20 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
-            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, publishing and release')
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, publishing, release and records')
             # A removed setting is still refused where it's malformed, as the release that took it refused it.
             'another versioning'        = @('{ "packageVersioning": "derived" }', "gives packageVersioning as `"derived`", $malformedVersioning")
             'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', "gives packageVersioning as {`"mode`":`"individual`"}, $malformedVersioning")
             'a versioning as a list'    = @('{ "packageVersioning": ["single"] }', "gives packageVersioning as [`"single`"], $malformedVersioning")
             'a versioning of nothing'   = @('{ "packageVersioning": null }', "gives packageVersioning as null, $malformedVersioning")
+            'an unknown records key'    = @('{ "records": { "requestFields": ["Why"] } }', 'gives records requestFields, where it takes decisionFields.')
+            'records without fields'    = @('{ "records": {} }', "gives records no decisionFields, a list of the fields its decisions give beside the template's.")
+            'an empty list of fields'   = @('{ "records": { "decisionFields": [] } }', "gives records no decisionFields, a list of the fields its decisions give beside the template's.")
+            'a field that is no text'   = @('{ "records": { "decisionFields": [5] } }', 'gives records decisionFields 5, where each is a field')
+            'a field with a colon'      = @('{ "records": { "decisionFields": ["Legal:"] } }', 'gives records decisionFields "Legal:", where each is a field')
+            'a field with two spaces'   = @('{ "records": { "decisionFields": ["Legal  documents"] } }', 'gives records decisionFields "Legal  documents", where each is a field')
+            'a template field'          = @('{ "records": { "decisionFields": ["Why"] } }', "gives records decisionFields Why, which is one of the decision template's own fields.")
+            'a field listed twice'      = @('{ "records": { "decisionFields": ["Legal documents", "Legal documents"] } }', 'lists Legal documents more than once under records decisionFields.')
             'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
             'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')
             'a budget of no minutes'    = @('{ "watcher": { "minutesBudget": 0 } }', "gives watcher a minutesBudget that isn't a count of minutes")
