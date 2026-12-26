@@ -148,7 +148,11 @@ A nightly run of a project at `1.3.0-preview.2`, its 17th run, on December 5, 20
   `tip-build`'s cases do now.
 - **The workflow's shape,** by the gate's reading of each action's metadata as GitHub reads it.
 - **The trial:** a tip build made in two jobs publishes to the trial's GitHub feed, and the pack job's token can't
-  push. The second is proved by a push from the pack job that the feed refuses for its permissions.
+  push. The second is proved by a push from the pack job that the feed refuses for its permissions. The trial ran on
+  December 26, 2026, in run 51936903079 of the trial repository, on its self-hosted runners:
+  - the pack job's push of `DevWorkflowsTests.Core` with its own token got `403 (Forbidden)`;
+  - the publish job pushed `DevWorkflowsTests.Core`, `.Charts` and `.Grid` in that order, and the npm package, and
+    the feed listed each at `1.0.0-0.tip.20261226.2`.
 
 ## Related decisions
 
