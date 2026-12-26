@@ -1100,8 +1100,8 @@ function Read-DecisionRecord {
 
     $all = @(Get-MarkdownSection -Line $Line)
     $repeats = @{}
-    $full = "^Superseded (?:on $script:RecordDatePattern, )?by $script:AnchorLinkPattern$"
-    $partial = "^Superseded in part (?:on $script:RecordDatePattern, )?by ${script:AnchorLinkPattern}: (?<part>\S.*)$"
+    $full = "^Superseded(?: on $script:RecordDatePattern,|, its date not recorded,)? by $script:AnchorLinkPattern$"
+    $partial = "^Superseded in part(?: on $script:RecordDatePattern,|, its date not recorded,)? by ${script:AnchorLinkPattern}: (?<part>\S.*)$"
 
     foreach ($section in $all) {
         $slug = ConvertTo-HeadingSlug -Title $section.Title
@@ -1146,7 +1146,7 @@ function Read-DecisionRecord {
             $segments = [System.Collections.Generic.List[string]]::new()
 
             foreach ($segment in $Matches['inner'] -split ' · ') {
-                if ($segments.Count -gt 0 -and $segments[-1] -cmatch '^Superseded in part ' -and $segment -cnotmatch '^(In force$|Superseded )') {
+                if ($segments.Count -gt 0 -and $segments[-1] -cmatch '^Superseded in part[ ,]' -and $segment -cnotmatch '^(In force$|Superseded[ ,])') {
                     $segments[$segments.Count - 1] = "$($segments[-1]) · $segment"
                 }
                 else {
@@ -1178,7 +1178,7 @@ function Read-DecisionRecord {
                 }
             }
 
-            $earlier = @($segments | Select-Object -SkipLast $taken | Where-Object { $_ -cmatch '^(In force$|Superseded )' })
+            $earlier = @($segments | Select-Object -SkipLast $taken | Where-Object { $_ -cmatch '^(In force$|Superseded[ ,])' })
 
             if (-not $entry.Force) {
                 $entry.Fault = 'its line doesn''t end with its force: In force, Superseded by the entry that replaced it, or Superseded in part by each entry that replaced a part, naming the part'
@@ -2000,7 +2000,7 @@ function Get-RecordFormProblem {
                         }
 
                         if ($inner -cmatch 'Superseded (?:in part )?by ') {
-                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it"
+                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date"
                         }
                     }
 
@@ -2299,8 +2299,9 @@ function Test-DocumentStandard {
       paragraph, wholly emphasized in single asterisks.
       - The lifecycle: an entry's line ends with its force, after " · ": In force; Superseded by [<title>](#<anchor>),
         alone; or one or more Superseded in part by [<title>](#<anchor>): <the part replaced>, joined by " · ".
-        Either superseded form may give "on <Month D, YYYY>, " before "by". An implementation state may come before
-        the force, and an entry gives one force alone.
+        Either superseded form may give " on <Month D, YYYY>," before " by", or ", its date not recorded," where no
+        record gives the date. An implementation state may come before the force, and an entry gives one force
+        alone.
       - Supersession pairs: a replacement gives a bullet "- **Supersedes:**" linking each entry it replaces as
         [<title>](#<anchor>), outside inline code, and "in part" right after its colon makes every link it gives
         partial. A Supersedes bullet links at least one entry. Each superseded entry's force links its replacement,
@@ -2331,10 +2332,11 @@ function Test-DocumentStandard {
         date written Recorded on <Month D, YYYY> where only the day the decision was recorded is known, and
         Decision-maker not recorded in place of Decided by <who> where no record shows who took the decision, each
         date's form with either, an implementation state before the force where the entry gives one, and a
-        superseded force gives its date. Its
-        fields, written "- **<Field>:** …", are among Decision, Why, Alternatives, Applies to, Review and
-        Supersedes, in that order, Supersedes alone repeated, then each field the root's dev-workflows.json declares
-        under records decisionFields, once, in any order. Every entry gives Decision and Why.
+        superseded force gives its date, or its date not recorded where no record gives it. Its fields, written
+        "- **<Field>:** …", are among Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order,
+        Supersedes alone repeated, then each field the root's dev-workflows.json declares under records
+        decisionFields, once, in any order. Every entry gives Decision and Why, its Why "Not recorded." where no
+        record gives the reason.
       - Each request is headed "## <number>. <outcome>", by a number no other request gives, and no table holds
         requests. Its status line reads *<state> · <target>*, the state Open, Planned, In progress, Answered,
         Deferred or Rejected. Its fields, written "- **<Field>** — …", are among Need, Current workaround, Related

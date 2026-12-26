@@ -18,7 +18,10 @@
   each decision's status line and fields, each request's heading, status line and fields, and the roadmap's done rows
   first with each released version's total row. Each problem names its record's line. `Convert-RecordForm` makes the
   mechanical part of the change, layout and labels alone with each released version's missing total row, and returns
-  what's left. A decision may give each field the project's `dev-workflows.json` declares under `records`.
+  what's left. A decision may give each field the project's `dev-workflows.json` declares under `records`. A decision
+  whose supersession date no record gives reads `Superseded, its date not recorded, by` its replacement, or
+  `Superseded in part, its date not recorded, by` each one, and one whose reason none gives reads
+  `- **Why:** Not recorded.`, as [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
   - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
     pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
     project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template

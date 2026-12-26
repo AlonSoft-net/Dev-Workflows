@@ -25,6 +25,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## An unknown supersession date and an unknown reason are written in fixed words
+
+*December 26, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:**
+  - An entry superseded on a date no record gives reads `Superseded, its date not recorded, by <link>`, or
+    `Superseded in part, its date not recorded, by <link>: <the part>`.
+  - An entry whose reason no record gives reads `- **Why:** Not recorded.`
+  - The check accepts both, and [Records](records.md#what-outlives-a-session), the decision template and the record
+    form design state them.
+  - Each project's session writes them only where its records establish nothing, and Dev-Workflows' converter never
+    writes them.
+- **Why:** a record carried over from an older form can lack a supersession's date or a decision's reason. A fixed
+  wording lets every project's record say so the same way and pass the check, without a guessed date or reason.
+- **Alternatives:**
+  - leaving such an entry on the worklist until its session finds the fact, which never ends where no record holds it;
+  - letting each project choose its own wording, which breaks the one standard every project's records keep.
+
 ## Dev-Workflows' changelog keeps the leads a comma ended where they end at the change's subject
 
 *December 26, 2026 · Decided by a session, on [A request's Asked by and a changelog item's comma convert no more](#a-requests-asked-by-and-a-changelog-items-comma-convert-no-more) · Accepted · In force*
@@ -5040,6 +5058,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [An unknown supersession date and an unknown reason are written in fixed words](#an-unknown-supersession-date-and-an-unknown-reason-are-written-in-fixed-words)
 - [Dev-Workflows' changelog keeps the leads a comma ended where they end at the change's subject](#dev-workflows-changelog-keeps-the-leads-a-comma-ended-where-they-end-at-the-changes-subject)
 - [A status line's date is the decision's, or its recording's where the decision's own date is unknown](#a-status-lines-date-is-the-decisions-or-its-recordings-where-the-decisions-own-date-is-unknown)
 - [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row)

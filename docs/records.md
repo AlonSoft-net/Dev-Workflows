@@ -55,6 +55,14 @@ requests are among [the documents](#the-documents) below.
     ```markdown
     *December 5, 2026 · Decided by the maintainer · Accepted · In force*
     ```
+  - Where no record gives a fact, the entry says so in fixed words, which a session writes only where the project's
+    records establish nothing:
+    - an unknown decision date: *Recorded on* the day the decision was recorded, which never stands for the day it
+      was taken or dates a supersession;
+    - an unknown decision-maker: *Decision-maker not recorded*;
+    - an unknown supersession date: *Superseded, its date not recorded, by* its replacement, or *Superseded in part,
+      its date not recorded, by* each replacement with the part it replaced;
+    - an unknown reason: `- **Why:** Not recorded.`
   - The entry's fields follow, each written `- **Decision:** …` or followed by a nested list: Decision and Why, which
     every entry gives, then Alternatives, Applies to, Review and Supersedes, in that order, as the
     [decision template](templates/decisions.md) gives them. A field the project's own rules require of a decision

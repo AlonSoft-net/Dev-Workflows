@@ -67,10 +67,13 @@ the project's readers need after them, such as a catalog, a deployment record or
   which never stands for the day it was taken or dates a supersession. Where no record shows who took the decision,
   `Decision-maker not recorded` stands in place of `Decided by <who>`. Either date goes with either decision-maker.
   The outcome is Accepted, or Rejected for a decision that declined a proposal. The force is `In force`,
-  `Superseded on <date>, by <link>` or `Superseded in part on <date>, by <link>: <the part>`, as now.
+  `Superseded on <date>, by <link>` or `Superseded in part on <date>, by <link>: <the part>`, as now. Where no record
+  gives the date it was superseded, the force reads `Superseded, its date not recorded, by <link>` or
+  `Superseded in part, its date not recorded, by <link>: <the part>`.
 - **Its fields** are among Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, each
-  written `- **Decision:** …` or followed by a nested list. Every entry gives Decision and Why. Supersedes is given
-  once for the entries it replaces in full and once for those it replaces in part, as the check already reads it.
+  written `- **Decision:** …` or followed by a nested list. Every entry gives Decision and Why, which reads
+  `- **Why:** Not recorded.` where no record gives the reason. Supersedes is given once for the entries it replaces
+  in full and once for those it replaces in part, as the check already reads it.
 - **A field the project declares** follows Supersedes, once, where the project's own rules require it of a decision.
   The project names each in `dev-workflows.json`, as `"records": { "decisionFields": ["Legal documents"] }`, which
   `ConvertFrom-ProjectFile` reads and checks as it checks every other key, and the check allows no other field.

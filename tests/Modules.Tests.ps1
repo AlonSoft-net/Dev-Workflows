@@ -10147,7 +10147,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'docs/decisions.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its date Recorded on <Month D, YYYY> where only the day it was recorded is known, and Decision-maker not recorded in place of Decided by <who> where no record shows who took it'
             'docs/decisions.md:9''s entry ''Old line'' gives the field ''Decided'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'docs/decisions.md:5''s entry ''Old line'' gives no Decision, which every entry gives'
-            'docs/decisions.md:14''s entry ''Undated'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it'
+            'docs/decisions.md:14''s entry ''Undated'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date'
             'docs/decisions.md:17''s entry ''Undated'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
             'docs/decisions.md:18''s entry ''Undated'' gives Why out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
             'docs/decisions.md:19''s entry ''Undated'' writes its field Review as ''- Review — dashed.'', where a field is written - **<Field>:** …'
@@ -10158,6 +10158,23 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         )
 
         if (($departures -join "`n") -cne ($expected -join "`n")) { "a decision record's departures gave: $($departures -join ' | ')" }
+    }
+
+    'the record form takes a supersession and a reason no record gives, in the wording that says each isn''t recorded' = {
+        $directory = Join-Path $scratch 'record-form-not-recorded'
+        Write-TestRecordForm -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'docs/decisions.md'), (@(
+                    '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
+                    '## Replacement', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '',
+                    '- **Decision:** a rule.', '- **Why:** a reason.', '- **Supersedes:** [Whole](#whole)', '- **Supersedes:** in part, [Partial](#partial): its scope', '',
+                    '## Whole', '', '*Recorded on December 2, 2026 · Decision-maker not recorded · Accepted · Superseded, its date not recorded, by [Replacement](#replacement)*', '',
+                    '- **Decision:** a rule.', '- **Why:** Not recorded.', '',
+                    '## Partial', '', '*December 1, 2026 · Decided by a session · Accepted · Superseded in part, its date not recorded, by [Replacement](#replacement): its scope*', '',
+                    '- **Decision:** a rule.', '- **Why:** Not recorded.'
+                ) -join "`n"))
+        $problems = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^docs/decisions\.md\b' })
+
+        if ($problems.Count -ne 0) { "a record whose supersession dates and reason aren't recorded gave: $($problems -join ' | ')" }
     }
 
     'the record form allows each field a project''s dev-workflows.json declares for its decisions, after Supersedes and once, and no other field' = {
@@ -10294,7 +10311,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'problem docs/decisions.md:35''s entry ''Forms are typed'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
             'problem docs/decisions.md:40''s entry ''Forms are legal'' gives the status line ''December 3, 2026, by the maintainer, as Forms are typed p...'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its date Recorded on <Month D, YYYY> where only the day it was recorded is known, and Decision-maker not recorded in place of Decided by <who> where no record shows who took it'
             'problem docs/decisions.md:47''s entry ''Forms are free'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
-            'problem docs/decisions.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it'
+            'problem docs/decisions.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date'
             'problem docs/requests.md:12''s request 2 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
             'problem docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
         )
@@ -10349,7 +10366,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
 
         $table = 'problem docs/requests.md:5 holds requests as a table''s rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>'
-        $left = 'problem docs/decisions.md:15''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it | problem docs/decisions.md:22''s entry ''Forms are old'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
+        $left = 'problem docs/decisions.md:15''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date | problem docs/decisions.md:22''s entry ''Forms are old'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
 
         if ($status -cne '*December 1, 2026 · Decided by a session · Accepted · Superseded in part by [Forms are checked](#forms-are-checked): their fields*') { "the undated supersession in part was converted to: $status" }
         if ($converting.Count -gt 0) { "the conversion wrote errors: $($converting -join ' | ')" }
@@ -10747,7 +10764,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         '## Forms are installed', '', '*December 1, 2026 · Decision-maker not recorded · In force*', '', '- **Decision:** forms are installed.', '- **Why:** packages.', '- **Review:** Introduced in `1.0.0`. `npm` confirmed it.', '',
         '## Forms are branched', '', '*November 30, 2026 · Decision-maker not recorded · In force*', '', '- **Decision:** forms are branched.', '- **Why:** branches.', '- **Review:** Introduced in `1.0.0`. dev/next confirmed it.'
         $outcome = ' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
-        $expectedWorklist = "docs/decisions.md:7's entry 'Forms are checked'$outcome | docs/decisions.md:15's entry 'Forms are typed'$outcome | docs/decisions.md:22's entry 'Forms are listed'$outcome | docs/decisions.md:22's entry 'Forms are listed' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it" +
+        $expectedWorklist = "docs/decisions.md:7's entry 'Forms are checked'$outcome | docs/decisions.md:15's entry 'Forms are typed'$outcome | docs/decisions.md:22's entry 'Forms are listed'$outcome | docs/decisions.md:22's entry 'Forms are listed' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date" +
             " | docs/decisions.md:37's entry 'Forms are versioned'$outcome | docs/decisions.md:45's entry 'Forms are installed'$outcome | docs/decisions.md:53's entry 'Forms are branched'$outcome"
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
