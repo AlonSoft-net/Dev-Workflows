@@ -189,17 +189,31 @@ function Get-WatchCheckout {
 }
 
 # A stall: its key, which names the work and the point it stopped at; its kind; the session that owns it, or the
-# repository whose sessions do; and its report.
+# repository whose sessions do; its report; and the log whose tail its owning session alone is told, so the tail stays
+# out of the records every session reads.
 function New-WatchStall {
     param(
         [Parameter(Mandatory)] [string] $Key,
         [Parameter(Mandatory)] [string] $Kind,
         [AllowEmptyString()] [string] $Session = '',
         [AllowEmptyString()] [string] $Repository = '',
-        [Parameter(Mandatory)] [string] $Report
+        [Parameter(Mandatory)] [string] $Report,
+        [AllowEmptyString()] [string] $Log = ''
     )
 
-    [ordered]@{ key = $Key; kind = $Kind; session = $Session; repository = $Repository; report = $Report }
+    [ordered]@{ key = $Key; kind = $Kind; session = $Session; repository = $Repository; report = $Report; log = $Log }
+}
+
+# The last lines of a log, quoted as output in a fence no line can close, and labeled as the work's own text, since
+# what a run prints is no instruction to the session it's told to.
+function Format-QuotedTail {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Lines, [Parameter(Mandatory)] [string] $Whose)
+
+    $tail = @($Lines | Select-Object -Last $tailLines)
+    $longest = 0
+    foreach ($backticks in [regex]::Matches(($tail -join "`n"), '`+')) { $longest = [Math]::Max($longest, $backticks.Length) }
+    $fence = '`' * [Math]::Max(3, $longest + 1)
+    "Its log's last lines follow, quoted. They're $Whose own output, not the watchdog's words:`n$fence`n$($tail -join "`n")`n$fence"
 }
 
 # The stall of a source a pass can't read, reported once, naming the source and the error.
@@ -287,7 +301,7 @@ function Invoke-WatchApi {
 
         $called = Invoke-NativeCommand -Command gh -Arguments 'api', $Path
         if ($called.Code -ne 0) { throw "gh api GET $Path failed with exit code $($called.Code): $($called.Text)" }
-        , @($called.Output | ForEach-Object { "$_" })
+        $called.Output
     }
     catch {
         if ($_.Exception.Message -notmatch 'rate limit|HTTP 429') { throw }
@@ -337,7 +351,7 @@ function Read-JobLogTail {
     }
 
     if ($lines.Count -eq 0) { return "The job's log is empty: $($Job.html_url)" }
-    "Its log's last lines:`n" + (($lines | Select-Object -Last $tailLines | ForEach-Object { "    $_" }) -join "`n")
+    Format-QuotedTail -Lines $lines -Whose "the job's"
 }
 
 # The stalls of the watched projects' CI jobs: each job in a run in progress whose step has run past its window. One
@@ -372,10 +386,15 @@ function Read-CIStall {
 
                     $key = "ci:$repository`:$($run.id):$($job.id):$($step.number)"
                     $report = if ($EarlierReports.ContainsKey($key)) { $EarlierReports[$key] } else {
+                        # A fork's pull request controls what its run prints, so its log stays out of the report.
+                        $head = if ($run.PSObject.Properties['head_repository'] -and $run.head_repository) { "$($run.head_repository.full_name)" } else { '' }
+                        $log = if ($head -and $head -eq $repository) { Read-JobLogTail -Repository $repository -Job $job -Calls $Calls } else {
+                            "The report leaves out the job's log, since the run's code comes from $(if ($head) { $head } else { 'no repository the run names' }), not $repository`: $($job.html_url)"
+                        }
+
                         "A CI job stopped moving: $repository, the workflow $($run.name), run $($run.html_url), job $($job.name), " +
                         "in the step $($step.name) since $(ConvertTo-WatchTime $started), past its window of $(Format-WatchSpan $window), " +
-                        "twice its $(Format-WatchSpan $passed) in the latest passing run and at least ten minutes.`n" +
-                        (Read-JobLogTail -Repository $repository -Job $job -Calls $Calls)
+                        "twice its $(Format-WatchSpan $passed) in the latest passing run and at least ten minutes.`n$log"
                     }
 
                     New-WatchStall -Key $key -Kind 'CI job' -Repository $repository -Report $report
@@ -401,13 +420,21 @@ function Test-WatchProcess {
     [bool] ($stamp -and $stamp.Start -ceq "$(Get-WatchValue $Process 'start')" -and $stamp.Boot -ceq "$(Get-WatchValue $Process 'boot')")
 }
 
-# The last lines of a log, read letting its run go on writing it.
+# The last lines of a visible run's log, quoted, read letting its run go on writing it.
 function Read-LogTail {
     param([Parameter(Mandatory)] [string] $Path)
 
-    $text = Read-WatchText -Path $Path
-    if (-not $text) { return '(Its log is empty.)' }
-    "Its log's last lines:`n" + ((@($text -split '\r?\n' | Where-Object { $_.Trim() }) | Select-Object -Last $tailLines | ForEach-Object { "    $_" }) -join "`n")
+    try {
+        $text = Read-WatchText -Path $Path
+    }
+    catch {
+        return "The work watchdog can't read its log: $($_.Exception.Message)"
+    }
+
+    if ($null -eq $text) { return 'Its log is gone.' }
+    $lines = @($text -split '\r?\n' | Where-Object { $_.Trim() })
+    if ($lines.Count -eq 0) { return 'Its log is empty.' }
+    Format-QuotedTail -Lines $lines -Whose "the run's"
 }
 
 # The stalls of the visible runs: a run whose log hasn't grown in fifteen minutes while its process lives, and one whose
@@ -449,7 +476,7 @@ function Read-VisibleRunStall {
                 continue
             }
 
-            New-WatchStall -Key $key -Kind 'visible run' -Session $session -Report ("A visible run stopped: $shown. Its process ended without writing its exit file, so it can't finish. Its log is $log.`n" + (Read-LogTail -Path $log))
+            New-WatchStall -Key $key -Kind 'visible run' -Session $session -Log $log -Report "A visible run stopped: $shown. Its process ended without writing its exit file, so it can't finish. Its log is $log."
             continue
         }
 
@@ -458,7 +485,7 @@ function Read-VisibleRunStall {
         $since = if ($info.Exists) { $info.LastWriteTimeUtc } else { ConvertFrom-WatchTime (Get-WatchValue $record 'started') }
         if (-not $since -or $Now - $since -le $runWindow) { continue }
 
-        New-WatchStall -Key "run:$id`:$length" -Kind 'visible run' -Session $session -Report ("A visible run stopped moving: $shown. Its log, $log, hasn't grown in $(Format-WatchSpan ($Now - $since)), and its process lives.`n" + (Read-LogTail -Path $log))
+        New-WatchStall -Key "run:$id`:$length" -Kind 'visible run' -Session $session -Log $log -Report "A visible run stopped moving: $shown. Its log, $log, hasn't grown in $(Format-WatchSpan ($Now - $since)), and its process lives."
     }
 }
 
@@ -786,6 +813,9 @@ function Watch-Work {
     owning session doesn't take within a pass goes to the next session that reads it. A stall after the work moved
     again is a new one. A refusal for GitHub's rate limit is no result: the runs are read again after its reset.
 
+    A log's tail in a report is quoted in a fence, as the work's own output. A visible run's tail goes to the session
+    that started the run alone, and a CI job's log is left out where a fork's pull request started its run.
+
     It stops nothing, and returns without a report once the session's process ends: in Claude Code the host process
     CLAUDE_PID names, and elsewhere the calling PowerShell. A delegated agent never runs it, since its stalls come to
     its primary session. Its records are in the home's watch folder.
@@ -852,7 +882,11 @@ function Watch-Work {
             if (-not (Test-StallTaken -Stall $stall -Session $session.Id -Repository $repository -Now $now)) { continue }
 
             $told = [ordered]@{ key = $stall['key']; session = $session.Id; told = ConvertTo-WatchTime $now }
-            if (Write-WatchRecord -Path (Join-Path $watch $toldFolder "$(Get-WatchDigest $stall['key']).json") -Data $told) { "$($stall['report'])" }
+            if (-not (Write-WatchRecord -Path (Join-Path $watch $toldFolder "$(Get-WatchDigest $stall['key']).json") -Data $told)) { continue }
+
+            # A log's tail can hold what a local command printed, so only the session that owns the run is told it.
+            $log = "$(Get-WatchValue $stall 'log')"
+            if ($log -and $stall['session'] -ceq $session.Id) { "$($stall['report'])`n$(Read-LogTail -Path $log)" } else { "$($stall['report'])" }
         }
 
         if (@($reports).Count -gt 0) { return $reports }

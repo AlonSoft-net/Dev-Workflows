@@ -75,14 +75,18 @@ whichever session's `Watch-Work` runs it, and a refusal for the limit read as no
 
 ### What a stall says
 
-The report says where the work stopped and what it was doing:
+The report says where the work stopped and what it was doing. A log's tail in it is quoted in a fence longer than
+any run of backticks in the tail, and labeled as the work's own output, not the watchdog's words:
 
 - **A CI job:** its project, workflow, run and job, the step it's in, how long it's been there against its window, and
   its link. GitHub answers HTTP 404 for the log of a job still running, so the report says GitHub serves the log once
   the job ends. Where GitHub serves it, the report gives its tail. Any other failure to read it is named, with gh's
-  text, and a refusal for the rate limit is no result, as a refusal of the runs is.
-- **A visible run:** its project and title, how long its log has been still, its log's last lines, and whether its
-  process lives.
+  text, and a refusal for the rate limit is no result, as a refusal of the runs is. The report leaves out the log of a
+  run whose head repository isn't the watched one, as a fork's pull request starts, since that code controls its log.
+- **A visible run:** its project and title, how long its log has been still, its log's path, and whether its process
+  lives. The session that started the run is told its log's last lines too. The latest pass, which every session
+  reads, never holds them, since a local command may print a secret, so a session the stall is handed over to gets
+  the path alone.
 - **An agent:** its session, its description, how long its transcript has been still, and the tool call it's in.
 - **A wait:** the peer, the question and how long it's been asked.
 
