@@ -3893,8 +3893,9 @@ function Get-RepositoryRelativePath {
 # it's relative, from the document's folder or from the root as /<path>, or where it addresses the repository on GitHub
 # at a branch. A link at a release's tag, v<version>, keeps the path the tag holds, but at the release the root's
 # VERSION names, which is being made, and so does one at a commit. A link in code is text. Gives the lines, each
-# rewrite as line <number>: <target> to <target>, and each line that names a moved record's old path outside a link's
-# target, with the path it names.
+# rewrite as line <number>: <target> to <target>, each line that names a moved record's old path outside a link's
+# target, with the path it names, and each line whose link into the repository keeps a moved record's old path at a
+# tag or a commit, with the path and the ref.
 function Update-MovedRecordLink {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
@@ -3910,8 +3911,23 @@ function Update-MovedRecordLink {
     $lines = [string[]] @($Line)
     $rewrites = [System.Collections.Generic.List[string]]::new()
     $mentions = [System.Collections.Generic.List[object]]::new()
+    $kept = [System.Collections.Generic.List[object]]::new()
     $prose = [System.Collections.Generic.HashSet[int]]::new([int[]] @(Get-ProseLineIndex -Line $lines))
     $mentionPattern = "(?<![\w.-])(?<path>$(@($Move.Keys | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
+
+    # A ref that holds the path it was given: a release's tag other than the one being made, or a commit.
+    $isFixed = { param([string] $ref) ($ref -cmatch '^v\d' -and $ref -cne $Release) -or $ref -cmatch '^[0-9a-f]{7,40}$' }
+
+    # The moved record's old path and the ref a link into the repository keeps it at, or nothing.
+    $keptAt = {
+        param([string] $target)
+
+        $own = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
+        if (-not $own.Success -or -not $Repository -or $own.Groups['repository'].Value -ine $Repository) { return }
+
+        $path = [uri]::UnescapeDataString($own.Groups['path'].Value)
+        if ((& $isFixed $own.Groups['ref'].Value) -and $Move.Contains($path)) { [pscustomobject]@{ Path = $path; Ref = $own.Groups['ref'].Value } }
+    }
 
     # The target a link gives, rewritten, or the same where nothing moves for it.
     $rewrite = {
@@ -3920,11 +3936,9 @@ function Update-MovedRecordLink {
         $own = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
 
         if ($own.Success) {
-            $ref = $own.Groups['ref'].Value
             $path = $own.Groups['path']
-            $isFixed = ($ref -cmatch '^v\d' -and $ref -cne $Release) -or $ref -cmatch '^[0-9a-f]{7,40}$'
 
-            if (-not $Repository -or $own.Groups['repository'].Value -ine $Repository -or $isFixed -or -not $Move.Contains([uri]::UnescapeDataString($path.Value))) {
+            if (-not $Repository -or $own.Groups['repository'].Value -ine $Repository -or (& $isFixed $own.Groups['ref'].Value) -or -not $Move.Contains([uri]::UnescapeDataString($path.Value))) {
                 return $target
             }
 
@@ -3974,6 +3988,8 @@ function Update-MovedRecordLink {
             $old = $text.Substring($span.Index, $span.Length)
             $decodedOld = if ($old.Contains('&')) { [System.Net.WebUtility]::HtmlDecode($old) } else { $old }
             $new = & $rewrite $decodedOld
+            $at = & $keptAt $decodedOld
+            if ($at) { $kept.Add([pscustomobject]@{ Line = $index + 1; Path = $at.Path; Ref = $at.Ref }) }
 
             if (-not [string]::Equals($new, $decodedOld, [System.StringComparison]::Ordinal)) {
                 $text = $text.Substring(0, $span.Index) + $new + $text.Substring($span.Index + $span.Length)
@@ -3991,7 +4007,7 @@ function Update-MovedRecordLink {
         }
     }
 
-    [pscustomobject]@{ Lines = $lines; Rewrites = @($rewrites); Mentions = @($mentions) }
+    [pscustomobject]@{ Lines = $lines; Rewrites = @($rewrites); Mentions = @($mentions); Kept = @($kept) }
 }
 
 # A document's text, read strictly as UTF-8: its lines, its line ending and whether it opens with a byte order mark, or
@@ -4043,12 +4059,12 @@ function Convert-RecordForm {
       docs/decisions.md and docs/requests.md. Every link to either in the repository's documents points there, its
       anchor kept: a relative link, from any folder or from the root as /<path>, and one into the repository's
       address on GitHub at a branch or at the release the root's VERSION names, which is being made. A link at another
-      release's tag or at a commit stays, as does one in code, and the moved records' own links point from docs. Each
-      mention of an old path outside a link's target, a link's text among them, is on the worklist, in a document
-      and in every other text file git doesn't ignore, which stays as it is; a file holding a NUL is binary and left
-      out. A record the root holds at both paths is refused, naming both, and neither is written. Each move and
-      each rewrite of the links to it is confirmed before anything is written, and one declined, as at -Confirm, leaves
-      every file as it is.
+      release's tag or at a commit stays, since the ref holds the old path, and is on the worklist. A link in code
+      stays too, and the moved records' own links point from docs. Each mention of an old path outside a link's
+      target, a link's text among them, is on the worklist, in a document and in every other text file git doesn't
+      ignore, which stays as it is; a file holding a NUL is binary and left out. A record the root holds at both paths
+      is refused, naming both, and neither is written. Each move and each rewrite of the links to it is confirmed
+      before anything is written, and one declined, as at -Confirm, leaves every file as it is.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4292,13 +4308,16 @@ function Convert-RecordForm {
     # Each mention of a moved record's old path outside a link's target, in the records as converted and in every
     # other document.
     if ($move.Count -gt 0) {
-        $mentioned = @(foreach ($to in $relinked.Keys) {
-                $mentions = if ($converted.Contains($to)) { (Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move).Mentions } else { $relinked[$to].Update.Mentions }
-                foreach ($mention in $mentions) { [pscustomobject]@{ Document = $to; Line = $mention.Line; Path = $mention.Path } }
-            })
+        foreach ($to in $relinked.Keys) {
+            $update = if ($converted.Contains($to)) { Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move -Repository $repositoryName -Release $release } else { $relinked[$to].Update }
 
-        foreach ($mention in $mentioned) {
-            $notes.Add("$($mention.Document):$($mention.Line) names $($mention.Path) outside a link's target, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
+            foreach ($mention in $update.Mentions) {
+                $notes.Add("$to`:$($mention.Line) names $($mention.Path) outside a link's target, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
+            }
+
+            foreach ($link in $update.Kept) {
+                $notes.Add("$to`:$($link.Line) links to $($link.Path) at $($link.Ref), which stays, since $($link.Ref) holds it there, where $($script:MovedRecord[$link.Path].Record) is now $($move[$link.Path]), for its session to point there or keep")
+            }
         }
 
         # Each other text file that names an old path, a file holding a NUL read as binary and left out. Only a session

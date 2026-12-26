@@ -10503,7 +10503,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'VERSION' '2.0.0'
         & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Forms are checked', '',
         '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked, as [the design](docs/accepted/form-design.md) and [the request](REQUESTS.md#1-a-form) say.',
-        '- **Why:** `DECISIONS.md` held it.'
+        '- **Why:** `DECISIONS.md` held it.', '- **Review:** approved, as [the first release](https://github.com/sample-org/sample/blob/v1.0.0/DECISIONS.md) shows.'
         & $write 'REQUESTS.md' '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '## 1. A form', '', '*Open · Unscheduled*', '', '- **Need** — a form, as [decided](DECISIONS.md#forms-are-checked).'
         & $write 'docs/accepted/form-design.md' '# Form design', '', 'From [its decision](../../DECISIONS.md#forms-are-checked).'
         & $write 'notes/links.md' '# Links', '',
@@ -10524,6 +10524,8 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         'The record was REQUESTS.md, as `[code](../DECISIONS.md)` shows.', '[DECISIONS.md](../docs/decisions.md) holds them.'
         $expectedNotes = @(
             'docs/decisions.md:10 names DECISIONS.md outside a link''s target, where the decision record is now docs/decisions.md'
+            'docs/decisions.md:11 links to DECISIONS.md at v1.0.0, which stays, since v1.0.0 holds it there, where the decision record is now docs/decisions.md, for its session to point there or keep'
+            'notes/links.md:3 links to DECISIONS.md at v1.0.0, which stays, since v1.0.0 holds it there, where the decision record is now docs/decisions.md, for its session to point there or keep'
             'notes/links.md:8 names REQUESTS.md outside a link''s target, where the record of requests is now docs/requests.md'
             'notes/links.md:8 names DECISIONS.md outside a link''s target, where the decision record is now docs/decisions.md'
             'notes/links.md:9 names DECISIONS.md outside a link''s target, where the decision record is now docs/decisions.md'
