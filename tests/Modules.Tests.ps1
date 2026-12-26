@@ -10238,6 +10238,224 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ((@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne "note REQUESTS.md:1 is left as it is: converting it would change the words of its opening | $table") { "the refused conversion's worklist was: $(@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
     }
 
+    'Convert-RecordForm keeps a Kind''s qualifier as the entry writes it, its links, code and emphasis included, and refuses a rewrite that loses a link''s target there' = {
+        $directory = Join-Path $scratch 'record-convert-kind'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+        $kind = '- **Kind:** Contracts, beside DOMQL''s [D121](https://example.org/decisions.md#d121), the `kind` field and **its** rule.'
+        $record = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Contracts](#contracts) |', '',
+        '## Decisions by area', '', '### Contracts', '', '- [Forms are checked](#forms-are-checked)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '',
+        $kind, '- **Decision:** forms are checked.', '- **Why:** a reason.'
+        $path = Join-Path $directory 'DECISIONS.md'
+        [System.IO.File]::WriteAllText($path, ($record -join "`n"))
+
+        $failures = @()
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $converted = [System.IO.File]::ReadAllLines($path)[20]
+
+        # A rewrite that keeps a link's text and drops its target, in place of the decision record's own.
+        [System.IO.File]::WriteAllText($path, ($record -join "`n"))
+        $rewrite = & $documents { $script:RecordRewrite['DECISIONS.md'] }
+        & $documents { $script:RecordRewrite['DECISIONS.md'] = { param($Line, $Context) $Context.Change.Add('a target lost'); @($Line | ForEach-Object { $_ -replace '\[D121\]\([^)]*\)', 'D121' }) } }
+
+        try {
+            $refusals = @()
+            $null = @(Convert-RecordForm -Path $directory -ErrorVariable refusals 2>$null)
+        }
+        finally {
+            & $documents { param($kept) $script:RecordRewrite['DECISIONS.md'] = $kept } $rewrite
+        }
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if ($converted -cne '- **Kind:** beside DOMQL''s [D121](https://example.org/decisions.md#d121), the `kind` field and **its** rule.') { "the Kind's qualifier was converted to: $converted" }
+        if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves DECISIONS.md as it is, since converting it would change the words of ''Forms are checked'', losing https, example, org, decisions, md, d121*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
+    }
+
+    'Convert-RecordForm ends a bold lead only at a separator before a space, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
+        $directory = Join-Path $scratch 'record-convert-lead'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+        $path = Join-Path $directory 'CHANGELOG.md'
+        [System.IO.File]::WriteAllText($path, (@('# Changelog', '', '**Sample** keeps its changes here.', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '',
+                    '- Lists past 1,280 entries and deeper than 1,000 levels, at once.', '- Runs at 10:30 from https://example.org/a, daily.', '- **Migration:** run the command again.') -join "`n"))
+
+        $failures = @()
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $converted = [System.IO.File]::ReadAllLines($path)
+        $changes = & $documents {
+            $change = [System.Collections.Generic.List[string]]::new()
+            $null = Update-NavigationLine -Name 'CHANGELOG.md' -Line @('# Changelog', '', '**Sample** keeps its changes here.') -Default $script:NavigationDefault['CHANGELOG.md'] -Change $change
+            @($change)
+        }
+
+        $expected = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '**Sample** keeps its changes here.', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '',
+        '- **Lists past 1,280 entries and deeper than 1,000 levels,** at once.', '- **Runs at 10:30 from https://example.org/a,** daily.', '- **Migration:** run the command again.'
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (($converted -join "`n") -cne ($expected -join "`n")) { "the changelog was converted to: $($converted -join ' | ')" }
+        if (($changes -join ' | ') -cne 'line 3: the template''s navigation line, before the text there') { "the navigation line put before the text was described as: $($changes -join ' | ')" }
+    }
+
+    'Convert-RecordForm takes a -WhatIf the preference gives, from the session and from a script pwsh -File runs with -WhatIf' = {
+        $directory = Join-Path $scratch 'record-convert-whatif'
+        Write-TestEarlierRecord -Path $directory
+        $path = Join-Path $directory 'DECISIONS.md'
+        $given = [System.IO.File]::ReadAllText($path)
+
+        $kept = $global:WhatIfPreference
+        try {
+            $global:WhatIfPreference = $true
+            $null = @(Convert-RecordForm -Path $directory)
+        }
+        finally {
+            $global:WhatIfPreference = $kept
+        }
+
+        if ([System.IO.File]::ReadAllText($path) -cne $given) { 'Convert-RecordForm wrote under the session''s WhatIfPreference' }
+
+        $probe = Join-Path $scratch 'record-convert-whatif-script' 'Convert-Described.ps1'
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $probe)
+        [System.IO.File]::WriteAllText($probe, @'
+[CmdletBinding(SupportsShouldProcess)]
+param([Parameter(Mandatory)] [string] $Module, [Parameter(Mandatory)] [string] $Directory)
+Import-Module $Module
+$null = @(Convert-RecordForm -Path $Directory)
+'@)
+        $null = @(& $pwsh -NoProfile -NonInteractive -File $probe -Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Directory $directory -WhatIf 2>&1)
+        if ($LASTEXITCODE -ne 0) { "the described run ended with exit code $LASTEXITCODE" }
+        if ([System.IO.File]::ReadAllText($path) -cne $given) { 'Convert-RecordForm wrote under a script''s -WhatIf' }
+    }
+
+    'Convert-RecordForm leaves a record that isn''t UTF-8 as it is, naming its line, keeps a byte order mark and line endings, refuses a root that isn''t a folder and says where it finds no record' = {
+        $directory = Join-Path $scratch 'record-convert-bytes'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $decisions = Join-Path $directory 'DECISIONS.md'
+        $invalid = [byte[]] (@([System.Text.Encoding]::UTF8.GetBytes("# Decisions`n`nA r")) + @(0xFF, 0xFE) + @([System.Text.Encoding]::UTF8.GetBytes("cord.`n")))
+        [System.IO.File]::WriteAllBytes($decisions, $invalid)
+        $changelog = Join-Path $directory 'CHANGELOG.md'
+        $text = (@('# Changelog', '', '[Roadmap](docs/roadmap.md)', '', '## `1.0.0`', '', '*December 1, 2026*', '', '### Fixed issues', '', '- **A form** works.') -join "`r`n") + "`r`n"
+        [System.IO.File]::WriteAllBytes($changelog, [byte[]] (@(0xEF, 0xBB, 0xBF) + @([System.Text.Encoding]::UTF8.GetBytes($text))))
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures 2>$null)
+        $written = [System.IO.File]::ReadAllBytes($changelog)
+        $expected = [byte[]] (@(0xEF, 0xBB, 0xBF) + @([System.Text.Encoding]::UTF8.GetBytes(($text -replace '\[Roadmap\]\(docs/roadmap\.md\)', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)'))))
+
+        $missing = Join-Path $scratch 'record-convert-missing'
+        $refusal = try { $null = Convert-RecordForm -Path $missing; '' } catch { $_.Exception.Message }
+        $empty = Join-Path $scratch 'record-convert-empty'
+        $null = New-Item -ItemType Directory -Force -Path $empty
+        $warnings = @()
+        $none = @(Convert-RecordForm -Path $empty -WarningVariable warnings 3>$null)
+
+        if (($failures -join ' | ') -cne 'Convert-RecordForm leaves DECISIONS.md as it is, since its line 3 isn''t UTF-8') { "a record that isn't UTF-8 gave: $($failures -join ' | ')" }
+        if (-not [System.Linq.Enumerable]::SequenceEqual([byte[]] [System.IO.File]::ReadAllBytes($decisions), $invalid)) { 'the record that isn''t UTF-8 was written' }
+        if (@($worklist | Where-Object { $_.Kind -ceq 'note' -and $_.Departure -ceq 'DECISIONS.md:3 is left as it is: the line isn''t UTF-8' }).Count -ne 1) { "the worklist was: $(@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
+        if (-not [System.Linq.Enumerable]::SequenceEqual($written, $expected)) { "the changelog with its byte order mark and CRLF was written as: $([System.Text.Encoding]::UTF8.GetString($written) -replace "`r", '\r' -replace "`n", '\n')" }
+        if ($refusal -cne "Convert-RecordForm converts the records of a repository's root, and $missing isn't a folder") { "a root that isn't a folder gave: $refusal" }
+        if ($none.Count -gt 0 -or ($warnings -join ' | ') -cne "Convert-RecordForm finds none of the five root records at $empty, README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md or docs/roadmap.md, so it converts nothing") { "a root with no record gave: $($warnings -join ' | ')" }
+    }
+
+    'Convert-RecordForm writes every record it converts before it names each it refuses, under -ErrorAction Stop too, and refuses a rewrite that loses an explicit id' = {
+        $directory = Join-Path $scratch 'record-convert-stop'
+        Write-TestEarlierRecord -Path $directory
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+        $read = { param($name) [System.IO.File]::ReadAllText((Join-Path $directory $name)) }
+        $given = @{}
+        foreach ($name in 'CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md', 'docs/roadmap.md') { $given[$name] = & $read $name }
+
+        # Rewrites that lose a word, in place of the decision record's and the record of requests' own.
+        $kept = & $documents { @{ Decisions = $script:RecordRewrite['DECISIONS.md']; Requests = $script:RecordRewrite['REQUESTS.md'] } }
+        & $documents {
+            $script:RecordRewrite['DECISIONS.md'] = { param($Line, $Context) $Context.Change.Add('a word lost'); @($Line | ForEach-Object { $_ -replace ' typed', '' }) }
+            $script:RecordRewrite['REQUESTS.md'] = { param($Line, $Context) $Context.Change.Add('a word lost'); @($Line | ForEach-Object { $_ -replace ' checked', '' }) }
+        }
+
+        try {
+            $stopped = try { $null = Convert-RecordForm -Path $directory -ErrorAction Stop; '' } catch { $_.Exception.Message }
+            $written = @{}
+            foreach ($name in $given.Keys) { $written[$name] = & $read $name; [System.IO.File]::WriteAllText((Join-Path $directory $name), $given[$name]) }
+
+            # A rewrite that drops an explicit id, in place of the record of requests' own, the decision record's its own.
+            & $documents { param($kept) $script:RecordRewrite['DECISIONS.md'] = $kept.Decisions } $kept
+            & $documents { $script:RecordRewrite['REQUESTS.md'] = { param($Line, $Context) $Context.Change.Add('an id lost'); @($Line | Where-Object { $_ -cne '<a id="r2-a-form-is-checked"></a>' }) } }
+            [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), ((& $read 'REQUESTS.md') -replace '## R2\.', "<a id=`"r2-a-form-is-checked`"></a>`n`n## R2."))
+            $idLost = @()
+            $null = @(Convert-RecordForm -Path $directory -ErrorVariable idLost 2>$null)
+        }
+        finally {
+            & $documents { param($kept) $script:RecordRewrite['DECISIONS.md'] = $kept.Decisions; $script:RecordRewrite['REQUESTS.md'] = $kept.Requests } $kept
+        }
+
+        foreach ($name in 'CHANGELOG.md', 'docs/roadmap.md') {
+            if ($written[$name] -ceq $given[$name]) { "$name wasn't converted beside the records refused under -ErrorAction Stop" }
+        }
+
+        foreach ($name in 'DECISIONS.md', 'REQUESTS.md') {
+            if ($written[$name] -cne $given[$name]) { "$name was written, though refused" }
+        }
+
+        $expectedStop = "Convert-RecordForm leaves DECISIONS.md as it is, since converting it would change the words of 'Decisions by area', losing typed, and of 2 other parts`nConvert-RecordForm leaves REQUESTS.md as it is, since converting it would change the words of '2 A form is checked', losing checked"
+
+        if ($stopped -cne $expectedStop) { "the refusals under -ErrorAction Stop gave: $($stopped -replace "`n", ' | ')" }
+        if (($idLost -join ' | ') -notlike 'Convert-RecordForm leaves REQUESTS.md as it is, since converting it would change the words of its id #r2-a-form-is-checked*') { "the rewrite that lost an explicit id gave: $($idLost -join ' | ')" }
+    }
+
+    'Convert-RecordForm reads the decision fields a copy''s dev-workflows.json declares for the repository given, orders an entry before the next one''s explicit id, and gives a roadmap with no release yet' = {
+        $directory = Join-Path $scratch 'record-convert-declared'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'dev-workflows.json' '{ "records": { "decisionFields": ["Legal documents"] } }'
+        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+        '## Forms are legal', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Why:** a law.', '- **Legal documents:** the privacy notice.', '- **Decision:** forms are legal.', '',
+        '<a id="d2"></a>', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Accepted · In force*', '', '- **Why:** nothing checked them.', '- **Decision:** forms are free.'
+        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '## `0.1.0`', '', '*Unreleased*', '', '### Added features', '', '- **A form** is new.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', 'The project starts.', '', '## Progress', '', 'None.'
+
+        $refusal = try { $null = Convert-RecordForm -Path $directory -WhatIf; '' } catch { $_.Exception.Message }
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $decisions = [System.IO.File]::ReadAllLines((Join-Path $directory 'DECISIONS.md'))
+        $roadmap = [System.IO.File]::ReadAllLines((Join-Path $directory 'docs' 'roadmap.md'))
+
+        $expected = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+        '## Forms are legal', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '- **Legal documents:** the privacy notice.', '',
+        '<a id="d2"></a>', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Accepted · In force*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
+
+        if (-not $refusal.Contains('neither the repository given nor the root''s origin names the repository they''re read for')) { "a copy given no repository gave: $refusal" }
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (($decisions -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($decisions -join ' | ')" }
+        if (@($worklist | Where-Object Record -CEQ 'DECISIONS.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object Departure) -join ' | ')" }
+        if ($roadmap[2] -cne 'No release yet · **On dev** [`0.1.0`](../CHANGELOG.md#010) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)') { "the roadmap's navigation line was: $($roadmap[2])" }
+    }
+
+    'Convert-RecordForm writes a status line no record shows the decision-maker of in the template''s form, what it says of the release and the confirmation in its Review' = {
+        $directory = Join-Path $scratch 'record-convert-unrecorded'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $path = Join-Path $directory 'DECISIONS.md'
+        [System.IO.File]::WriteAllText($path, (@('# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+                    '## Forms are checked', '', '*December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Reasons confirmed by the maintainer', 'on December 13, 2026 · In force*', '',
+                    '- **Decided:** forms are checked.', '- **Why:** a reason.', '',
+                    '## Forms are typed', '', '*Recorded on December 6, 2026 · Original decision-maker unrecorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
+                    '## Forms are listed', '', '*December 4, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · Superseded by [Forms are checked](#forms-are-checked)*', '',
+                    '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** approved with its list.') -join "`n"))
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $converted = [System.IO.File]::ReadAllLines($path)
+
+        $expected = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+        '## Forms are checked', '', '*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*', '',
+        '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Review:** Introduced in `1.0.0-preview.9`. Reasons confirmed by the maintainer on December 13, 2026.', '',
+        '## Forms are typed', '', '*December 6, 2026 · Decided by an unrecorded decision-maker · Accepted · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
+        '## Forms are listed', '', '*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 5, 2026, by [Forms are checked](#forms-are-checked)*', '',
+        '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. approved with its list.'
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (($converted -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($converted -join ' | ')" }
+        if (@($worklist | Where-Object Record -CEQ 'DECISIONS.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object Departure) -join ' | ')" }
+    }
+
     'the record form reads a table within a request''s field as the field''s, and a table of requests as a departure' = {
         $directory = Join-Path $scratch 'record-form-request-table'
         Write-TestRecordForm -Path $directory

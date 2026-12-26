@@ -20,9 +20,11 @@
     project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template
     form`, made with the released command: `Convert-RecordForm -Path . -WhatIf` lists each change,
     `Convert-RecordForm -Path .` makes them, and the session does each item of the worklist it returns by hand. A
-    project whose decisions give a field of their own adds `"records": { "decisionFields": [...] }` to
-    `dev-workflows.json` in the take's commit, `build: take Dev-Workflows 1.0.0-rc.7`, since `1.0.0-rc.6` refuses
-    `records`. The converted records, the declared field's entries included, go in the conversion's commit.
+    project whose decisions give a field of their own gives `"records": { "decisionFields": [...] }` in
+    `dev-workflows.json` in its working tree before it runs `Convert-RecordForm`, so the command orders that field
+    after the template's. The key is committed with the take, `build: take Dev-Workflows 1.0.0-rc.7`, since
+    `1.0.0-rc.6` refuses `records`, and the converted records go in the conversion's commit. A copy of the records
+    without an origin names its repository with `-Repository`.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `DECISIONS.md` over 50 entries or 64 KB with no index, and a table cell over 400

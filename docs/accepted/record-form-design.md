@@ -59,8 +59,9 @@ the project's readers need after them, such as a catalog, a deployment record or
 - **The navigation line** is `[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`.
   A large record's index follows it, and each area's titles close it, as now.
 - **Each entry** is a second-level heading stating the decision as an outcome. An explicit anchor before it stays.
-- **Its status line** comes first: `*December 26, 2026 · Decided by the maintainer · Accepted · In force*`. The
-  outcome is Accepted, or Rejected for a decision that declined a proposal. The force is `In force`,
+- **Its status line** comes first: `*December 26, 2026 · Decided by the maintainer · Accepted · In force*`. Where no
+  record shows who took the decision, it's decided by an unrecorded decision-maker. The outcome is Accepted, or
+  Rejected for a decision that declined a proposal. The force is `In force`,
   `Superseded on <date>, by <link>` or `Superseded in part on <date>, by <link>: <the part>`, as now.
 - **Its fields** are among Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, each
   written `- **Decision:** …` or followed by a nested list. Every entry gives Decision and Why. Supersedes is given
@@ -97,11 +98,13 @@ The check already holds the roadmap's seven sections, their order and their tabl
 ## The conversion command
 
 `Convert-RecordForm -Path <root>` converts the five root records of the repository at the root, in place, and
-returns the editorial worklist. With `-WhatIf` it lists each change and writes nothing.
+returns the editorial worklist. With `-WhatIf` it lists each change and writes nothing. `-Repository` names the
+repository a copy's `dev-workflows.json` is read for, where no origin names it.
 
 1. **It rewrites the mechanical part,** as the table below gives it.
-2. **It verifies each entry's words,** layout and labels aside, against the record before it, and writes no record
-   whose words would change. It names the entry where one would.
+2. **It verifies each entry's words,** layout and labels aside, against the record before it, every record before
+   it writes any, and writes no record whose words would change or that isn't UTF-8. Once the others are written, it
+   names the entry where a record's words would change, and the line where a record isn't UTF-8.
 3. **It returns the worklist:** each departure it left, by record and line, in the check's own words.
 4. **It's idempotent:** a converted record converts to itself.
 
@@ -110,12 +113,13 @@ returns the editorial worklist. With `-WhatIf` it lists each change and writes n
 | No navigation line, or another one | The template's, with the project's own links after it |
 | A decision's `*<date>, by <who>, approving <link> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` |
 | A decision's `*<date>, by <who> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*` |
+| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*<date> · Decided by an unrecorded decision-maker · Accepted · [<state> · ]<force>*`, its outcome where it gives one, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words |
 | A decision's `*<date>. Decided by <who> · …*` or `*<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, Accepted where it gives no outcome, its state kept |
 | A decision's `Superseded by <link>` or `Superseded in part by <link>`, undated | `Superseded on <date>, by <link>`, the date the linked entry's |
 | A decision's Decided | Decision |
 | A decision's Turned down or Declined | Alternatives |
 | A decision's Kind, where the index lists the entry under that area | Removed, since the index gives it |
-| A decision's Kind that adds a qualifier to the area the index gives | The qualifier alone, on the worklist for the session to place |
+| A decision's Kind that adds a qualifier to the area the index gives | The qualifier alone, as the entry writes it, on the worklist for the session to place |
 | A decision's field written in another form, as `- **Decision**: …` | `- **Decision:** …` |
 | A decision's or a request's fields in another order | The template's order, a field the project declares after Supersedes |
 | A request's Needed | Need |
@@ -126,7 +130,7 @@ returns the editorial worklist. With `-WhatIf` it lists each change and writes n
 | A request headed `R11. …` or `R011 · …` | `11. …`, with its old anchor as an explicit id |
 | A changelog item's `**Migration:** …` inline | Its sub-item `  - **Migration** — …` |
 | A changelog sub-item `  - **Migration:** …` | `  - **Migration** — …` |
-| A changelog item without a bold lead | Its opening clause, up to the first comma, colon or full stop within twelve words, in bold |
+| A changelog item without a bold lead | Its opening clause, up to the first comma, colon or full stop before a space or the line's end within twelve words, in bold |
 | A changelog date in another form | `*Month D, YYYY*` |
 | A changelog date line that carries more after its date, such as its contract versions | The date line alone, and what it carried in the paragraph after it, on the worklist for a test that parses the old line |
 | A roadmap navigation line without Latest release or On dev | Latest release the changelog's first dated entry, or No release yet, and On dev its first unreleased entry |
@@ -162,7 +166,8 @@ separate reviewed change, with an explicit check for lost meaning.
 - **A record the command can't read,** such as an entry without a status line, stays as it is, and the worklist
   names it.
 - **A rewrite that would change an entry's words** is refused, naming the entry, and nothing of that record is
-  written.
+  written. Every other record is written first, so one error names each record refused.
+- **A record that isn't UTF-8** is left as it is, naming its line, and a root that isn't a folder is refused.
 - **A request number two lists share** is left for the session, which renumbers one and keeps its old anchor.
 
 ## Turned down

@@ -1540,6 +1540,16 @@ $script:RequestState = @('Open', 'Planned', 'In progress', 'Answered', 'Deferred
 $script:ChangelogCategory = @('Breaking changes', 'Security', 'Added features', 'Changed behavior', 'Deprecated features', 'Removed features', 'Fixed issues', 'Performance improvements')
 $script:ListItemPattern = '^(?:[-*+]|\d+[.)])\s+(?<rest>.*)$'
 $script:IdsAlonePattern = '^\s*(?:<a\s+(?:id|name)="[^"]+"[^>]*>\s*(?:</a>)?\s*)+$'
+# Who decided an entry no record shows the decision-maker of, as its status line gives it.
+$script:UnrecordedDecisionMaker = 'an unrecorded decision-maker'
+$script:TableSeparatorPattern = '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$'
+
+# A table row's cells, its outer pipes and each cell's padding aside, an escaped pipe kept within its cell.
+function Split-TableRow {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Row)
+
+    , @($Row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() })
+}
 
 # The parts of a root record, from its lines as Get-MaskedProseLine gives them: its title, a first-level heading as its
 # first line of prose, the lines before its first second-level heading, and each second-level section, with its title,
@@ -1604,8 +1614,8 @@ function Get-RecordBlock {
     @($blocks)
 }
 
-# A navigation line's segments, the text between its middle dots: each a link, with its label, a bold label with its
-# value, or text. No release yet stands for the latest release.
+# A navigation line's segments, the text between its middle dots: each a link, with its label, one of the roadmap's
+# bold labels with its value, or text. No release yet stands for the latest release.
 function Read-NavigationLine {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
 
@@ -1615,7 +1625,7 @@ function Read-NavigationLine {
         if ($value -cmatch '^\[(?<label>[^\]]+)\](?:\([^)\s]+\)|\[[^\]]*\])$') {
             [pscustomobject]@{ Kind = 'link'; Label = $Matches['label']; Text = $value }
         }
-        elseif ($value -cmatch '^\*\*(?<label>[^*]+)\*\* \S') {
+        elseif ($value -cmatch '^\*\*(?<label>Latest release|On dev)\*\* \S') {
             [pscustomobject]@{ Kind = 'bold'; Label = $Matches['label']; Text = $value }
         }
         elseif ($value -ceq 'No release yet') {
@@ -1625,6 +1635,14 @@ function Read-NavigationLine {
             [pscustomobject]@{ Kind = 'text'; Label = $value; Text = $value }
         }
     }
+}
+
+# Whether a block's text is a navigation line: links, or the roadmap's bold labels, joined by middle dots.
+function Test-NavigationLine {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $segments = @(Read-NavigationLine -Text $Text)
+    $segments.Count -gt 0 -and @($segments | Where-Object Kind -CEQ 'text').Count -eq 0
 }
 
 # What's wrong with a record's navigation line, its block given, or none where the record gives no block there: that it
@@ -1970,7 +1988,7 @@ function Get-RecordFormProblem {
 
                 for ($index = 0; $index + 1 -lt $masked.Count; $index++) {
                     # A table of requests stands at the margin; one indented within a request's field is the field's.
-                    if ($null -ne $masked[$index] -and $null -ne $masked[$index + 1] -and $masked[$index] -match '^\S' -and $masked[$index].Contains('|') -and $masked[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
+                    if ($null -ne $masked[$index] -and $null -ne $masked[$index + 1] -and $masked[$index] -match '^\S' -and $masked[$index].Contains('|') -and $masked[$index + 1] -match $script:TableSeparatorPattern) {
                         & $problem "REQUESTS.md:$($index + 1) holds requests as a table's rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>"
                         break
                     }
@@ -2036,11 +2054,10 @@ function Get-RecordFormProblem {
                 $items = @($progress[0].Lines)
                 $header = @()
                 $rows = [System.Collections.Generic.List[object]]::new()
-                $cellsOf = { param($row) , @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
 
                 for ($index = 0; $index + 1 -lt $items.Count; $index++) {
-                    if ($items[$index].Text.Contains('|') -and $items[$index + 1].Text -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
-                        $cells = & $cellsOf $items[$index].Text
+                    if ($items[$index].Text.Contains('|') -and $items[$index + 1].Text -match $script:TableSeparatorPattern) {
+                        $cells = Split-TableRow -Row $items[$index].Text
 
                         if ($header.Count -eq 0) {
                             $header = $cells
@@ -2050,7 +2067,7 @@ function Get-RecordFormProblem {
 
                         for ($row = $index + 2; $row -lt $items.Count -and $items[$row].Text.Contains('|') -and $items[$row].Text.Trim(); $row++) {
                             if ($isSame) {
-                                $rows.Add([pscustomobject]@{ Index = $items[$row].Index; Cells = & $cellsOf $items[$row].Text })
+                                $rows.Add([pscustomobject]@{ Index = $items[$row].Index; Cells = Split-TableRow -Row $items[$row].Text })
                             }
                         }
 
@@ -2581,7 +2598,7 @@ function Test-DocumentStandard {
 
     # The changelog's entries: the unreleased one, and each that uses a category. A change is an item of a list.
     $changePattern = '^(?:[-*+]|\d+[.)])\s+(?<change>.*)$'
-    $categories = @('Breaking changes', 'Security', 'Added features', 'Changed behavior', 'Deprecated features', 'Removed features', 'Fixed issues', 'Performance improvements')
+    $categories = $script:ChangelogCategory
 
     if ($names -ccontains 'CHANGELOG.md') {
         $entries = [System.Collections.Generic.List[object]]::new()
@@ -2801,7 +2818,12 @@ function Read-EntryItem {
     $isLoose = $false
     $previousBlank = $true
 
-    foreach ($current in $Line) {
+    # The lines of explicit ids alone that end the body, with the blank lines among them, belong to the next entry.
+    $end = $Line.Count
+    while ($end -gt 0 -and $null -ne $Line[$end - 1].Prose -and (-not $Line[$end - 1].Prose.Trim() -or $Line[$end - 1].Text -match $script:IdsAlonePattern)) { $end-- }
+    $next = @($Line | Select-Object -Skip $end)
+
+    foreach ($current in $Line | Select-Object -First $end) {
         $prose = $current.Prose
         $isBlank = $null -ne $prose -and -not $prose.Trim()
 
@@ -2837,6 +2859,8 @@ function Read-EntryItem {
         $item.Lines = $kept
         if ($item -eq $items[-1]) { $trailing.AddRange($blanks) }
     }
+
+    foreach ($current in $next) { $trailing.Add($current) }
 
     [pscustomobject]@{ Leading = @($leading); Items = @($items); Trailing = @($trailing); OnlyItems = $onlyItems; IsLoose = $isLoose }
 }
@@ -2944,7 +2968,7 @@ function Update-NavigationLine {
 
     $block = if ($blocks.Count -gt 0) { $blocks[0] } else { $null }
     $existing = if ($block) { @($block.Lines | ForEach-Object { $_.Text.Trim() }) -join ' ' } else { '' }
-    $isNavigation = $block -and @(Read-NavigationLine -Text $existing)[0].Kind -cne 'text'
+    $isNavigation = $block -and (Test-NavigationLine -Text $existing)
     $navigation = ConvertTo-NavigationLine -Name $Name -Existing $(if ($isNavigation) { $existing } else { '' }) -Default $Default
 
     if ($isNavigation) {
@@ -2959,7 +2983,7 @@ function Update-NavigationLine {
         return , [string[]] (@($Line | Select-Object -First $first) + @($navigation) + @($Line | Select-Object -Skip ($last + 1)))
     }
 
-    $Change.Add("line $($after + 2): the template's navigation line, before the text there")
+    $Change.Add("line $(if ($block) { $block.Lines[0].Index + 1 } else { $after + 2 }): the template's navigation line, before the text there")
     , [string[]] (@($Line | Select-Object -First ($after + 1)) + @('', $navigation) + @($Line | Select-Object -Skip ($after + 1)))
 }
 
@@ -3053,37 +3077,39 @@ function Get-IndexArea {
     $areas
 }
 
-# A decision's Kind field read against the areas its index lists the entry under: the area it opens with, and what
-# follows it, or nothing where it opens with none of them.
+# A decision's Kind field read against the areas its index lists the entry under: the area it opens with, in emphasis
+# or code or not, and what follows it and its separator as the entry writes it, or nothing where it opens with none of
+# them.
 function Read-KindArea {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Value, [AllowEmptyCollection()] [string[]] $Area = @())
 
-    $plain = (ConvertTo-PlainText -Text $Value).Trim()
-
     foreach ($name in $Area | Where-Object { $_ } | Sort-Object Length -Descending) {
-        if ($plain.StartsWith($name, [System.StringComparison]::OrdinalIgnoreCase)) {
-            $rest = $plain.Substring($name.Length)
+        if ($Value -match "^\s*[*_``]*$([regex]::Escape($name))[*_``]*(?<rest>.*)$") {
+            $rest = $Matches['rest']
 
             if ($rest -match '^\s*[.,;:]?\s*$') {
                 return [pscustomobject]@{ Area = $name; Qualifier = '' }
             }
 
             if ($rest -match '^\s*[,;:]\s*(?<qualifier>\S.*)$') {
-                return [pscustomobject]@{ Area = $name; Qualifier = $Matches['qualifier'] }
+                return [pscustomobject]@{ Area = $name; Qualifier = $Matches['qualifier'].TrimEnd() }
             }
         }
     }
 }
 
 # A decision's status line in its template's form, where it's one the conversion reads: <date>, by <who>, with an
-# approval it links, or <date> · Decided by <who> lacking its outcome, each before its force. Each force superseded
-# without its date takes the date of the entry that replaced it. Gives the line's inner text and the link an approval
-# gives, or nothing where the line stays as it is.
+# approval it links, <date> · Decided by <who> lacking its outcome, or a line no record shows the decision-maker of,
+# [Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>],
+# each before its force. Each force superseded without its date takes the date of the entry that replaced it. Gives
+# the line's inner text, the link an approval gives and what a line says of the release that introduced the entry and
+# of its confirmation, for its Review, or nothing where the line stays as it is.
 function ConvertTo-DecisionStatus {
     param([Parameter(Mandatory)] [string] $Inner, [Parameter(Mandatory)] [hashtable] $Date)
 
     $datePattern = $script:RecordDatePattern
     $link = $null
+    $review = $null
     $converted = $Inner
 
     if ($Inner -cmatch "^(?<date>$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$") {
@@ -3095,6 +3121,13 @@ function ConvertTo-DecisionStatus {
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · $outcome · $state$($Matches['force'])"
     }
+    elseif ($Inner -cmatch "^(?:Recorded on )?(?<date>$datePattern)(?:\.| ·) (?:Introduced in (?<introduced>``[^``]+``|[^.·]+?)\. )?Original decision-maker unrecorded(?:\. (?<confirmed>(?:Reasons confirmed|Confirmed) by [^·]+?))?\.?(?: · (?<outcome>Accepted|Rejected))?(?: · (?<state>(?!In force|Superseded)[^·]+?))? · (?<force>(?:In force|Superseded).*)$") {
+        $outcome = if ($Matches['outcome']) { $Matches['outcome'] } else { 'Accepted' }
+        $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
+        $parts = @(if ($Matches['introduced']) { "Introduced in $($Matches['introduced'])." }) + @(if ($Matches['confirmed']) { "$($Matches['confirmed'])." })
+        if ($parts.Count -gt 0) { $review = $parts -join ' ' }
+        $converted = "$($Matches['date']) · Decided by $script:UnrecordedDecisionMaker · $outcome · $state$($Matches['force'])"
+    }
 
     # Each force superseded without its date takes the date of the entry its link names.
     $converted = [regex]::Replace($converted, "Superseded (?<part>in part )?by (?<link>\[[^\]]+\]\(#(?<anchor>[^)\s]+)\))", {
@@ -3104,7 +3137,7 @@ function ConvertTo-DecisionStatus {
         })
 
     if ($converted -cne $Inner -or $link) {
-        [pscustomobject]@{ Inner = $converted; AppliesTo = $link }
+        [pscustomobject]@{ Inner = $converted; AppliesTo = $link; Review = $review }
     }
 }
 
@@ -3149,6 +3182,7 @@ function ConvertTo-DecisionForm {
         $entry = Split-EntryLine -Paired $lines
         $output.AddRange([string[]] @($entry.Heading | ForEach-Object { $_.Text }))
         $appliesTo = $null
+        $review = $null
 
         if ($entry.Status) {
             $status = ConvertTo-DecisionStatus -Inner $entry.Status -Date $dates
@@ -3157,6 +3191,7 @@ function ConvertTo-DecisionForm {
                 $Context.Change.Add("line $($unit.Index + $entry.StatusAt + 1): the status line of '$($unit.Title)'")
                 $output.Add("*$($status.Inner)*")
                 $appliesTo = $status.AppliesTo
+                $review = $status.Review
             }
             else {
                 $output.AddRange([string[]] @($lines | Select-Object -Skip $entry.StatusAt -First ($lines.Count - $entry.Body.Count - $entry.StatusAt) | ForEach-Object { $_.Text }))
@@ -3215,9 +3250,25 @@ function ConvertTo-DecisionForm {
             $items.Items = @($items.Items) + @($item)
         }
 
+        # What the status line said of the release that introduced the entry and of its confirmation opens its Review.
+        if ($review) {
+            $given = @($items.Items | Where-Object { $_.Lines[0].Text -cmatch '^[-*+]\s+\*\*Review:\*\*' } | Select-Object -First 1)
+
+            if ($given.Count -gt 0) {
+                $first = $given[0].Lines[0]
+                $text = $first.Text -creplace '^(?<head>[-*+]\s+\*\*Review:\*\*)\s*', "`${head} $review "
+                $given[0].Lines[0] = [pscustomobject]@{ Index = $first.Index; Text = $text.TrimEnd(); Prose = $text.TrimEnd() }
+            }
+            else {
+                $item = [pscustomobject]@{ Lines = [System.Collections.Generic.List[object]]::new() }
+                $item.Lines.Add([pscustomobject]@{ Index = -1; Text = "- **Review:** $review"; Prose = "- **Review:** $review" })
+                $items.Items = @($items.Items) + @($item)
+            }
+        }
+
         $written = @(Write-EntryItem -Body $items -Order $script:DecisionField -Declared $Context.DecisionField)
 
-        if (($written -join "`n") -cne (@($body | ForEach-Object { $_.Text }) -join "`n") -and -not $appliesTo) {
+        if (($written -join "`n") -cne (@($body | ForEach-Object { $_.Text }) -join "`n") -and -not $appliesTo -and -not $review) {
             $Context.Change.Add("line $($unit.Index + 1): the fields of '$($unit.Title)' in the template's order")
         }
 
@@ -3301,8 +3352,9 @@ function ConvertTo-RequestForm {
     Update-NavigationLine -Name 'REQUESTS.md' -Line @($output) -Default $script:NavigationDefault['REQUESTS.md'] -Change $Context.Change
 }
 
-# The opening clause of a change's text, in bold: up to the first comma, colon or full stop within its first twelve
-# words, outside inline code and links, or nothing where it has none there or holds emphasis already.
+# The opening clause of a change's text, in bold: up to the first comma, colon or full stop before a space or the
+# line's end, within its first twelve words, outside inline code and links, or nothing where it has none there or
+# holds emphasis already.
 function Add-BoldLead {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
 
@@ -3321,7 +3373,8 @@ function Add-BoldLead {
         if (-not $inWord) { $inWord = $true; $words++ }
         if ($words -gt 12) { return }
         if ($character -notin ',', ':', '.' -or (& $isProtected $at)) { continue }
-        if ($character -eq '.' -and $at + 1 -lt $Text.Length -and -not [char]::IsWhiteSpace($Text[$at + 1])) { continue }
+        # A separator ends the clause only before a space or the line's end, so 1,280, https: and 10:30 stay whole.
+        if ($at + 1 -lt $Text.Length -and -not [char]::IsWhiteSpace($Text[$at + 1])) { continue }
 
         $clause = $Text.Substring(0, $at + 1)
         if ($clause -match '[*_]' -and ($clause -replace "$script:CodeSpanPattern|!?\[[^\]]*\]\([^)]*\)", '') -match '[*_]') { return }
@@ -3415,7 +3468,8 @@ function ConvertTo-ChangelogForm {
             $joined = $own -join "`n"
             $migration = [regex]::Match($joined, '\s*\*\*Migration(?::\*\*|\*\*:)\s*')
 
-            if ($migration.Success -and $migration.Index -gt 0) {
+            # A change that is its migration alone stays as it is, since it has no change to be the sub-item of.
+            if ($migration.Success -and ($joined.Substring(0, $migration.Index) -replace '^\s*(?:[-*+]|\d+[.)])', '').Trim()) {
                 $pad = ' ' * ($marker.Length + $space.Length)
                 $before = $joined.Substring(0, $migration.Index).TrimEnd()
                 $steps = @($joined.Substring($migration.Index + $migration.Length) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -3442,7 +3496,6 @@ function ConvertTo-RoadmapForm {
 
     $units = @(Split-RecordLine -Line $Line)
     $output = [System.Collections.Generic.List[string]]::new()
-    $cellsOf = { param($row) @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
 
     foreach ($unit in $units) {
         if ($unit.Title -cne 'Progress') {
@@ -3466,7 +3519,8 @@ function ConvertTo-RoadmapForm {
 
         for ($index = 0; $index -lt $unit.Lines.Count; $index++) {
             $text = $unit.Lines[$index]
-            $cells = @(if ($text.Trim().StartsWith('|')) { & $cellsOf $text })
+            $cells = @()
+            if ($text.Trim().StartsWith('|')) { $cells = Split-TableRow -Row $text }
 
             if ($cells.Count -ge 2 -and $cells[0] -cmatch '^\d+$') {
                 $group.Add([pscustomobject]@{ Index = $unit.Index + $index; Text = $text; Done = $cells[-1].StartsWith('☑') })
@@ -3546,7 +3600,7 @@ function Get-RecordUnitWord {
             $end = $at
             while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
 
-            if ($end -gt $at -and @(Read-NavigationLine -Text ((@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '))[0].Kind -cne 'text') {
+            if ($end -gt $at -and (Test-NavigationLine -Text ((@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '))) {
                 $lines.RemoveRange($at, $end - $at)
             }
         }
@@ -3567,6 +3621,7 @@ function Get-RecordUnitWord {
                 while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
                 $block = (@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '
                 $lines.RemoveRange($at, $end - $at)
+                $block = $block -creplace '^\*Recorded on ', '*' -creplace 'Original decision-maker unrecorded', "by $script:UnrecordedDecisionMaker"
                 $lines.Insert($at, ($block -creplace "Superseded (in part )?on $script:RecordDatePattern, by", 'Superseded $1by' -creplace '\b(?:Decided|Accepted|approving)\b', ''))
             }
 
@@ -3582,9 +3637,12 @@ function Get-RecordUnitWord {
 
                 $after = $Matches['after']
 
+                # A Kind's area the index gives is left out, the word alone, so every other word and link target counts.
                 if ($label.Name -ceq 'Kind' -and $Name -ceq 'DECISIONS.md') {
-                    $kind = Read-KindArea -Value $after -Area $entryAreas
-                    if ($kind) { $after = $kind.Qualifier }
+                    foreach ($area in $entryAreas | Where-Object { $_ } | Sort-Object Length -Descending) {
+                        $pattern = "^(?i)\s*[*_``]*$([regex]::Escape($area))[*_``]*(?=\s*(?:[.,;:]|$))"
+                        if ($after -match $pattern) { $after = $after -replace $pattern, ''; break }
+                    }
                 }
 
                 $lines[$index] = "$($label.Qualifier) $after"
@@ -3661,29 +3719,37 @@ function Convert-RecordForm {
       first block under its title is text gets the template's line before it. Where the roadmap gives neither, its
       On dev is the changelog's first unreleased entry, and its latest release the first dated one, or No release yet.
     - a decision's status line, <date>, by <who>, with an approval it links, or <date> · Decided by <who> without its
-      outcome, written <date> · Decided by <who> · Accepted · <force>, the approval's link as Applies to; a force
+      outcome, written <date> · Decided by <who> · Accepted · <force>, the approval's link as Applies to; a line that
+      says Original decision-maker unrecorded written <date> · Decided by an unrecorded decision-maker · Accepted ·
+      <force>, what it says of the release that introduced the entry and of a confirmation opening its Review; a force
       superseded without its date takes the date of the entry that replaced it; Decided becomes Decision, Turned down
       and Declined Alternatives, each field written - **<Field>:**, and in the template's order where the entry holds
       fields alone, each field the root's dev-workflows.json declares after them, kept as it is; a Kind the index
-      gives is removed, and its qualifier kept.
+      gives is removed, and its qualifier kept as the entry writes it.
     - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
       Done when Acceptance, Answer Answered in, Asked by and Producer's record Related record, each written
       - **<Field>** —, in the template's order.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first comma, colon or
-      full stop within twelve words, in bold; an inline **Migration:** becomes its change's sub-item,
-      - **Migration** — the steps.
+      full stop before a space or the line's end within twelve words, in bold; an inline **Migration:** becomes its
+      change's sub-item, - **Migration** — the steps.
     - the roadmap's progress rows, the done rows first in each group up to a total row.
 
-    It compares each record's words before and after, layout and labels aside, part by part: its opening and each
-    second-level section. Where a part's words would change, or an explicit id would go, it writes nothing of that
-    record, and writes an error naming the part. A converted record converts to itself.
+    It converts every record and compares its words before and after, layout and labels aside, part by part: its
+    opening and each second-level section, before it writes any. Where a part's words would change, or an explicit id
+    would go, it writes nothing of that record. A record that isn't UTF-8 is left as it is too. Once the others are
+    written, one error names each record it left. A converted record converts to itself, keeping its byte order mark
+    and its line endings. A root that isn't a folder is refused, and one that holds none of the records is said to.
 
     It returns the worklist: each departure from the record form the converted records still hold, by record and
     line, in the documents check's own words, and each note on what the conversion did that the session reviews.
 
     .PARAMETER Path
     The repository's root.
+
+    .PARAMETER Repository
+    The repository the root's dev-workflows.json is read for, as owner/name, where the root's origin doesn't name it,
+    as in a copy. The decision fields it declares are read from that file.
 
     .EXAMPLE
     Convert-RecordForm -Path . -WhatIf
@@ -3697,14 +3763,21 @@ function Convert-RecordForm {
     Converts the records and groups what's left by record.
     #>
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)] [string] $Path)
+    param([Parameter(Mandatory)] [string] $Path, [string] $Repository = '')
 
-    # -WhatIf holds for the writes this command makes, which ShouldProcess decides, and never for the cmdlets it reads with.
-    $WhatIfPreference = $false
     $rootPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))
-    $declared = Get-DeclaredDecisionField -RootPath $rootPath
+
+    if (-not (Test-Path -LiteralPath $rootPath -PathType Container)) {
+        throw "Convert-RecordForm converts the records of a repository's root, and $rootPath isn't a folder"
+    }
+
+    $declared = Get-DeclaredDecisionField -RootPath $rootPath -Repository $Repository
     $utf8 = [System.Text.UTF8Encoding]::new($false)
+    $decoding = [System.Text.Encoding]::GetEncoding('utf-8', [System.Text.EncoderFallback]::ReplacementFallback, [System.Text.DecoderReplacementFallback]::new([string] [char] 1))
+    $otherDecoding = [System.Text.Encoding]::GetEncoding('utf-8', [System.Text.EncoderFallback]::ReplacementFallback, [System.Text.DecoderReplacementFallback]::new([string] [char] 2))
     $files = [ordered]@{}
+    $refusals = [System.Collections.Generic.List[string]]::new()
+    $notes = [System.Collections.Generic.List[string]]::new()
 
     foreach ($name in $script:RecordRewrite.Keys) {
         $file = Join-Path $rootPath $name
@@ -3715,15 +3788,34 @@ function Convert-RecordForm {
 
         $bytes = [System.IO.File]::ReadAllBytes($file)
         $hasMark = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
-        $text = $utf8.GetString($bytes, $(if ($hasMark) { 3 } else { 0 }), $bytes.Length - $(if ($hasMark) { 3 } else { 0 }))
+        $start = if ($hasMark) { 3 } else { 0 }
+
+        # Bytes that aren't UTF-8 decode to different text under two replacements, and valid text decodes the same.
+        $text = $decoding.GetString($bytes, $start, $bytes.Length - $start)
+        $other = $otherDecoding.GetString($bytes, $start, $bytes.Length - $start)
+
+        if (-not [string]::Equals($text, $other, [System.StringComparison]::Ordinal)) {
+            $at = 0
+            while ([int] $text[$at] -eq [int] $other[$at]) { $at++ }
+            $lineNumber = 1 + @([regex]::Matches($text.Substring(0, $at), "`n")).Count
+            $refusals.Add("Convert-RecordForm leaves $name as it is, since its line $lineNumber isn't UTF-8")
+            $notes.Add("$name`:$lineNumber is left as it is: the line isn't UTF-8")
+            continue
+        }
+
         $files[$name] = [pscustomobject]@{ Path = $file; HasMark = $hasMark; Newline = $(if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }); Lines = [string[]] ($text -split '\r?\n') }
+    }
+
+    if ($files.Count -eq 0 -and $refusals.Count -eq 0) {
+        Write-Warning "Convert-RecordForm finds none of the five root records at $rootPath, README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md or docs/roadmap.md, so it converts nothing"
     }
 
     $record = [ordered]@{}
     foreach ($name in $files.Keys) { $record[$name] = $files[$name].Lines }
     $converted = [ordered]@{}
-    $notes = [System.Collections.Generic.List[string]]::new()
+    $writes = [System.Collections.Generic.List[object]]::new()
 
+    # Every record is converted and its words compared before any is written.
     foreach ($name in $files.Keys) {
         $before = $files[$name].Lines
         $context = [pscustomobject]@{ Record = $record; DecisionField = $declared; Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new() }
@@ -3740,7 +3832,7 @@ function Convert-RecordForm {
         if ($differences.Count -gt 0) {
             $first = $differences[0]
             $detail = @(@(if ($first.Lost.Count -gt 0) { "losing $(@($first.Lost | Select-Object -First 8) -join ', ')" }) + @(if ($first.Gained.Count -gt 0) { "gaining $(@($first.Gained | Select-Object -First 8) -join ', ')" })) -join ' and '
-            Write-Error "Convert-RecordForm leaves $name as it is, since converting it would change the words of $(if ($first.Title -like 'its *') { $first.Title } else { "'$($first.Title)'" })$(if ($detail) { ", $detail" })$(if ($differences.Count -gt 1) { ", and of $($differences.Count - 1) other parts" })"
+            $refusals.Add("Convert-RecordForm leaves $name as it is, since converting it would change the words of $(if ($first.Title -like 'its *') { $first.Title } else { "'$($first.Title)'" })$(if ($detail) { ", $detail" })$(if ($differences.Count -gt 1) { ", and of $($differences.Count - 1) other parts" })")
             $notes.Add("$name`:1 is left as it is: converting it would change the words of $(if ($first.Title -like 'its *') { $first.Title } else { "'$($first.Title)'" })")
             $converted[$name] = $before
             continue
@@ -3754,12 +3846,21 @@ function Convert-RecordForm {
         Write-Verbose "$name`: $($context.Change.Count) changes"
 
         if ($context.Change.Count -gt 0 -and ($after -join "`n") -cne ($before -join "`n")) {
-            if ($PSCmdlet.ShouldProcess($files[$name].Path, "Convert to its template's form, $($context.Change.Count) changes:`n$(@($context.Change | ForEach-Object { "  $_" }) -join "`n")")) {
-                $content = $utf8.GetBytes(($after -join $files[$name].Newline))
-                $bytes = if ($files[$name].HasMark) { [byte[]] (@(0xEF, 0xBB, 0xBF) + $content) } else { $content }
-                [System.IO.File]::WriteAllBytes($files[$name].Path, $bytes)
-            }
+            $writes.Add([pscustomobject]@{ File = $files[$name]; After = $after; Change = $context.Change })
         }
+    }
+
+    foreach ($write in $writes) {
+        if ($PSCmdlet.ShouldProcess($write.File.Path, "Convert to its template's form, $($write.Change.Count) changes, each at its line in the record as it is:`n$(@($write.Change | ForEach-Object { "  $_" }) -join "`n")")) {
+            $content = $utf8.GetBytes(($write.After -join $write.File.Newline))
+            $bytes = if ($write.File.HasMark) { [byte[]] (@(0xEF, 0xBB, 0xBF) + $content) } else { $content }
+            [System.IO.File]::WriteAllBytes($write.File.Path, $bytes)
+        }
+    }
+
+    # The refusals come once every other record is written, together, so a terminating error names each.
+    if ($refusals.Count -gt 0) {
+        Write-Error ($refusals -join "`n")
     }
 
     $toItem = {
