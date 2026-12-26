@@ -10018,7 +10018,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($added -join "`n") -cne ($expectedAdded -join "`n")) { "a changelog's added text gave: $($added -join ' | ')" }
     }
 
-    'the record form names each departure of a decision record by its line: its navigation line, a status line, an undated supersession, and each field''s name, form, order and presence, and takes a decision-maker not recorded' = {
+    'the record form names each departure of a decision record by its line: its navigation line, a status line, an outcome it lacks, an undated supersession, and each field''s name, form, order and presence, and takes a decision-maker not recorded' = {
         $directory = Join-Path $scratch 'record-form-decisions'
         Write-TestRecordForm -Path $directory
         [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), (@(
@@ -10027,6 +10027,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                     '## Undated', '', '*December 2, 2026 · Decided by a session · Accepted · Superseded by [Dated](#dated)*', '',
                     '- **Why:** first.', '- **Decision:** second.', '- **Why:** again.', '- **Review** — dashed.', '', 'Text outside.', '', '- Not a field.', '- **Legal documents:** kept.', '',
                     '## Dated', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.', '- **Supersedes:** [Undated](#undated)', '',
+                    '## No outcome', '', '*December 4, 2026 · Decided by a session · Implemented · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.', '',
                     '## Not recorded', '', '*December 4, 2026 · Decision-maker not recorded · Rejected · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.'
                 ) -join "`n"))
         $departures = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^DECISIONS\.md:\d+' })
@@ -10036,13 +10037,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'DECISIONS.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or Decision-maker not recorded in place of Decided by <who>'
             'DECISIONS.md:9''s entry ''Old line'' gives the field ''Decided'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'DECISIONS.md:5''s entry ''Old line'' gives no Decision, which every entry gives'
-            'DECISIONS.md:14''s entry ''Undated'' reads superseded without the date, where its force gives Superseded on <Month D, YYYY>, by the entry that replaced it'
+            'DECISIONS.md:14''s entry ''Undated'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it'
             'DECISIONS.md:17''s entry ''Undated'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
             'DECISIONS.md:18''s entry ''Undated'' gives Why out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
             'DECISIONS.md:19''s entry ''Undated'' writes its field Review as ''- Review — dashed.'', where a field is written - **<Field>:** …'
             'DECISIONS.md:21''s entry ''Undated'' gives text outside its fields: Text outside.'
             'DECISIONS.md:23''s entry ''Undated'' gives an item that isn''t one of its fields: - Not a field.'
             'DECISIONS.md:24''s entry ''Undated'' gives the field ''Legal documents'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
+            'DECISIONS.md:36''s entry ''No outcome'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
         )
 
         if (($departures -join "`n") -cne ($expected -join "`n")) { "a decision record's departures gave: $($departures -join ' | ')" }
@@ -10130,7 +10132,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $findings = @($result.Findings | Where-Object { $_ -cmatch '^docs/roadmap\.md:\d+' })
 
         $expected = @(
-            'docs/roadmap.md:3''s navigation line opens **On dev** [`1.1.0`](../CHANGELOG.md#110) · Changelog, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
+            'docs/roadmap.md:3''s navigation line gives no Latest release: give Latest release, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
             'docs/roadmap.md:11''s row 1 ends the rows of 1.0.0, released, without its total row, | **1.0.0** | | | **<hours>** | |'
             'docs/roadmap.md:15''s row 4 is done and follows an open row, where the done rows come first'
         )
@@ -10166,18 +10168,22 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $expected = [ordered]@{
         'README.md' = '# Sample', '', 'Sample is a project.', '', '## First use', '', 'Install it.', '', '## Example', '', 'Run it.', '', '## Project', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md) · [Guide](docs/guide.md)'
         'CHANGELOG.md' = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'language `1.0.0-preview.3` · definition format 38', '', '### Breaking changes', '', '- **A setting changed,** so set it again.', '  - **Migration** — set it again.', '', '### Fixed issues', '', '- **A form** works.', '- **Kept:** works.', '  - **Migration** — run it.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- **An entry written before the categories.**'
-        'DECISIONS.md' = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '', '## Decisions by area', '', '### Forms', '', '- [Forms are checked](#forms-are-checked)', '- [Forms are typed](#forms-are-typed)', '- [Forms are legal](#forms-are-legal)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](docs/accepted/form-design.md)', '- **Supersedes:** [Forms are free](#forms-are-free)', '', '## Forms are typed', '', '*December 3, 2026 · Decided by a session · Accepted · In force*', '', '- **Kind:** approved.', '- **Why:** types.', '- **Decision:** forms are typed.', '- **Alternatives:** nothing.', '', '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Accepted · Superseded on December 2, 2026, by [Forms are checked](#forms-are-checked)*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
+        'DECISIONS.md' = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '', '## Decisions by area', '', '### Forms', '', '- [Forms are checked](#forms-are-checked)', '- [Forms are typed](#forms-are-typed)', '- [Forms are legal](#forms-are-legal)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](docs/accepted/form-design.md)', '- **Supersedes:** [Forms are free](#forms-are-free)', '', '## Forms are typed', '', '*December 3, 2026 · Decided by a session · In force*', '', '- **Kind:** approved.', '- **Why:** types.', '- **Decision:** forms are typed.', '- **Alternatives:** nothing.', '', '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Superseded by [Forms are checked](#forms-are-checked)*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
         'REQUESTS.md' = '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '<a id="r2-a-form-is-checked"></a>', '', '## 2. A form is checked', '', '*Answered · `1.1.0`*', '', '- **Need** — a check.', '- **Related record** — Sample.', '- **Acceptance** — it fails.', '- **Answered in** — [`1.1.0`](CHANGELOG.md#110)', '', '<a id="r001--a-form-is-new"></a>', '', '## 1. A form is new', '', '*Open · Unscheduled*', '', '- **Need** — a form.', '- **Related record** — none.'
-        'docs/roadmap.md' = '# Roadmap', '', '**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **On dev** [`1.1.0`](../CHANGELOG.md#110) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | **2.0 h** | |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '| 2 | A gate | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.'
+        'docs/roadmap.md' = '# Roadmap', '', '[Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | **2.0 h** | |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '| 2 | A gate | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.'
         }
         # The notes name the lines they're on in the converted records, and the problems the departures left.
         $expectedWorklist = @(
             'note CHANGELOG.md:7''s entry for 1.1.0 gives what its date line carried, language `1.0.0-preview.3` · definition format 38, in the paragraph after it, where a test that parses the old line reads it now'
             'problem CHANGELOG.md:22''s entry for 1.0.0 gives its changes in none of the standard''s categories, where every entry, a published one included, holds them'
+            'problem DECISIONS.md:31''s entry ''Forms are typed'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
             'problem DECISIONS.md:33''s entry ''Forms are typed'' gives the field ''Kind'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'note DECISIONS.md:33''s entry ''Forms are typed'' keeps the qualifier of its Kind, approved., for its session to place, since the index gives its area'
             'problem DECISIONS.md:35''s entry ''Forms are typed'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
             'problem DECISIONS.md:40''s entry ''Forms are legal'' gives the status line ''December 3, 2026, by the maintainer, as Forms are typed p...'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or Decision-maker not recorded in place of Decided by <who>'
+            'problem DECISIONS.md:47''s entry ''Forms are free'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
+            'problem DECISIONS.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it'
+            'problem docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
         )
 
         if ($afterDescribed -cne $given) { 'Convert-RecordForm -WhatIf wrote the records' }
@@ -10196,7 +10202,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($dated[6..8] -join ' | ') -cne '*December 26, 2026* |  | language `1.0.0-preview.3` · definition format 38') { "the release tooling dated the converted entry as: $($dated[6..8] -join ' | ')" }
     }
 
-    'Convert-RecordForm dates a supersession in part from the entry that replaced it, reads a status line wrapped within its date, leaves requests kept as a table to the worklist, and refuses a record whose words would change' = {
+    'Convert-RecordForm leaves an undated supersession and a missing outcome to the worklist, reads a status line wrapped within its date, leaves requests kept as a table to the worklist, and refuses a record whose words would change' = {
         $directory = Join-Path $scratch 'record-convert-refusal'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -10229,14 +10235,15 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
 
         $table = 'problem REQUESTS.md:5 holds requests as a table''s rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>'
+        $left = 'problem DECISIONS.md:15''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it | problem DECISIONS.md:22''s entry ''Forms are old'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
 
-        if ($status -cne '*December 1, 2026 · Decided by a session · Accepted · Superseded in part on December 2, 2026, by [Forms are checked](#forms-are-checked): their fields*') { "the undated supersession in part was converted to: $status" }
+        if ($status -cne '*December 1, 2026 · Decided by a session · Accepted · Superseded in part by [Forms are checked](#forms-are-checked): their fields*') { "the undated supersession in part was converted to: $status" }
         if ($converting.Count -gt 0) { "the conversion wrote errors: $($converting -join ' | ')" }
-        if ($wrapped -cne '*November 1, 2026 · Decided by a session · Accepted · Superseded on December 1, 2026, by [Forms are free](#forms-are-free)*') { "the status line wrapped within its date was converted to: $wrapped" }
-        if ((@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne $table) { "the worklist was: $(@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
+        if ($wrapped -cne '*November 1, 2026 · Decided by a session · Superseded on December 1, 2026, by [Forms are free](#forms-are-free)*') { "the status line wrapped within its date was converted to: $wrapped" }
+        if ((@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne "$left | $table") { "the worklist was: $(@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
         if (($failures -join ' | ') -cne 'Convert-RecordForm leaves REQUESTS.md as it is, since converting it would change the words of its opening, losing checked') { "the refusal was: $($failures -join ' | ')" }
         if ([System.IO.File]::ReadAllText((Join-Path $directory 'REQUESTS.md')) -cne $requests) { 'the refused record was written' }
-        if ((@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne "note REQUESTS.md:1 is left as it is: converting it would change the words of its opening | $table") { "the refused conversion's worklist was: $(@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
+        if ((@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne "$left | note REQUESTS.md:1 is left as it is: converting it would change the words of its opening | $table") { "the refused conversion's worklist was: $(@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
     }
 
     'Convert-RecordForm keeps a Kind''s qualifier as the entry writes it, its links, code and emphasis included, and refuses a rewrite that loses a link''s target there' = {
@@ -10405,7 +10412,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         if (($idLost -join ' | ') -notlike 'Convert-RecordForm leaves REQUESTS.md as it is, since converting it would change the words of its id #r2-a-form-is-checked*') { "the rewrite that lost an explicit id gave: $($idLost -join ' | ')" }
     }
 
-    'Convert-RecordForm reads the decision fields a copy''s dev-workflows.json declares for the repository given, orders an entry before the next one''s explicit id, and gives a roadmap with no release yet' = {
+    'Convert-RecordForm reads the decision fields a copy''s dev-workflows.json declares for the repository given, orders an entry before the next one''s explicit id, and leaves a roadmap''s releases to its session' = {
         $directory = Join-Path $scratch 'record-convert-declared'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -10430,10 +10437,11 @@ $null = @(Convert-RecordForm -Path $Directory)
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($decisions -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($decisions -join ' | ')" }
         if (@($worklist | Where-Object Record -CEQ 'DECISIONS.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object Departure) -join ' | ')" }
-        if ($roadmap[2] -cne 'No release yet · **On dev** [`0.1.0`](../CHANGELOG.md#010) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)') { "the roadmap's navigation line was: $($roadmap[2])" }
+        if ($roadmap[2] -cne '[Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)') { "the roadmap's navigation line was: $($roadmap[2])" }
+        if (@($worklist | Where-Object { $_.Kind -ceq 'problem' -and $_.Departure -ceq 'docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests' }).Count -ne 1) { "the roadmap's worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ')" }
     }
 
-    'Convert-RecordForm writes a status line no record shows the decision-maker of in the template''s form, what it says of the release and the confirmation in its Review' = {
+    'Convert-RecordForm writes a status line no record shows the decision-maker of in the template''s form, what it says of the release and the confirmation in its Review, and leaves an outcome and a date it doesn''t give to the worklist' = {
         $directory = Join-Path $scratch 'record-convert-unrecorded'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $path = Join-Path $directory 'DECISIONS.md'
@@ -10442,22 +10450,26 @@ $null = @(Convert-RecordForm -Path $Directory)
                     '- **Decided:** forms are checked.', '- **Why:** a reason.', '',
                     '## Forms are typed', '', '*Recorded on December 6, 2026 · Original decision-maker unrecorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
                     '## Forms are listed', '', '*December 4, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · Superseded by [Forms are checked](#forms-are-checked)*', '',
-                    '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** approved with its list.') -join "`n"))
+                    '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** approved with its list.', '',
+                    '## Forms are loose', '', '*December 3, 2026. Original decision-maker unrecorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.') -join "`n"))
 
         $failures = @()
         $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
         $converted = [System.IO.File]::ReadAllLines($path)
 
         $expected = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
-        '## Forms are checked', '', '*December 5, 2026 · Decision-maker not recorded · Accepted · In force*', '',
+        '## Forms are checked', '', '*December 5, 2026 · Decision-maker not recorded · In force*', '',
         '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Review:** Introduced in `1.0.0-preview.9`. Reasons confirmed by the maintainer on December 13, 2026.', '',
-        '## Forms are typed', '', '*December 6, 2026 · Decision-maker not recorded · Accepted · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
-        '## Forms are listed', '', '*December 4, 2026 · Decision-maker not recorded · Accepted · Superseded on December 5, 2026, by [Forms are checked](#forms-are-checked)*', '',
-        '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. Approved with its list.'
+        '## Forms are typed', '', '*December 6, 2026 · Decision-maker not recorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
+        '## Forms are listed', '', '*December 4, 2026 · Decision-maker not recorded · Superseded by [Forms are checked](#forms-are-checked)*', '',
+        '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. Approved with its list.', '',
+        '## Forms are loose', '', '*December 3, 2026 · Decision-maker not recorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.'
+        $outcome = ' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
+        $expectedWorklist = "DECISIONS.md:7's entry 'Forms are checked'$outcome | DECISIONS.md:15's entry 'Forms are typed'$outcome | DECISIONS.md:22's entry 'Forms are listed'$outcome | DECISIONS.md:22's entry 'Forms are listed' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it"
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($converted -join ' | ')" }
-        if (@($worklist | Where-Object Record -CEQ 'DECISIONS.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object Departure) -join ' | ')" }
+        if ((@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object { $_.Departure }) -join ' | ') -cne $expectedWorklist) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object Departure) -join ' | ')" }
     }
 
     'Convert-RecordForm reads a block whose first segment is a link as the navigation line, keeping the text after it, and names where a line goes under a title with no block' = {

@@ -1666,6 +1666,14 @@ function Get-NavigationProblem {
 
     $line = $Block.Index + 1
 
+    # A release the line doesn't name is the session's to give, since no other record shows it was published.
+    $missing = @($expected | Where-Object { $_.Kind -ceq 'bold' -and -not @($segments | Where-Object Kind -CEQ 'bold' | Where-Object Label -CEQ $_.Label) } | ForEach-Object { $_.Label })
+
+    if ($missing.Count -gt 0) {
+        "$Name`:$line's navigation line gives no $($missing -join ' or '): give $($missing -join ' and '), where the template's opens $expectedText"
+        return
+    }
+
     for ($index = 0; $index -lt $expected.Count; $index++) {
         if ($index -ge $segments.Count -or $segments[$index].Kind -cne $expected[$index].Kind -or $segments[$index].Label -cne $expected[$index].Label) {
             $found = @($segments | Select-Object -First $expected.Count | ForEach-Object { if ($_.Kind -ceq 'link') { $_.Label } else { $_.Text } }) -join ' · '
@@ -1969,11 +1977,17 @@ function Get-RecordFormProblem {
                         $inner = $Matches['inner']
                         $body = @($section.Lines | Where-Object { $_.Index -gt $blocks[0].Lines[-1].Index })
 
-                        if ($inner -cnotmatch "^$script:RecordDatePattern · (?:Decided by [^·]*\S|$script:UnrecordedDecisionMaker) · (?:Accepted|Rejected) · \S") {
+                        $decided = "^$script:RecordDatePattern · (?:Decided by [^·]*\S|$script:UnrecordedDecisionMaker) · "
+
+                        if ($inner -cmatch "$decided(?!(?:Accepted|Rejected) · )\S") {
+                            & $problem "$(& $label $blocks[0].Index) gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision"
+                        }
+                        elseif ($inner -cnotmatch "$decided(?:Accepted|Rejected) · \S") {
                             & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or $script:UnrecordedDecisionMaker in place of Decided by <who>"
                         }
-                        elseif ($inner -cmatch 'Superseded (?:in part )?by ') {
-                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date, where its force gives Superseded on <Month D, YYYY>, by the entry that replaced it"
+
+                        if ($inner -cmatch 'Superseded (?:in part )?by ') {
+                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it"
                         }
                     }
 
@@ -3113,13 +3127,14 @@ function Read-KindArea {
 }
 
 # A decision's status line in its template's form, where it's one the conversion reads: <date>, by <who>, with an
-# approval it links, <date> · Decided by <who> lacking its outcome, or a line no record shows the decision-maker of,
+# approval it links, <date>, by <who> or <date> · Decided by <who>, or a line no record shows the decision-maker of,
 # [Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>],
-# each before its force. Each force superseded without its date takes the date of the entry that replaced it. Gives
-# the line's inner text, the link an approval gives and what a line says of the release that introduced the entry and
-# of its confirmation, for its Review, or nothing where the line stays as it is.
+# each before its force. An approval accepts the proposal it links; any other line keeps the outcome it gives, or
+# gives none, and its force as it is. Gives the line's inner text, the link an approval gives and what a line says of
+# the release that introduced the entry and of its confirmation, for its Review, or nothing where the line stays as it
+# is.
 function ConvertTo-DecisionStatus {
-    param([Parameter(Mandatory)] [string] $Inner, [Parameter(Mandatory)] [hashtable] $Date)
+    param([Parameter(Mandatory)] [string] $Inner)
 
     $datePattern = $script:RecordDatePattern
     $link = $null
@@ -3131,24 +3146,17 @@ function ConvertTo-DecisionStatus {
         $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · Accepted · $($Matches['force'])"
     }
     elseif ($Inner -cmatch "^(?<date>$datePattern)(?:, by |\. Decided by | · Decided by )(?<who>[^·;]+?) · (?:(?<outcome>Accepted|Rejected) · )?(?:(?<state>(?!In force|Superseded)[^·]+?) · )?(?<force>(?:In force|Superseded).*)$" -and $Matches['who'] -cnotmatch '\sby\s') {
-        $outcome = if ($Matches['outcome']) { $Matches['outcome'] } else { 'Accepted' }
+        $outcome = if ($Matches['outcome']) { "$($Matches['outcome']) · " } else { '' }
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
-        $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · $outcome · $state$($Matches['force'])"
+        $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · $outcome$state$($Matches['force'])"
     }
     elseif ($Inner -cmatch "^(?:Recorded on )?(?<date>$datePattern)(?:\.| ·) (?:Introduced in (?<introduced>``[^``]+``|[^.·]+?)\. )?Original decision-maker unrecorded(?:\. (?<confirmed>(?:Reasons confirmed|Confirmed) by [^·]+?))?\.?(?: · (?<outcome>Accepted|Rejected))?(?: · (?<state>(?!In force|Superseded)[^·]+?))? · (?<force>(?:In force|Superseded).*)$") {
-        $outcome = if ($Matches['outcome']) { $Matches['outcome'] } else { 'Accepted' }
+        $outcome = if ($Matches['outcome']) { "$($Matches['outcome']) · " } else { '' }
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $parts = @(if ($Matches['introduced']) { "Introduced in $($Matches['introduced'])." }) + @(if ($Matches['confirmed']) { "$($Matches['confirmed'])." })
         if ($parts.Count -gt 0) { $review = $parts -join ' ' }
-        $converted = "$($Matches['date']) · $script:UnrecordedDecisionMaker · $outcome · $state$($Matches['force'])"
+        $converted = "$($Matches['date']) · $script:UnrecordedDecisionMaker · $outcome$state$($Matches['force'])"
     }
-
-    # Each force superseded without its date takes the date of the entry its link names.
-    $converted = [regex]::Replace($converted, "Superseded (?<part>in part )?by (?<link>\[[^\]]+\]\(#(?<anchor>[^)\s]+)\))", {
-            param($match)
-            $anchor = $match.Groups['anchor'].Value
-            if ($Date.ContainsKey($anchor)) { "Superseded $($match.Groups['part'].Value)on $($Date[$anchor]), by $($match.Groups['link'].Value)" } else { $match.Value }
-        })
 
     if ($converted -cne $Inner -or $link) {
         [pscustomobject]@{ Inner = $converted; AppliesTo = $link; Review = $review }
@@ -3172,16 +3180,7 @@ function ConvertTo-DecisionForm {
     $units = @(Split-RecordLine -Line $Line)
     Get-SectionAnchor -Unit $units
     $areas = Get-IndexArea -Unit $units
-    $dates = @{}
     $paired = @(Get-PairedLine -Line $Line)
-
-    foreach ($unit in $units | Where-Object Title) {
-        $entry = Split-EntryLine -Paired @($paired | Select-Object -Skip $unit.Index -First $unit.Lines.Count)
-
-        if ($entry.Status -and $entry.Status -cmatch "^(?:Recorded on )?(?<date>$script:RecordDatePattern)") {
-            foreach ($anchor in $unit.Anchors) { $dates[$anchor] = $Matches['date'] }
-        }
-    }
 
     $output = [System.Collections.Generic.List[string]]::new()
 
@@ -3199,7 +3198,7 @@ function ConvertTo-DecisionForm {
         $review = $null
 
         if ($entry.Status) {
-            $status = ConvertTo-DecisionStatus -Inner $entry.Status -Date $dates
+            $status = ConvertTo-DecisionStatus -Inner $entry.Status
 
             if ($status) {
                 $Context.Change.Add("line $($unit.Index + $entry.StatusAt + 1): the status line of '$($unit.Title)'")
@@ -3554,28 +3553,8 @@ function ConvertTo-RoadmapForm {
         & $flush
     }
 
-    $default = @{} + $script:NavigationDefault['docs/roadmap.md']
-    $changelog = @($Context.Record['CHANGELOG.md'])
-
-    # The changelog's first unreleased entry is on dev, and its first dated one the latest release, where it has one.
-    if ($changelog.Count -gt 0) {
-        $default['Latest release'] = 'No release yet'
-
-        foreach ($unit in Split-RecordLine -Line ([string[]] $changelog) | Where-Object { $_.Title -cmatch '^`(?<version>[^`]+)`$' }) {
-            $first = @($unit.Lines | Select-Object -Skip 1 | Where-Object { $_.Trim() } | Select-Object -First 1)
-            $link = "[$($unit.Title)](../CHANGELOG.md#$(ConvertTo-HeadingSlug -Title $unit.Title))"
-
-            if ($first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*Unreleased(\*| ·)') {
-                if (-not $default.Contains('On dev')) { $default['On dev'] = "**On dev** $link" }
-            }
-            elseif ($first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*[^*]+\*$') {
-                $default['Latest release'] = "**Latest release** $link"
-                break
-            }
-        }
-    }
-
-    Update-NavigationLine -Name 'docs/roadmap.md' -Line @($output) -Default $default -Change $Context.Change
+    # Latest release and On dev are the session's to give, since a changelog's date doesn't show a release published.
+    Update-NavigationLine -Name 'docs/roadmap.md' -Line @($output) -Default $script:NavigationDefault['docs/roadmap.md'] -Change $Context.Change
 }
 
 # A README in its template's form, as far as its lines can be rewritten without a reader: its Project section's
@@ -3635,7 +3614,7 @@ function Get-RecordUnitWord {
         }
 
         if ($Name -cin 'DECISIONS.md' -and $unit.Title -and $unit.Title -cnotin 'Index', 'Decisions by area') {
-            # The status block: its labels and a superseded force's date aside.
+            # The status block: its labels aside.
             $at = 1
             while ($at -lt $lines.Count -and -not $lines[$at].Trim()) { $at++ }
 
@@ -3646,7 +3625,7 @@ function Get-RecordUnitWord {
                 $block = (@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '
                 $lines.RemoveRange($at, $end - $at)
                 $block = $block -creplace '^\*Recorded on ', '*' -creplace 'Original decision-maker unrecorded', $script:UnrecordedDecisionMaker
-                $lines.Insert($at, ($block -creplace "Superseded (in part )?on $script:RecordDatePattern, by", 'Superseded $1by' -creplace '\b(?:Decided|Accepted|approving)\b', ''))
+                $lines.Insert($at, ($block -creplace '\b(?:Decided|Accepted|approving)\b', ''))
             }
 
             $entryAreas = @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })
@@ -3744,16 +3723,17 @@ function Convert-RecordForm {
     rewrites the mechanical part of each, layout and labels alone, as the record form design sets out:
 
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
-      first block under its title is text gets the template's line before it. Where the roadmap gives neither, its
-      On dev is the changelog's first unreleased entry, and its latest release the first dated one, or No release yet.
-    - a decision's status line, <date>, by <who>, with an approval it links, or <date> · Decided by <who> without its
-      outcome, written <date> · Decided by <who> · Accepted · <force>, the approval's link as Applies to; a line that
-      says Original decision-maker unrecorded written <date> · Decision-maker not recorded · Accepted ·
-      <force>, what it says of the release that introduced the entry and of a confirmation opening its Review; a force
-      superseded without its date takes the date of the entry that replaced it; Decided becomes Decision, Turned down
-      and Declined Alternatives, each field written - **<Field>:**, and in the template's order where the entry holds
-      fields alone, each field the root's dev-workflows.json declares after them, kept as it is; a Kind the index
-      gives is removed, and its qualifier kept as the entry writes it.
+      first block under its title is text gets the template's line before it. The roadmap's Latest release and On
+      dev stay as it gives them, and the worklist names those it lacks.
+    - a decision's status line, <date>, by <who>, with an approval it links, written <date> · Decided by <who> ·
+      Accepted · <force>, the approval's link as Applies to; <date>, by <who> or <date>. Decided by <who> written
+      <date> · Decided by <who> · <force>, its outcome and its state where it gives them; a line that says Original
+      decision-maker unrecorded written <date> · Decision-maker not recorded · <force>, the same way, what it says of
+      the release that introduced the entry and of a confirmation opening its Review. An outcome the line doesn't
+      give and a supersession's date it doesn't give stay for the session, on the worklist. Decided becomes
+      Decision, Turned down and Declined Alternatives, each field written - **<Field>:**, and in the template's order
+      where the entry holds fields alone, each field the root's dev-workflows.json declares after them, kept as it
+      is; a Kind the index gives is removed, and its qualifier kept as the entry writes it.
     - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
       Done when Acceptance, Answer Answered in, Asked by and Producer's record Related record, each written
       - **<Field>** —, in the template's order.

@@ -108,37 +108,61 @@ repository a copy's `dev-workflows.json` is read for, where no origin names it.
 3. **It returns the worklist:** each departure it left, by record and line, in the check's own words.
 4. **It's idempotent:** a converted record converts to itself.
 
-| Today | The form |
-| --- | --- |
-| No navigation line, or another one | The template's, with the project's own links after it |
-| A decision's `*<date>, by <who>, approving <link> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` |
-| A decision's `*<date>, by <who> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*` |
-| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*<date> · Decision-maker not recorded · Accepted · [<state> · ]<force>*`, its outcome where it gives one, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words |
-| A decision's `*<date>. Decided by <who> · …*` or `*<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, Accepted where it gives no outcome, its state kept |
-| A decision's `Superseded by <link>` or `Superseded in part by <link>`, undated | `Superseded on <date>, by <link>`, the date the linked entry's |
-| A decision's Decided | Decision |
-| A decision's Turned down or Declined | Alternatives |
-| A decision's Kind, where the index lists the entry under that area | Removed, since the index gives it |
-| A decision's Kind that adds a qualifier to the area the index gives | The qualifier alone, as the entry writes it, on the worklist for the session to place |
-| A decision's field written in another form, as `- **Decision**: …` | `- **Decision:** …` |
-| A decision's or a request's fields in another order | The template's order, a field the project declares after Supersedes |
-| A request's Needed | Need |
-| A request's Done when | Acceptance |
-| A request's Answer | Answered in |
-| A request's Asked by, or Producer's record | Related record |
-| A request's field written in another form, as `- **Need:** …` | `- **Need** — …` |
-| A request headed `R11. …` or `R011 · …` | `11. …`, with its old anchor as an explicit id |
-| A changelog item's `**Migration:** …` inline | Its sub-item `  - **Migration** — …` |
-| A changelog sub-item `  - **Migration:** …` | `  - **Migration** — …` |
-| A changelog item without a bold lead | Its opening clause, up to the first comma, colon or full stop before a space or the line's end within twelve words, in bold |
-| A changelog date in another form | `*Month D, YYYY*` |
-| A changelog date line that carries more after its date, such as its contract versions | The date line alone, and what it carried in the paragraph after it, on the worklist for a test that parses the old line |
-| A roadmap navigation line without Latest release or On dev | Latest release the changelog's first dated entry, or No release yet, and On dev its first unreleased entry |
-| A group of the roadmap's progress table with a done row after an open one | Its done rows first, each group's order otherwise kept |
+Each row converts only where a rule of the records guarantees the two forms say the same, and the table names that
+rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old rules.
 
-Everything else stays for the session: a decision with no author, which the converter never infers, an outcome of
-Rejected, a field the template has no place for, a changelog entry without categories, an introduction to move, a
-README's sections, and a roadmap row that stands for a whole release, rewritten as rows of the work it carried.
+| Today | The form | The rule that guarantees it |
+| --- | --- | --- |
+| No navigation line, or another one | The template's, with the project's own links after it, and the text it gave after them in a paragraph of its own | The template gives each record's navigation line; the project's links and text stay as they are |
+| A decision's `*<date>, by <who>, approving <link> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` | An approval of a proposal accepts it, and the template's Applies to names the design or rule a decision applies to |
+| A decision's `*<date>, by <who> · <force>*` | `*<date> · Decided by <who> · <force>*` | Records: the status line gives the entry's date, who took the decision and its force |
+| A decision's `*<date>. Decided by <who> · …*` or `*<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, its outcome and its state where it gives them | The same rule |
+| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*<date> · Decision-maker not recorded · [<outcome> · ][<state> · ]<force>*`, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words | Records, old and new: the status line gives the entry's date, which Recorded on names, and says where no record shows who took the decision; the review, a confirmation and a correction of the release that introduced the entry, is its Review |
+| A decision's Decided | Decision | The template's field for what was decided |
+| A decision's Turned down or Declined | Alternatives | The template's field for the approaches declined |
+| A decision's Kind, where the index lists the entry under that area | Removed | Records: a large record's index lists each entry under its area |
+| A decision's Kind that adds a qualifier to the area the index gives | The qualifier alone, as the entry writes it, on the worklist for the session to place | The same rule, for the area alone |
+| A decision's field written in another form, as `- **Decision**: …` | `- **Decision:** …` | The template's form of a field |
+| A decision's or a request's fields in another order | The template's order, a field the project declares after Supersedes | Records and Requests: the fields come in the template's order |
+| A request's Needed | Need | The template's field for what the consumer needs |
+| A request's Done when | Acceptance | The template's field for when the request is met |
+| A request's Answer | Answered in | The template's field for the release that answers it |
+| A request's Asked by, or Producer's record | Related record | The template's field for the record on the other side |
+| A request's field written in another form, as `- **Need:** …` | `- **Need** — …` | The template's form of a field |
+| A request headed `R11. …` or `R011 · …` | `11. …`, with its old anchor as an explicit id | The template: a request keeps its number, and its anchor stays |
+| A changelog item's `**Migration:** …` inline | Its sub-item `  - **Migration** — …` | Records: a breaking change gives its migration as its sub-item |
+| A changelog sub-item `  - **Migration:** …` | `  - **Migration** — …` | The same rule, for its form |
+| A changelog item without a bold lead | Its opening clause, up to the first comma, colon or full stop before a space or the line's end within twelve words, in bold | Records: a change opens with a bold lead; the emphasis alone changes |
+| A changelog date in another form | `*Month D, YYYY*` | Records: the date line's form; the date stays |
+| A changelog date line that carries more after its date, such as its contract versions | The date line alone, and what it carried in the paragraph after it, on the worklist for a test that parses the old line | Records: one paragraph after the date line gives the contract versions or the requests the release answers |
+| A group of the roadmap's progress table with a done row after an open one | Its done rows first, each group's order otherwise kept | Records: the done rows come first |
+
+Everything else stays for the session, on the worklist:
+
+- a decision with no author, which the converter never infers;
+- an outcome the status line doesn't give, since the old rules gave none and recorded a rejected proposal as a
+  decision too;
+- the date of a supersession the line doesn't give, since the replacement's date is when it was recorded, which for
+  an entry recorded after its decision isn't when the supersession took effect;
+- the roadmap's Latest release and On dev where its navigation line doesn't give them, since a changelog entry is
+  dated as its first candidate is cut, and a date alone doesn't prove publication;
+- a field the template has no place for, a changelog entry without categories, an introduction to move, a README's
+  sections, and a roadmap row that stands for a whole release, rewritten as rows of the work it carried.
+
+### Adding a conversion row
+
+Dev-Workflows owns the conversion and adds to it as projects' records show new forms. A session adds a row on its own
+where the transformation:
+
+- normalizes layout, formatting, labels or field order;
+- keeps all substantive content and historical meaning;
+- introduces no assumption, interpretation or inferred fact;
+- is deterministic and idempotent;
+- has automated regression coverage and an independent review.
+
+A row whose equivalence no rule guarantees leaves that part on the worklist. Another historical form of a concept a
+row already converts needs no approval. A change to a target template, to the record semantics or to this policy
+needs the maintainer's. Each project's session decides what needs knowledge of its own records.
 
 ## Rollout
 
