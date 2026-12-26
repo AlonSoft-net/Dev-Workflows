@@ -3,6 +3,19 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 39. A decision entry carries a field its project's own rules require
+
+*Open: the maintainer decides whether the record form of `1.0.0-rc.7` takes it*
+
+- **Needed:** an entry of the decision record can give a field its project's own rules require of it, after the
+  template's six, while the documents check holds the rest of the record's form:
+  - The case: a project's rules require a legal-impact assessment of each decision that touches personal data,
+    payments or cookies, which 138 of its entries give as a field of their own. Folded into Why or Applies to, the
+    assessment would be hard to find. The same entries give what the project asks of another project as a field too.
+  - Meanwhile the project keeps its record as it is, and converts it as it takes `1.0.0-rc.7`.
+  - Done when the record form says how such a field is declared and where it goes, and the project's converted record
+    passes the documents check with it.
+
 ## 38. The tooling checks every link a project's documents give
 
 *Answered in `1.0.0-rc.7`: `Test-DocumentLink -Checkout` and the documents action's `checkouts` read links into other
