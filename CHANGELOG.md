@@ -77,6 +77,8 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   commit counts from the commit it was made from, where that one came within the hour before, rather than as a flat
   15 minutes, and branches worked side by side count apart, so two agents' work counts each agent's time. Answers
   request 37.
+- **`Test-TipPackage` names a version that isn't a tip version, `X.Y.Z-0.tip.YYYYMMDD.N`, as a problem,** as well as
+  each package at another version than the one given, so a release's version given to it fails the check.
 - **`Test-DocumentLink` reads the root's repository from its origin where `-Repository` isn't given,** and checks
   the root's links into its own repository against its history, as it does where `-Repository` names it. It left
   those links unchecked before.

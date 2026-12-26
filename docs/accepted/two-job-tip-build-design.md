@@ -134,6 +134,10 @@ A nightly run of a project at `1.3.0-preview.2`, its 17th run, on December 5, 20
   is the run's own, and GitHub keeps one uploaded artifact from being replaced unless its uploader asks to overwrite.
 - **Publishing from the pack job's operating system.** NuGet's and npm's packages publish the same from any runner,
   and a Linux runner is the cheapest.
+- **Holding the tip version's date and number to the publish job's run.** The pack job chooses the packages' ids and
+  the version's `X.Y.Z` from the commit, as it must, so a pack job that runs changed code can publish a version above
+  every tip whatever date and number the publish job holds it to. The publish job's check keeps a release's version
+  out of the feed, and the pack job's code is the commit's, which the project's review and gate already hold.
 
 ## Verification
 
