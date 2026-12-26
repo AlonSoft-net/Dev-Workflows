@@ -2579,7 +2579,7 @@ function global:gh {
                 'a configuration that lists no npm destination' = @((& $publish @{ Destinations = $server; RegistryCredentials = "$server key-a"; GitHubToken = 'gh-token'; ConfigurationCommit = $nugetOnly; Workspace = $clone; Directory = $webRelease }), "Refused: The publishing configuration lists no npm destination, and the release holds @sample/web 1.2.0-rc.1: it has to list a destination for every ecosystem the project packs.; called ")
                 'a commit without the configuration'       = @((& $publish @{ Destination = $server; ConfigurationCommit = $repository.First; Workspace = $clone }), "Refused: The fill publishes by the publishing configuration in dev-workflows.json, and the configuration commit $($repository.First) gives none.; called ")
                 'a configuration commit that isn''t whole' = @((& $publish @{ Destination = $server; ConfigurationCommit = $verified.Substring(0, 12); Workspace = $clone }), "Refused: The configuration commit $($verified.Substring(0, 12)) isn't a full commit SHA.; called ")
-                'a folder inside the checkout'             = @((& $publish @{ Destination = $server; RegistryCredentials = "$server key-a"; Workspace = $inside }), "Refused: publish-packages reads the publishing configuration from the top of the repository's checkout, and $inside is a folder inside one.; called ")
+                'a folder inside the checkout'             = @((& $publish @{ Destination = $server; RegistryCredentials = "$server key-a"; Workspace = $inside }), "Refused: publish-packages reads dev-workflows.json from the top of the repository's checkout, and $inside is a folder inside one.; called ")
             }
 
             foreach ($case in $expected.Keys) {
@@ -2671,7 +2671,7 @@ function global:gh {
                 $env:GIT_CEILING_DIRECTORIES = $savedCeiling
             }
 
-            if (-not $unchecked.StartsWith("Refused: publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${outside}: ", [System.StringComparison]::Ordinal) -or -not $unchecked.EndsWith('; called ', [System.StringComparison]::Ordinal)) { "a job that checked nothing out gave: $unchecked" }
+            if (-not $unchecked.StartsWith("Refused: publish-packages reads dev-workflows.json from the repository's checkout, and git finds none at ${outside}: ", [System.StringComparison]::Ordinal) -or -not $unchecked.EndsWith('; called ', [System.StringComparison]::Ordinal)) { "a job that checked nothing out gave: $unchecked" }
 
             # Without the runner's temporary folder, npm publishes from a folder in the workspace's .sandbox, which a
             # described run doesn't write.
@@ -4293,6 +4293,10 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', $source, $commit
             $outputs = & $pass
             if ($outputs -is [string]) { "a worktree an earlier pass left at the builds' path was refused: $outputs" }
+
+            # A folder inside the checkout is refused, since the pass reads dev-workflows.json from the checkout's top.
+            $outputs = & $pass -Checkout (Join-Path $clone 'src')
+            if ($outputs -cne "Refused: The comparison pass reads dev-workflows.json from the top of the repository's checkout, and $(Join-Path $clone 'src') is a folder inside one.") { "a folder inside the checkout gave: $outputs" }
 
             # A checkout at the builds' own path is refused, and left as it is.
             $named = Join-Path $repository.Directory 'named' 'dev-workflows-comparison'

@@ -530,11 +530,11 @@ function Read-CheckoutProjectFile {
     $top = & $git 'rev-parse', '--show-cdup'
 
     if (-not $top.Succeeded) {
-        throw "$Reader reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($top.Said)"
+        throw "$Reader reads dev-workflows.json from the repository's checkout, and git finds none at ${Workspace}: $($top.Said)"
     }
 
     if ("$($top.Answer -join '')".Trim()) {
-        throw "$Reader reads the publishing configuration from the top of the repository's checkout, and $Workspace is a folder inside one."
+        throw "$Reader reads dev-workflows.json from the top of the repository's checkout, and $Workspace is a folder inside one."
     }
 
     $text = $null
