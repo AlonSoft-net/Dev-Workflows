@@ -5599,6 +5599,108 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@(Read-AffectedRun -Path $path).Count -ne 0) { 'a check ran though its select command failed' }
     }
 
+    'the affected set runs each script of its map in a session state of its own, so two checks whose scripts import the tooling again with -Force both run' = {
+        $manifest = (Join-Path $root 'modules' 'Dev-Workflows.psd1') -replace "'", "''"
+        $reimport = "param([Parameter(Mandatory)] [string] `$Name)`nImport-Module '$manifest' -Force`n& (Join-Path `$PSScriptRoot 'check.ps1') -Name `$Name`n"
+        $checks = @('First', 'Second' | ForEach-Object { (Get-AffectedCheck -Name $_ -Runs always -More '"paths": ["**"]').Replace('check.ps1', 'reimport.ps1') })
+        $path = New-AffectedRepository -Name 'reimport' -Map "{ `"checks`": [$($checks -join ', ')] }" -File @{ 'reimport.ps1' = $reimport }
+
+        # A stack that overflows ends its PowerShell, so the set runs in one of its own.
+        $quoted = $path -replace "'", "''"
+        $said = @(& $pwsh -NoProfile -NonInteractive -Command "`$env:DEV_WORKFLOWS_HEAVY_RUN = '1'; Import-Module '$manifest'; Invoke-AffectedSet -Path '$quoted' -Base HEAD *> `$null; exit 0" 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+        $ran = @(Read-AffectedRun -Path $path)
+        if ($code -ne 0 -or $said.Count -ne 0) { "the affected set ended with exit code $code$(if ($said.Count -gt 0) { ": $(@($said | Select-Object -First 3) -join ' | ')" })" }
+        if (($ran -join ' | ') -cne 'First|| | Second||') { "the checks ran $($ran -join ' | ')" }
+    }
+
+    'the affected set runs each script of its map in strict mode, without -WhatIf, with the error, warning, verbose, information and debug preferences its caller gives, and with none of its own variables' = {
+        $inherit = @'
+param([Parameter(Mandatory)] [string] $Name)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+$strict = try { $null = $notAssigned; 'off' } catch { 'on' }
+# What the scopes above the script hold of the names the affected set's code gives its variables.
+$names = 'name', 'MapPreference', 'MapBlock', 'MapArgument', 'Script', 'Arguments', 'Changed', 'Text', 'Preference', 'ScriptBlock', 'Command', 'Parameter', 'Variable', 'state', 'settings', 'setting', 'preferences'
+$leaked = @(for ($scope = 1; $scope -lt 64; $scope++) { try { Get-Variable -Scope $scope -ErrorAction Stop | Where-Object { $names -contains $_.Name } | ForEach-Object Name } catch { break } })
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'inherited.txt'), "strict $strict, WhatIf $WhatIfPreference, $ErrorActionPreference, $WarningPreference, $VerbosePreference, $InformationPreference, $DebugPreference, leaked $(if ($leaked) { $leaked -join ' ' } else { 'none' })`n")
+if (Test-Path -LiteralPath (Join-Path $sandbox 'error')) { Write-Error 'the check wrote an error' }
+'@
+        $check = (Get-AffectedCheck -Name Inherit -Runs always -More '"paths": ["**"]').Replace('check.ps1', 'inherit.ps1')
+        $path = New-AffectedRepository -Name 'inherit' -Map "{ `"checks`": [$check] }" -File @{ 'inherit.ps1' = $inherit }
+        $inherited = Join-Path $path '.sandbox' 'inherited.txt'
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $outerWhatIf = $global:WhatIfPreference
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            # An error the script writes stops the set where its caller asks errors to stop.
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $path '.sandbox')
+            [System.IO.File]::WriteAllText((Join-Path $path '.sandbox' 'error'), '')
+            $refused = try { $null = Invoke-AffectedSet -Path $path -Base HEAD -ErrorAction Stop 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
+            if ($refused -cne 'The affected set stopped at Inherit, whose script inherit.ps1 failed: the check wrote an error') { "the error the check wrote under -ErrorAction Stop was read as: $refused" }
+            Remove-Item -LiteralPath (Join-Path $path '.sandbox' 'error'), $inherited
+
+            $global:WhatIfPreference = $true
+            # Each preference the call gives differs from PowerShell's default, so the script reads the call's.
+            $null = Invoke-AffectedSet -Path $path -Base HEAD -ErrorAction SilentlyContinue -WarningAction SilentlyContinue -Verbose -InformationAction Ignore -Debug 6>$null 5>$null 4>$null
+            $global:WhatIfPreference = $outerWhatIf
+            $read = if (Test-Path -LiteralPath $inherited) { ([System.IO.File]::ReadAllText($inherited)).Trim() } else { 'nothing' }
+            if ($read -cne 'strict on, WhatIf False, SilentlyContinue, SilentlyContinue, Continue, Ignore, Continue, leaked none') { "the check's script ran with: $read" }
+        }
+        finally {
+            $global:WhatIfPreference = $outerWhatIf
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+        }
+    }
+
+    'the affected set gives each check''s script the map''s arguments as named parameters, a switch set true or false as the map gives it' = {
+        $switch = @'
+param([switch] $Flag, [Parameter(Mandatory)] [string] $Name, [string[]] $Extra)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name|Flag=$Flag|Extra=[$($Extra -join ',')]`n")
+'@
+        $checks = @(@{ Name = 'Off'; Flag = 'false' }, @{ Name = 'On'; Flag = 'true' } | ForEach-Object { "{ `"name`": `"$($_.Name)`", `"runs`": `"always`", `"script`": `"switch.ps1`", `"arguments`": { `"Flag`": $($_.Flag), `"Name`": `"$($_.Name)`" }, `"paths`": [`"**`"] }" })
+        $path = New-AffectedRepository -Name 'switch' -Map "{ `"checks`": [$($checks -join ', ')] }" -File @{ 'switch.ps1' = $switch }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null
+            $ran = @(Read-AffectedRun -Path $path) -join ' | '
+            if ($ran -cne 'Off|Flag=False|Extra=[] | On|Flag=True|Extra=[]') { "the checks ran as $ran" }
+        }
+        finally {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+        }
+    }
+
+    'the affected set runs a check''s script and its select command from a folder whose name holds a typographic apostrophe' = {
+        $folder = "tools it$([char]0x2019)s"
+        $check = @'
+param([Parameter(Mandatory)] [string] $Name, [string[]] $Selection)
+$sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name|$($Selection -join ',')`n")
+'@
+        $select = "param([string[]] `$Path)`n'{ `"selection`": [`"A`"], `"whole`": false, `"count`": 1 }'`n"
+        $map = "{ `"checks`": [{ `"name`": `"Quoted`", `"runs`": `"reached`", `"script`": `"$folder/check.ps1`", `"arguments`": { `"Name`": `"Quoted`" }, `"select`": { `"script`": `"$folder/select.ps1`" } }] }"
+        $path = New-AffectedRepository -Name 'apostrophe' -Map $map -File @{ "$folder/check.ps1" = $check; "$folder/select.ps1" = $select; 'src/a.txt' = 'a' }
+        Set-AffectedFile -Path $path -File @{ 'src/a.txt' = 'changed' }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            $outcome = try { $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null; 'ran' } catch { "$($_.Exception.Message)" }
+            $ran = @(Read-AffectedRun -Path $path) -join ' | '
+            if ($outcome -cne 'ran' -or $ran -cne 'Quoted|A') { "the set $outcome, and the check ran as: $ran" }
+        }
+        finally {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+        }
+    }
+
     'a change to the check map reaches each check whose own definition it changes, whole, and no other' = {
         $map = { param([string] $More) "{ `"checks`": [$(Get-AffectedCheck -Name Kept -Runs reached -More '"paths": ["kept/**"]'), $(Get-AffectedCheck -Name Changed -Runs reached -More '"paths": ["changed/**"]')$More] }" }
         $path = New-AffectedRepository -Name 'map-change' -Map (& $map)

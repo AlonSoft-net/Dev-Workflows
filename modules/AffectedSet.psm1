@@ -687,6 +687,34 @@ function Get-PathReach {
     [pscustomobject]@{ Every = $false; Placed = $placed; Unplaced = $false; Reach = $reach }
 }
 
+# Runs a script of the check map, a check's or its select command, given as its path, or a configuration command, given
+# as a block, in a session state of its own linked to the global scope, with the parameters given. A module the script
+# imports lands there: imported into this module's session state, the tooling's own manifest would import into a module
+# it holds, and the second such import overflows the stack. The script runs as it would in this module's: in strict
+# mode, without -WhatIf, and with the error, warning, verbose, information and debug preferences its caller set, or the
+# variables -Variable gives, and with no variable of this code's.
+function Invoke-MapScript {
+    param(
+        [Parameter(Mandatory)] [object] $Command,
+        [System.Collections.IDictionary] $Parameter = @{},
+        [System.Collections.IDictionary] $Variable = @{}
+    )
+
+    $state = [psmoduleinfo]::new($true)
+    . $state { Set-StrictMode -Version Latest }
+    $state.SessionState.PSVariable.Set('WhatIfPreference', $false)
+
+    foreach ($name in 'ErrorActionPreference', 'WarningPreference', 'VerbosePreference', 'InformationPreference', 'DebugPreference') {
+        $state.SessionState.PSVariable.Set($name, (Get-Variable -Name $name -ValueOnly))
+    }
+
+    foreach ($name in $Variable.Keys) {
+        $state.SessionState.PSVariable.Set($name, $Variable[$name])
+    }
+
+    & $state $Command @Parameter
+}
+
 # Runs one of the map's configuration commands as PowerShell in the repository's root, as the map's configuration
 # rule sets out, and returns its output. Throws, naming the command, where it throws.
 function Invoke-ConfigurationCommand {
@@ -695,11 +723,7 @@ function Invoke-ConfigurationCommand {
     Push-Location -LiteralPath $Root
 
     try {
-        $output = & {
-            $ErrorActionPreference = 'Stop'
-            $PSNativeCommandUseErrorActionPreference = $false
-            & ([scriptblock]::Create($Command))
-        }
+        $output = Invoke-MapScript ([scriptblock]::Create($Command)) -Variable @{ ErrorActionPreference = 'Stop'; PSNativeCommandUseErrorActionPreference = $false }
 
         (@($output | ForEach-Object { "$_" }) -join "`n").Trim()
     }
@@ -844,7 +868,7 @@ function Invoke-SelectCommand {
 
     try {
         $global:LASTEXITCODE = 0
-        $printed = @(& (Join-Path $Root $Check.Select) -Path $Path | ForEach-Object { "$_" })
+        $printed = @(Invoke-MapScript (Join-Path $Root $Check.Select) -Parameter @{ Path = $Path } | ForEach-Object { "$_" })
         $code = $global:LASTEXITCODE
     }
     catch {
@@ -1218,9 +1242,11 @@ function Invoke-AffectedSet {
     change reaches, each with its selection, in the map's order.
 
     .DESCRIPTION
-    Each check runs its script from the check map, in this PowerShell, from the repository's root, with the map's
-    arguments, and -Project and -Selection where it has them: a narrowed check's folders, relative to its project, or
-    a selected check's items. A check passes where its script ends with exit code 0 and throws nothing.
+    Each check runs its script from the check map, in this PowerShell, in a session state of its own linked to the
+    global scope, from the repository's root, with the map's arguments, and -Project and -Selection where it has them:
+    a narrowed check's folders, relative to its project, or a selected check's items. It runs in strict mode, without
+    -WhatIf, with the error, warning, verbose, information and debug preferences of the call. A check passes where its
+    script ends with exit code 0 and throws nothing.
 
     - It stops between checks, at the first that fails, and throws, naming it. A check runs its whole selection.
     - It skips a check whose inputs and configuration match a recorded pass, naming the pass, and runs only the items
@@ -1311,7 +1337,7 @@ function Invoke-AffectedSet {
 
                 try {
                     $global:LASTEXITCODE = 0
-                    & (Join-Path $set.Root $definition.Script) @arguments | Out-Host
+                    Invoke-MapScript (Join-Path $set.Root $definition.Script) -Parameter $arguments | Out-Host
                     $code = $global:LASTEXITCODE
                 }
                 catch {

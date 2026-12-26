@@ -82,9 +82,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot
 $problems = [System.Collections.Generic.List[string]]::new()
-# The module is imported into the session, as when the gate runs from a prompt, so a run Invoke-AffectedSet starts
-# from inside the module doesn't import the module into itself, which a second run would overflow the stack on.
-Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force -Global
+Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
 
 $allParts = @($MyInvocation.MyCommand.Parameters['Part'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | ForEach-Object { $_.ValidValues })
 

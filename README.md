@@ -399,9 +399,11 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   names a property it doesn't take, or names a script the repository doesn't hold, naming what's wrong.
   - The change runs from the merge base of the commit checked out and `-Base`, by default the remote's `dev`, or its
     default branch where it has no `dev`, to the working tree, with what isn't committed and what git doesn't ignore.
-  - `Invoke-AffectedSet` runs each check's script in the PowerShell it runs in, from the repository's root, with `-Project`
-    and `-Selection` where it has them. It runs as one heavy run through `Invoke-HeavyRun` only where a check runs,
-    so a session runs it as it is, outside `Invoke-HeavyRun`.
+  - `Invoke-AffectedSet` runs each check's script in the PowerShell it runs in, in a session state of its own, from the
+    repository's root, with `-Project` and `-Selection` where it has them, in strict mode, without `-WhatIf` and with
+    the call's preferences. A module the script imports lands there, so a script can import the tooling again with
+    `-Force`. It runs as one heavy run through `Invoke-HeavyRun` only where a check runs, so a session runs it as it
+    is, outside `Invoke-HeavyRun`.
   - Each pass is a line in `.sandbox/gate/check-passes.txt` of the main working tree, which every worktree reads: the
     SHA-256 hash of the check's inputs and its configuration, the check, its folder or selected item, the commit and
     the time. A pass is released 14 days on, when a run next writes the file, and removing the file releases every
