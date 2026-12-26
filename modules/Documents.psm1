@@ -316,16 +316,16 @@ function Test-DocumentLink {
       document by its own path. A pinned path names a document, or a folder that holds one, and never the root.
     - A link into another repository a checkout is given for is checked as that checkout's history holds it, as a
       link into the repository at a tag is. Where the checkout is given with a release, a link into its repository
-      names that release, but in an entry of a record of the past, which keeps the ref it names: CHANGELOG.md,
+      names that release, except in an entry of a record of the past, which keeps the ref it names: CHANGELOG.md,
       docs/decisions.md, docs/requests.md or a history named <SUBJECT>-HISTORY.md at the root, such as
       VERSION-HISTORY.md, past the record's preamble, its first second-level heading.
     - In any repository but Dev-Workflows, a link into Dev-Workflows names the release the project follows: the
       release of this tooling, by its VERSION, since a project runs the tooling of the release it follows. A link at
-      that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but in
-      an entry of a record of the past, and is checked where a checkout of Dev-Workflows is given.
+      that release is checked against the tooling's own files, as a relative link is. One at another ref fails, except
+      in an entry of a record of the past, and it's checked where a checkout of Dev-Workflows is given.
     - In any repository but Dev-Workflows, a path into the checkout of one of its releases, ~/.dev-workflows/<tag>/ as
-      a command runs from one, names the release the project follows, in a document's code too, but in an entry of a
-      record of the past.
+      a command runs from one, names the release the project follows, in a document's code too, except in an entry of
+      a record of the past.
     - In any repository but Dev-Workflows, each of Dev-Workflows' actions and workflows a file under .github calls is
       pinned to the commit of the release the project follows, with its tag in a comment beside it: the commit the
       tooling's checkout is at, or, where the tooling runs from files without their history, as an action does, one
@@ -463,8 +463,8 @@ function Test-DocumentLink {
         for ($index = 0; $follows -and $index -lt $linesBefore; $index++) {
             foreach ($match in [regex]::Matches($documentLines[$index], $script:ReleaseCheckoutPattern)) {
                 if ($match.Groups['tag'].Value -cne $followed) {
-                    $problems.Add(("$($name):$($index + 1) names the checkout of $($script:ToolingRepository) $($match.Groups['tag'].Value), where a document names the " +
-                            "checkout of the release the project follows, $followed, but in an entry of a record of the past"))
+                    $problems.Add(("$($name):$($index + 1) names the checkout of $($script:ToolingRepository) $($match.Groups['tag'].Value), where a document outside an " +
+                            "entry of a record of the past names the checkout of the release the project follows, $followed"))
                 }
             }
         }
@@ -504,8 +504,8 @@ function Test-DocumentLink {
             }
             elseif ($linked.Success -and $follows -and $linkedRepository -ieq $script:ToolingRepository -and ($ref -ceq $followed -or -not $inEntry)) {
                 if ($ref -cne $followed) {
-                    $problems.Add(("$at links to $target, where a link into $($script:ToolingRepository) names the release the project follows, " +
-                            "$followed, but in an entry of a record of the past"))
+                    $problems.Add(("$at links to $target, where a link into $($script:ToolingRepository) outside an entry " +
+                            "of a record of the past names the release the project follows, $followed"))
                     continue
                 }
 
@@ -515,7 +515,7 @@ function Test-DocumentLink {
                 $other = $others[$linkedRepository.ToLowerInvariant()]
 
                 if ($other.Release -and $ref -cne $other.Release -and -not $inEntry) {
-                    $problems.Add("$at links to $target, where a link into $($other.Repository) names the release its checkout is given at, $($other.Release), but in an entry of a record of the past")
+                    $problems.Add("$at links to $target, where a link into $($other.Repository) outside an entry of a record of the past names the release its checkout is given at, $($other.Release)")
                     continue
                 }
 

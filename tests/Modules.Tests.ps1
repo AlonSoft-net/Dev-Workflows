@@ -11761,8 +11761,8 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
                 ) -join "`n"))
 
         $result = Test-DocumentLink -Root $project -Repository 'sample-org/sample' -Checkout "$other=v2.0.0", (Join-Path $other 'docs'), $other
-        $outside = "where a link into AlonSoft-net/Dev-Workflows names the release the project follows, $followed, but in an entry of a record of the past"
-        $otherOutside = "where a link into other-org/other names the release its checkout is given at, v2.0.0, but in an entry of a record of the past"
+        $outside = "where a link into AlonSoft-net/Dev-Workflows outside an entry of a record of the past names the release the project follows, $followed"
+        $otherOutside = "where a link into other-org/other outside an entry of a record of the past names the release its checkout is given at, v2.0.0"
         $pinning = "where a call pins the release the project follows, $followed, by its commit, $toolingCommit, with the tag in a comment beside it"
         $expected = @(
             "The checkout $(Join-Path $other 'docs') is no git working tree's top with an origin remote, where each checkout given is another repository's"
@@ -11772,8 +11772,8 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
             "README.md:1 links to $address/blob/v9.0.0/README.md, $otherOutside"
             "README.md:3 links to $address/blob/$guideCommit/docs/guide.md, $otherOutside"
             "README.md:3 links to $tooling/blob/0000000000000000000000000000000000000000/README.md, $outside"
-            "README.md:7 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document names the checkout of the release the project follows, $followed, but in an entry of a record of the past"
-            "README.md:8 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document names the checkout of the release the project follows, $followed, but in an entry of a record of the past"
+            "README.md:7 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document outside an entry of a record of the past names the checkout of the release the project follows, $followed"
+            "README.md:8 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document outside an entry of a record of the past names the checkout of the release the project follows, $followed"
             "README.md:3 links to $address/blob/v2.0.0/docs/guide.md?plain=1#L2-L9, and its document at v2.0.0 has 3 lines, fewer than line 9"
             "README.md:2 links to $tooling/blob/$followed/docs/records.md#no-such, and its document doesn't have a heading or id #no-such"
             "README.md:2 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"

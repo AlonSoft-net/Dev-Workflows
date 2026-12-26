@@ -1524,7 +1524,7 @@ function global:npm {
         $read = & $runStep @{ checkouts = 'other=v1.0.0' }
         $unread = & $runStep @{}
         $gone = '  README.md:3 links to https://github.com/other-org/other/blob/v1.0.0/guide.md#no-such, and its document at v1.0.0 doesn''t have a heading or id #no-such'
-        $earlier = '  README.md:3 links to https://github.com/other-org/other/blob/v0.9.0/guide.md, where a link into other-org/other names the release its checkout is given at, v1.0.0, but in an entry of a record of the past'
+        $earlier = '  README.md:3 links to https://github.com/other-org/other/blob/v0.9.0/guide.md, where a link into other-org/other outside an entry of a record of the past names the release its checkout is given at, v1.0.0'
 
         if ($read -cnotcontains $gone -or $read -cnotcontains $earlier) { "the checkout the input names wasn't read at its release: $($read -join ' | ')" }
         if (@($read | Where-Object { $_ -match 'using-it' }).Count -gt 0) { "a link the checkout holds was named: $($read -join ' | ')" }
