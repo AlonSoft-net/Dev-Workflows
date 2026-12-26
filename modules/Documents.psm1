@@ -3267,8 +3267,22 @@ function ConvertTo-DecisionForm {
         $body = [System.Collections.Generic.List[object]]::new()
         $isRemoving = $false
         $isTakingBlanks = $false
+        $position = -1
+
+        # Whether the item at a position of the body holds a block after a blank line, as a paragraph or a code block.
+        $holdsBlock = {
+            param([int] $At)
+            $after = @($entry.Body | Select-Object -Skip ($At + 1))
+            $next = 0
+            while ($next -lt $after.Count -and ($null -eq $after[$next].Prose -or $after[$next].Prose -match '^\s+\S')) { $next++ }
+            $blanks = $next
+            while ($next -lt $after.Count -and $null -ne $after[$next].Prose -and -not $after[$next].Prose.Trim()) { $next++ }
+            $next -gt $blanks -and $next -lt $after.Count -and ($null -eq $after[$next].Prose -or $after[$next].Prose -match '^\s+\S')
+        }
 
         foreach ($current in $entry.Body) {
+            $position++
+
             if ($isRemoving) {
                 if ($null -eq $current.Prose -or $current.Prose -match '^\s+\S') { continue }
                 $isRemoving = $false
@@ -3288,14 +3302,19 @@ function ConvertTo-DecisionForm {
                     $marker = $Matches['marker']
                     $kind = Read-KindArea -Value $Matches['after'] -Area @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })
 
-                    if ($kind -and -not $kind.Qualifier) {
+                    if ($kind -and -not $kind.Qualifier -and -not (& $holdsBlock $position)) {
                         $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' removed, since the index lists it under $($kind.Area)")
                         $isRemoving = $true
                         $isTakingBlanks = $body.Count -eq 0 -or ($null -ne $body[-1].Prose -and -not $body[-1].Prose.Trim())
                         continue
                     }
 
-                    if ($kind) {
+                    # A Kind that holds a block after a blank line stays, since the block would join the field before it.
+                    if ($kind -and -not $kind.Qualifier) {
+                        $kept = Add-RecordNote -Context $Context -Line $text -Note "docs/decisions.md:{line}'s entry '$($unit.Title)' keeps its Kind, which holds a block after a blank line, for its session to place, since the index lists it under $($kind.Area)"
+                        $current = [pscustomobject]@{ Index = $current.Index; Text = $kept; Prose = $kept }
+                    }
+                    elseif ($kind) {
                         $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' reduced to its qualifier, since the index lists it under $($kind.Area)")
                         $kept = Add-RecordNote -Context $Context -Line "$marker **Kind:** $($kind.Qualifier)" -Note "docs/decisions.md:{line}'s entry '$($unit.Title)' keeps the qualifier of its Kind, $($kind.Qualifier), for its session to place, since the index gives its area"
                         $current = [pscustomobject]@{ Index = $current.Index; Text = $kept; Prose = $kept }
@@ -4098,7 +4117,9 @@ function Convert-RecordForm {
       field the template has no place for is written - **<Label>** — with its label kept.
     - in both records, a list of fields as tight or loose as it was: where no field moves, each keeps the blank lines
       after it, a field taken from the status line follows a blank line in a loose list, and a Kind removed leaves its
-      neighbors as far apart as they were; where a field moves, a loose list's fields are one blank line apart.
+      neighbors as far apart as they were; where a field moves, a loose list's fields are one blank line apart. A Kind
+      the index gives that holds a block after a blank line, a paragraph or a code block, stays for the session, on the
+      worklist.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
       stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with
