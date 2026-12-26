@@ -40,7 +40,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     600, under `NuGet.Configuration` 7.0.4 and 8.0.1 on Ubuntu 24.04, the versions those SDKs ship. The design's
     fallback, the command writing the file's text, isn't built, and the access check after the save stays.
   - The upgrade case compares the credentials a file holds as a set. NuGet writes them source by source, where the
-    earlier reader wrote them in its reading's order, and their order means nothing to NuGet.
+    earlier reader wrote them in its reading's order, and their order means nothing to NuGet. The file's mapping lists
+    the sources in NuGet's merged order, the farther file's first, which means nothing to NuGet either.
 - **Why:** NuGet expands a reference each time it reads a value, and its source reader gives a source the credentials
   its variable holds, so a plain copy would put on disk a secret the consumer kept in its environment. The probe
   settled the branch the design left open.

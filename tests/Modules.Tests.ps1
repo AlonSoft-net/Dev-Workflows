@@ -779,7 +779,7 @@ $upgradeMoves = {
             $sources = @($config.configuration.packageSources.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
             if ($sources -cne "extras=$extras, old=$old, dev-workflows-candidate=$feed") { "against a candidate's feed, the restore's sources were $sources" }
             $mapping = @($config.configuration.packageSourceMapping.packageSource | ForEach-Object { "$($_.key): $(@($_.package | ForEach-Object pattern) -join ' ')" }) -join '; '
-            if ($mapping -cne 'extras: Product.Extras; old: Product.*; dev-workflows-candidate: Product.Core Product.Localization Product.Maps') { "against a candidate's feed, the restore's mapping was $mapping" }
+            if ($mapping -cne 'old: Product.*; extras: Product.Extras; dev-workflows-candidate: Product.Core Product.Localization Product.Maps') { "against a candidate's feed, the restore's mapping was $mapping" }
             $globalFolder = @($config.SelectNodes("/configuration/config/add[@key='globalPackagesFolder']") | ForEach-Object value) -join ', '
             if ($globalFolder -cne (& $packagesOf $pretest $feed)) { "against a candidate's feed, the restore's configuration gave the global packages folder '$globalFolder'" }
             if (-not $config.SelectSingleNode('/configuration/packageSourceCredentials/extras')) { "against a candidate's feed, the restore's configuration lost the extras feed's credentials" }
