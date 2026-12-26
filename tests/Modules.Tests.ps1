@@ -1629,9 +1629,10 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
                 ''
             ) -join "`r`n"
         }
-        # Packs a NuGet package and an npm package at the comparison version, each shipping the README given.
+        # Packs a NuGet package and an npm package at the comparison version, each shipping the README given, in UTF-8 or
+        # the encoding given.
         $pack = {
-            param([string] $Name, [string] $Text)
+            param([string] $Name, [string] $Text, [System.Text.Encoding] $Encoding = [System.Text.UTF8Encoding]::new($false))
 
             $folder = Join-Path $directory $Name
             $null = New-Item -ItemType Directory -Force -Path $folder
@@ -1639,7 +1640,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
 
             try {
                 foreach ($entry in @(@('Sample.Core.nuspec', '<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Sample.Core</id><version>0.0.0-fingerprint</version><readme>README.md</readme></metadata></package>'), @('README.md', $Text), @('lib/net10.0/Sample.Core.dll', 'core-1'))) {
-                    $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($entry[0]).Open())
+                    $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($entry[0]).Open(), $Encoding)
                     $writer.Write($entry[1])
                     $writer.Dispose()
                 }
@@ -1655,7 +1656,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             try {
                 foreach ($entry in @(@('package/package.json', '{ "name": "@sample/web", "version": "0.0.0-fingerprint" }'), @('package/README.md', $Text))) {
                     $item = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $entry[0])
-                    $item.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($entry[1]))
+                    $item.DataStream = [System.IO.MemoryStream]::new($Encoding.GetBytes($entry[1]))
                     $tar.WriteEntry($item)
                 }
             }
@@ -1667,7 +1668,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
 
             $folder
         }
-        $fingerprint = { param([string] $Name, [string] $Version, [string] $Text) @(Get-PackageFingerprint -Directory (& $pack $Name $Text) -Repository 'sample-org/sample' -Version $Version) }
+        $fingerprint = { param([string] $Name, [string] $Version, [string] $Text, [System.Text.Encoding] $Encoding = [System.Text.UTF8Encoding]::new($false)) @(Get-PackageFingerprint -Directory (& $pack $Name $Text $Encoding) -Repository 'sample-org/sample' -Version $Version) }
         $released = & $fingerprint 'released' '1.2.0' (& $readme 'v1.2.0')
 
         # Advancing only the release's tag in the links into the repository leaves both fingerprints as they were.
@@ -1723,6 +1724,17 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $marked = { param([string] $Tag) "$([char] 0xFEFF)[guide]: https://github.com/sample-org/sample/blob/$Tag/docs/guide.md`n`nSee [the guide][guide].`n" }
         $markedMoved = @(Test-PackageFingerprint -Reference (& $fingerprint 'marked' '1.2.0' (& $marked 'v1.2.0')) -Difference (& $fingerprint 'marked-advanced' '1.3.0' (& $marked 'v1.3.0')))
         if ($markedMoved.Count -gt 0) { "a README that opens with a byte order mark, whose links advanced to the next release's tag alone, fingerprinted differently: $($markedMoved -join '; ')" }
+
+        # A link in a fenced block, and one in a README that isn't UTF-8, count as the text they are, and an empty README
+        # fingerprints alike at either version.
+        $fenced = { param([string] $Tag) "# Sample`n`n``````text`n[the guide](https://github.com/sample-org/sample/blob/$Tag/docs/guide.md)`n```````n" }
+        $fencedMoved = @(Test-PackageFingerprint -Reference (& $fingerprint 'fenced' '1.2.0' (& $fenced 'v1.2.0')) -Difference (& $fingerprint 'fenced-advanced' '1.3.0' (& $fenced 'v1.3.0')))
+        if ($fencedMoved.Count -ne 2) { "a README whose link in a fenced block advanced to the release's tag fingerprinted the same in $(2 - $fencedMoved.Count) of its two packages" }
+        $latin = { param([string] $Tag) "# Café`n`nSee [the guide](https://github.com/sample-org/sample/blob/$Tag/docs/guide.md).`n" }
+        $latinMoved = @(Test-PackageFingerprint -Reference (& $fingerprint 'latin' '1.2.0' (& $latin 'v1.2.0') ([System.Text.Encoding]::Latin1)) -Difference (& $fingerprint 'latin-advanced' '1.3.0' (& $latin 'v1.3.0') ([System.Text.Encoding]::Latin1)))
+        if ($latinMoved.Count -ne 2) { "a README in Latin-1 whose link advanced to the release's tag fingerprinted the same in $(2 - $latinMoved.Count) of its two packages" }
+        $emptyMoved = @(Test-PackageFingerprint -Reference (& $fingerprint 'empty' '1.2.0' '') -Difference (& $fingerprint 'empty-advanced' '1.3.0' ''))
+        if ($emptyMoved.Count -gt 0) { "an empty README fingerprinted differently at the next release: $($emptyMoved -join '; ')" }
 
         # A README the fingerprint can't read as Markdown refuses it, naming the package and the entry.
         $deep = "$('>' * 2000) [the guide](https://github.com/sample-org/sample/blob/v1.2.0/docs/guide.md)"
