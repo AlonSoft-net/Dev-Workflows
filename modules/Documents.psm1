@@ -3552,10 +3552,13 @@ function Get-RecordUnitWord {
             $at = 1
             while ($at -lt $lines.Count -and -not $lines[$at].Trim()) { $at++ }
 
+            # The block is read as one line, since a date can wrap across two.
             if ($at -lt $lines.Count -and $lines[$at].TrimStart().StartsWith('*')) {
-                for ($index = $at; $index -lt $lines.Count -and $lines[$index].Trim(); $index++) {
-                    $lines[$index] = $lines[$index] -creplace "Superseded (in part )?on $script:RecordDatePattern, by", 'Superseded $1by' -creplace '\b(?:Decided|Accepted|approving)\b', ''
-                }
+                $end = $at
+                while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
+                $block = (@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '
+                $lines.RemoveRange($at, $end - $at)
+                $lines.Insert($at, ($block -creplace "Superseded (in part )?on $script:RecordDatePattern, by", 'Superseded $1by' -creplace '\b(?:Decided|Accepted|approving)\b', ''))
             }
 
             $entryAreas = @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })

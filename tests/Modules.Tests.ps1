@@ -10195,7 +10195,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($dated[6..8] -join ' | ') -cne '*December 26, 2026* |  | language `1.0.0-preview.3` · definition format 38') { "the release tooling dated the converted entry as: $($dated[6..8] -join ' | ')" }
     }
 
-    'Convert-RecordForm dates a supersession in part from the entry that replaced it, leaves requests kept as a table to the worklist, and refuses a record whose words would change' = {
+    'Convert-RecordForm dates a supersession in part from the entry that replaced it, reads a status line wrapped within its date, leaves requests kept as a table to the worklist, and refuses a record whose words would change' = {
         $directory = Join-Path $scratch 'record-convert-refusal'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -10205,12 +10205,15 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.',
         '- **Supersedes:** in part, [Forms are free](#forms-are-free): their fields.', '', '## Forms are free', '',
         '*December 1, 2026 · Decided by a session · Accepted · Superseded in part by [Forms are checked](#forms-are-checked): their fields*', '', '- **Decision:** forms are free.',
-        '- **Why:** nothing checked them.'
+        '- **Why:** nothing checked them.', '', '## Forms are old', '', '*November 1, 2026, by a session · Superseded on December', '1, 2026, by [Forms are free](#forms-are-free)*', '',
+        '- **Decision:** forms are old.', '- **Why:** before.'
         & $write 'REQUESTS.md' '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '| # | Request | State |', '| --- | --- | --- |', '| 1 | A form is checked | Open |'
         $requests = [System.IO.File]::ReadAllText((Join-Path $directory 'REQUESTS.md'))
 
-        $worklist = @(Convert-RecordForm -Path $directory)
+        $converting = @()
+        $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable converting)
         $status = [System.IO.File]::ReadAllLines((Join-Path $directory 'DECISIONS.md'))[14]
+        $wrapped = [System.IO.File]::ReadAllLines((Join-Path $directory 'DECISIONS.md'))[21]
 
         # A rewrite that loses a word, in place of the record of requests' own.
         $rewrite = & $documents { $script:RecordRewrite['REQUESTS.md'] }
@@ -10227,6 +10230,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $table = 'problem REQUESTS.md:5 holds requests as a table''s rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>'
 
         if ($status -cne '*December 1, 2026 · Decided by a session · Accepted · Superseded in part on December 2, 2026, by [Forms are checked](#forms-are-checked): their fields*') { "the undated supersession in part was converted to: $status" }
+        if ($converting.Count -gt 0) { "the conversion wrote errors: $($converting -join ' | ')" }
+        if ($wrapped -cne '*November 1, 2026 · Decided by a session · Accepted · Superseded on December 1, 2026, by [Forms are free](#forms-are-free)*') { "the status line wrapped within its date was converted to: $wrapped" }
         if ((@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne $table) { "the worklist was: $(@($worklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
         if (($failures -join ' | ') -cne 'Convert-RecordForm leaves REQUESTS.md as it is, since converting it would change the words of its opening, losing checked') { "the refusal was: $($failures -join ' | ')" }
         if ([System.IO.File]::ReadAllText((Join-Path $directory 'REQUESTS.md')) -cne $requests) { 'the refused record was written' }
