@@ -54,6 +54,8 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   commit counts from the commit it was made from, where that one came within the hour before, rather than as a flat
   15 minutes, and branches worked side by side count apart, so two agents' work counts each agent's time. Answers
   request 37.
+- **Each problem the link check names in a link gives the line the link starts on,** as `README.md:12 links to …`,
+  rather than the document alone.
 - **A follow-up goes back to the agent that did the work,** and a failure outside its items goes to another agent so
   its work isn't held, as [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) sets out. Answers
   request 20.

@@ -5552,7 +5552,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($note -cne "verified $verified`nrun 7") { "the rebased landing's note on dev's tip, in the remote's refs/notes/landings, reads '$note'" }
         if ($conflict -notlike "Rebasing integration/conflict onto dev at * conflicts in docs/roadmap.md; rebase the branch onto dev*" -or $afterConflict -cne $beforeConflict) { "a rebase that conflicts gave: $conflict, with dev at $afterConflict" }
         if ($merged -notlike "integration/merged rebased onto dev at * differs from the verified tip, *, in resolution.txt beside the roadmap; rebase the branch onto dev*" -or $afterMerged -cne $beforeMerged) { "a rebase that leaves a change out gave: $merged, with dev at $afterMerged" }
-        if ($broken -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md links to missing.md, and missing.md doesn't exist; fix the roadmap on dev*") { "a rebased tip whose links don't resolve gave: $broken" }
+        if ($broken -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md:3 links to missing.md, and missing.md doesn't exist; fix the roadmap on dev*") { "a rebased tip whose links don't resolve gave: $broken" }
         if ($standard -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md's sections are none, where the standard gives Progress, *; fix the roadmap on dev*") { "a rebased tip that breaks the standard gave: $standard" }
         if ((Invoke-TestGit -Path $repository.Remote -Arguments 'log', '--format=%s', '-1', 'dev') -cne 'docs: update the roadmap') { 'dev moved past its roadmap commit on a refused landing' }
         if ($branchesLeft -notmatch 'integration/broken' -or $branchesLeft -notmatch 'integration/merged') { "a refused landing removed its branch: $branchesLeft" }
@@ -8559,13 +8559,13 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions/', './shipped.md', 'docs', './'
         $expected = @(
-            'README.md links to missing.md, and missing.md doesn''t exist'
-            'README.md links to guide.md#no-such, and its document doesn''t have a heading or id #no-such'
-            'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
-            'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
-            'shipped.md links to https://github.com/sample-org/sample/blob/main/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
-            'instructions/rules.md links to ../guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, except within the pinned folder that holds it'
-            'shipped.md links to guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, except to an anchor of its own'
+            'README.md:8 links to missing.md, and missing.md doesn''t exist'
+            'README.md:8 links to guide.md#no-such, and its document doesn''t have a heading or id #no-such'
+            'README.md:8 links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
+            'instructions/rules.md:1 links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+            'shipped.md:3 links to https://github.com/sample-org/sample/blob/main/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+            'instructions/rules.md:1 links to ../guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, except within the pinned folder that holds it'
+            'shipped.md:3 links to guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, except to an anchor of its own'
             'The pinned path docs names no document the check reads, where a pinned path names a document, or a folder that holds one'
             'A pinned path names the root, which would pin every document, where it names each document that ships, or its folder'
         )
@@ -8605,11 +8605,11 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $result = Test-DocumentLink -Root $directory
         $expected = @(
-            'README.md links to missing-wrapped.md, and missing-wrapped.md doesn''t exist'
-            'README.md links to missing-reference.md, and missing-reference.md doesn''t exist'
-            'README.md links to missing-shortcut.md, and missing-shortcut.md doesn''t exist'
-            'README.md links to missing.png, and missing.png doesn''t exist'
-            'README.md links to missing-escaped.md, and missing-escaped.md doesn''t exist'
+            'README.md:1 links to missing-wrapped.md, and missing-wrapped.md doesn''t exist'
+            'README.md:2 links to missing-reference.md, and missing-reference.md doesn''t exist'
+            'README.md:2 links to missing-shortcut.md, and missing-shortcut.md doesn''t exist'
+            'README.md:2 links to missing.png, and missing.png doesn''t exist'
+            'README.md:3 links to missing-escaped.md, and missing-escaped.md doesn''t exist'
         )
 
         if ($result.Links -ne 7) { "$($result.Links) links were counted, where seven are given: one wrapped, three by reference, an image, one after a bracket no definition names, and one after an escaped tick" }
@@ -8632,12 +8632,12 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample'
         $expected = @(
-            'README.md links to missing-single.md, and missing-single.md doesn''t exist'
-            'README.md links to missing-bare.md, and missing-bare.md doesn''t exist'
-            'README.md links to missing.png, and missing.png doesn''t exist'
-            'README.md links to guide.md?plain=1#L9, and its document has 6 lines, fewer than line 9'
-            'README.md links to guide.md#L2, and its document doesn''t have a heading or id #L2'
-            'README.md links to https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7, and its document has 6 lines, fewer than line 7'
+            'README.md:1 links to missing-single.md, and missing-single.md doesn''t exist'
+            'README.md:1 links to missing-bare.md, and missing-bare.md doesn''t exist'
+            'README.md:2 links to missing.png, and missing.png doesn''t exist'
+            'README.md:3 links to guide.md?plain=1#L9, and its document has 6 lines, fewer than line 9'
+            'README.md:3 links to guide.md#L2, and its document doesn''t have a heading or id #L2'
+            'README.md:5 links to https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7, and its document has 6 lines, fewer than line 7'
         )
 
         if ($result.Links -ne 13) { "$($result.Links) links were counted, where thirteen outside inline code are given" }
@@ -8657,7 +8657,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         [System.IO.File]::WriteAllText((Join-Path $directory '.git' 'notes.md'), '[elsewhere](nothing.md)')
 
         $result = Test-DocumentLink -Root $directory
-        $expected = '.claude/skills/sample/SKILL.md links to missing.md, and missing.md doesn''t exist'
+        $expected = '.claude/skills/sample/SKILL.md:1 links to missing.md, and missing.md doesn''t exist'
 
         if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where three are given outside .git" }
         if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
@@ -8685,7 +8685,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
 
         $result = Test-DocumentLink -Root $directory
-        $expected = 'docs/guide.md links to missing.md, and missing.md doesn''t exist'
+        $expected = 'docs/guide.md:1 links to missing.md, and missing.md doesn''t exist'
 
         if ($result.Documents -ne 2) { "$($result.Documents) documents were checked, where git holds two outside node_modules: the tracked README.md and the untracked docs/guide.md" }
         if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
@@ -8707,7 +8707,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         [System.IO.File]::WriteAllText((Join-Path $copy 'docs' 'a.md'), '[broken](nowhere.md)')
 
         $result = Test-DocumentLink -Root $copy
-        $expected = 'docs/a.md links to nowhere.md, and nowhere.md doesn''t exist'
+        $expected = 'docs/a.md:1 links to nowhere.md, and nowhere.md doesn''t exist'
 
         if ($result.Documents -ne 2) { "$($result.Documents) documents were checked in a copy its repository ignores, where it holds two" }
         if ((@($result.Problems) -join ' | ') -cne $expected) { "the copy's problems named were: $(@($result.Problems) -join ' | ')" }
@@ -9209,7 +9209,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                 ) -join "`n"))
 
         $links = Test-DocumentLink -Root $directory
-        $expected = "README.md links to code.md#inside-the-open-fence, and its document doesn't have a heading or id #inside-the-open-fence"
+        $expected = "README.md:1 links to code.md#inside-the-open-fence, and its document doesn't have a heading or id #inside-the-open-fence"
 
         if ($links.Links -ne 3) { "$($links.Links) links were checked, where three are given outside the code blocks" }
         if ((@($links.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($links.Problems) -join ' | ')" }
@@ -9591,12 +9591,12 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
 
         $result = Test-DocumentLink -Root $clone -Repository 'sample-org/sample'
         $expected = @(
-            "README.md links to $address/blob/main/old.md, and old.md doesn't exist"
-            "README.md links to $address/blob/main/docs/guide.md#no-such, and its document doesn't have a heading or id #no-such"
-            "README.md links to $address/tree/main/missing, and missing doesn't exist"
-            "README.md links to $address/blob/v0.9.0/docs/guide.md, and docs/guide.md doesn't exist at v0.9.0"
-            "README.md links to $address/blob/v0.9.0/old.md#gone, and its document at v0.9.0 doesn't have a heading or id #gone"
-            "README.md links to $address/blob/v0.8.0/old.md, and the repository's history doesn't hold v0.8.0"
+            "README.md:2 links to $address/blob/main/old.md, and old.md doesn't exist"
+            "README.md:2 links to $address/blob/main/docs/guide.md#no-such, and its document doesn't have a heading or id #no-such"
+            "README.md:2 links to $address/tree/main/missing, and missing doesn't exist"
+            "README.md:3 links to $address/blob/v0.9.0/docs/guide.md, and docs/guide.md doesn't exist at v0.9.0"
+            "README.md:3 links to $address/blob/v0.9.0/old.md#gone, and its document at v0.9.0 doesn't have a heading or id #gone"
+            "README.md:3 links to $address/blob/v0.8.0/old.md, and the repository's history doesn't hold v0.8.0"
         )
 
         foreach ($problem in $expected) {
@@ -9663,19 +9663,19 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         $expected = @(
             "The checkout $(Join-Path $other 'docs') is no git working tree's top with an origin remote, where each checkout given is another repository's"
             "The checkout $other is a second one of other-org/other, where each repository has one"
-            "README.md links to $address/blob/v2.0.0/docs/guide.md#no-such, and its document at v2.0.0 doesn't have a heading or id #no-such"
-            "README.md links to https://github.com/Other-Org/Other/tree/topic/docs, $otherOutside"
-            "README.md links to $address/blob/v9.0.0/README.md, $otherOutside"
-            "README.md links to $address/blob/$guideCommit/docs/guide.md, $otherOutside"
-            "README.md links to $tooling/blob/0000000000000000000000000000000000000000/README.md, $outside"
+            "README.md:1 links to $address/blob/v2.0.0/docs/guide.md#no-such, and its document at v2.0.0 doesn't have a heading or id #no-such"
+            "README.md:1 links to https://github.com/Other-Org/Other/tree/topic/docs, $otherOutside"
+            "README.md:1 links to $address/blob/v9.0.0/README.md, $otherOutside"
+            "README.md:3 links to $address/blob/$guideCommit/docs/guide.md, $otherOutside"
+            "README.md:3 links to $tooling/blob/0000000000000000000000000000000000000000/README.md, $outside"
             "README.md:7 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document names the checkout of the release the project follows, $followed, but in an entry of a record of the past"
-            "README.md links to $tooling/blob/$followed/docs/records.md#no-such, and its document doesn't have a heading or id #no-such"
-            "README.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
-            "DECISIONS.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
-            "DECISIONS.md links to $tooling/blob/$followed/missing.md, and missing.md doesn't exist"
-            "VERSION-HISTORY.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
-            "docs/OLD-HISTORY.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
-            "Notes-History.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "README.md:2 links to $tooling/blob/$followed/docs/records.md#no-such, and its document doesn't have a heading or id #no-such"
+            "README.md:2 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "DECISIONS.md:3 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "DECISIONS.md:7 links to $tooling/blob/$followed/missing.md, and missing.md doesn't exist"
+            "VERSION-HISTORY.md:3 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "docs/OLD-HISTORY.md:5 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "Notes-History.md:5 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit, $pinning"
             ".github/workflows/ci.yml:9 calls AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111 # $followed, $pinning"
         )

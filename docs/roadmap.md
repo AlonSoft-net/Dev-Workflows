@@ -79,7 +79,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | 0.0 h | ☑ On dev |
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~3–4 h | ◐ Awaiting approval |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
-| 62 | A link's problem names its line | `1.0.0-rc.7` | ~0.3–0.5 h | ☐ Next |
+| 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | **`1.0.0-rc.7`** | | | **~20–30 h** | |
 
 ## Needs a decision
@@ -123,11 +123,6 @@ packages carrying one version, which the design keeps.
 
 The gate runs actionlint over each CI and automation workflow and each rendering of the release workflow template,
 as [its decision](../DECISIONS.md#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7) sets out.
-
-### 62. A link's problem names its line
-
-Each problem the documents check names in a link gives `<document>:<line>`, as
-[its decision](../DECISIONS.md#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7) sets out.
 
 ### 42. A tip build in two jobs
 

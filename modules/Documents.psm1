@@ -85,8 +85,8 @@ function Get-CodeBlock {
     }
 }
 
-# The lines of a Markdown document outside its code blocks, which hold neither headings nor links.
-function Get-ProseLine {
+# The indexes of a Markdown document's lines outside its code blocks, which hold neither headings nor links.
+function Get-ProseLineIndex {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
     $code = [bool[]]::new($Line.Count)
@@ -99,8 +99,17 @@ function Get-ProseLine {
 
     for ($index = 0; $index -lt $Line.Count; $index++) {
         if (-not $code[$index]) {
-            $Line[$index]
+            $index
         }
+    }
+}
+
+# The lines of a Markdown document outside its code blocks.
+function Get-ProseLine {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    foreach ($index in Get-ProseLineIndex -Line $Line) {
+        $Line[$index]
     }
 }
 
@@ -316,6 +325,8 @@ function Test-DocumentLink {
       commit for every call, the one most calls name.
     - Any other address is left alone.
 
+    Each problem in a link names the document and the line the link starts on, as <document>:<line>.
+
     Where the root is in a git working tree, the documents it reads are those git doesn't ignore: each one git tracks,
     and each untracked one it doesn't ignore. A root its repository ignores is read as a folder of its own, and a root
     holding no Markdown document is a problem.
@@ -429,11 +440,12 @@ function Test-DocumentLink {
         foreach ($pin in $pins) { $null = $pinnedNamed.Add($pin) }
 
         $documentLines = [System.IO.File]::ReadAllLines($document.FullName)
-        $prose = @(Get-ProseLine -Line $documentLines)
+        $proseIndex = @(Get-ProseLineIndex -Line $documentLines)
+        $prose = @($proseIndex | ForEach-Object { $documentLines[$_] })
         # A record of the past tells what happened from its first entry, the first second-level heading.
         $isPastRecord = $script:PastRecord -ccontains $name -or $name -cmatch $script:HistoryRecordPattern
         $entriesFrom = @(if ($isPastRecord -and $prose.Count -gt 0) { 0..($prose.Count - 1) | Where-Object { $prose[$_] -cmatch '^## ' } | Select-Object -First 1 })
-        $linesBefore = if ($entriesFrom.Count -gt 0) { [Array]::IndexOf($documentLines, $prose[$entriesFrom[0]]) } else { $documentLines.Count }
+        $linesBefore = if ($entriesFrom.Count -gt 0) { $proseIndex[$entriesFrom[0]] } else { $documentLines.Count }
 
         for ($index = 0; $follows -and $index -lt $linesBefore; $index++) {
             foreach ($match in [regex]::Matches($documentLines[$index], $script:ReleaseCheckoutPattern)) {
@@ -446,6 +458,7 @@ function Test-DocumentLink {
 
         foreach ($link in Get-MarkdownLink -Line $prose) {
             $target = $link.Target
+            $at = "$($name):$($proseIndex[$link.Line] + 1)"
             $linkCount++
             $linked = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
             $linkedRepository = $linked.Groups['repository'].Value
@@ -460,7 +473,7 @@ function Test-DocumentLink {
 
             if ($linked.Success -and $Repository -and $linkedRepository -ieq $Repository) {
                 if ($isPinned -and (-not $Release -or $ref -cne $Release)) {
-                    $problems.Add("$name links to $target, and a pinned document links into $Repository at its release, $Release, alone")
+                    $problems.Add("$at links to $target, and a pinned document links into $Repository at its release, $Release, alone")
                     continue
                 }
 
@@ -468,7 +481,7 @@ function Test-DocumentLink {
                     $problem = Test-HistoryLink -Root $rootPath -Ref $ref -Path $path -Fragment $fragment -LastLine $lastLine -CommitCache $commitCache -AnchorCache $anchorCache
 
                     if ($problem) {
-                        $problems.Add("$name links to $target, and $problem")
+                        $problems.Add("$at links to $target, and $problem")
                     }
 
                     continue
@@ -478,7 +491,7 @@ function Test-DocumentLink {
             }
             elseif ($linked.Success -and $follows -and $linkedRepository -ieq $script:ToolingRepository -and ($ref -ceq $followed -or -not $inEntry)) {
                 if ($ref -cne $followed) {
-                    $problems.Add(("$name links to $target, where a link into $($script:ToolingRepository) names the release the project follows, " +
+                    $problems.Add(("$at links to $target, where a link into $($script:ToolingRepository) names the release the project follows, " +
                             "$followed, but in an entry of a record of the past"))
                     continue
                 }
@@ -489,14 +502,14 @@ function Test-DocumentLink {
                 $other = $others[$linkedRepository.ToLowerInvariant()]
 
                 if ($other.Release -and $ref -cne $other.Release -and -not $inEntry) {
-                    $problems.Add("$name links to $target, where a link into $($other.Repository) names the release its checkout is given at, $($other.Release), but in an entry of a record of the past")
+                    $problems.Add("$at links to $target, where a link into $($other.Repository) names the release its checkout is given at, $($other.Release), but in an entry of a record of the past")
                     continue
                 }
 
                 $problem = Test-HistoryLink -Root $other.Path -Name $other.Repository -Ref $ref -Path $path -Fragment $fragment -LastLine $lastLine -CommitCache $other.Commits -AnchorCache $anchorCache
 
                 if ($problem) {
-                    $problems.Add("$name links to $target, and $problem")
+                    $problems.Add("$at links to $target, and $problem")
                 }
 
                 continue
@@ -522,7 +535,7 @@ function Test-DocumentLink {
                     if ($folders.Count -eq 0) {
                         $inFolder = @($pins | Where-Object { $_ -cne $name }).Count -gt 0
                         $exception = if ($inFolder) { 'within the pinned folder that holds it' } else { 'to an anchor of its own' }
-                        $problems.Add(("$name links to $target relatively, where a pinned document links into $Repository absolutely, " +
+                        $problems.Add(("$at links to $target relatively, where a pinned document links into $Repository absolutely, " +
                                 "at its release, $Release, except $exception"))
                         continue
                     }
@@ -530,13 +543,13 @@ function Test-DocumentLink {
             }
 
             if (-not (Test-Path -LiteralPath $resolved)) {
-                $problems.Add("$name links to $target, and $path doesn't exist")
+                $problems.Add("$at links to $target, and $path doesn't exist")
             }
             elseif ($lastLine -gt 0) {
                 $lineCount = if (Test-Path -LiteralPath $resolved -PathType Leaf) { [System.IO.File]::ReadAllLines($resolved).Count } else { 0 }
 
                 if ($lineCount -lt $lastLine) {
-                    $problems.Add("$name links to $target, and its document has $lineCount lines, fewer than line $lastLine")
+                    $problems.Add("$at links to $target, and its document has $lineCount lines, fewer than line $lastLine")
                 }
             }
             elseif ($fragment -and $resolved.EndsWith('.md')) {
@@ -545,7 +558,7 @@ function Test-DocumentLink {
                 }
 
                 if (-not $anchorCache[$resolved].Contains($fragment)) {
-                    $problems.Add("$name links to $target, and its document doesn't have a heading or id #$fragment")
+                    $problems.Add("$at links to $target, and its document doesn't have a heading or id #$fragment")
                 }
             }
         }
