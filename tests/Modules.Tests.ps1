@@ -5719,6 +5719,28 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
     }
 
+    'the work watchdog names a visible run''s record it can''t remove as a source it can''t read, and goes on' = {
+        $machine = New-WatchMachine -Name 'watch-remove'
+        $runs = Join-Path $machine.Home 'watch' 'runs'
+        $done = $null
+
+        try {
+            Set-WatchApi -Answers @{}
+            $done = New-VisibleRunRecord -Machine $machine -Name 'done' -Exited
+            # The system refuses to remove the record: on Windows a file marked read-only, and elsewhere a file in a
+            # folder that can't be written.
+            if ($IsWindows) { [System.IO.File]::SetAttributes($done, [System.IO.FileAttributes]::ReadOnly) } else { [System.IO.File]::SetUnixFileMode($runs, [System.IO.UnixFileMode]'UserRead, UserExecute') }
+
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a')
+            if ($said.Count -ne 1 -or $said[0] -notlike 'The work watchdog can''t read the visible run''s record *done.json: it couldn''t be removed: *') { "a record the system refused to remove told '$($said -join ' || ')'" }
+            if (-not (Test-Path -LiteralPath $done)) { 'the record was removed after all, so the case proves nothing' }
+        }
+        finally {
+            if ($done -and $IsWindows) { [System.IO.File]::SetAttributes($done, [System.IO.FileAttributes]::Normal) } elseif (-not $IsWindows -and [System.IO.Directory]::Exists($runs)) { [System.IO.File]::SetUnixFileMode($runs, [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute') }
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
     'Watch-Work returns without a report once its session''s process ends' = {
         $machine = New-WatchMachine -Name 'watch-session'
         $sessionProcess = $null

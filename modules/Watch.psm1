@@ -159,6 +159,19 @@ function Write-WatchRecord {
     }
 }
 
+# Removes a record of the watchdog's. Where the system refuses, as while another process holds the file, returns the
+# stall of the source named, so the pass goes on with the rest.
+function Remove-WatchRecord {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Source)
+
+    try {
+        [System.IO.File]::Delete($Path)
+    }
+    catch {
+        New-SourceStall -Source $Source -Problem "it couldn't be removed: $($_.Exception.Message)"
+    }
+}
+
 # The GitHub repository a folder's checkout pushes to, as owner/name, read from its origin's URL, and the top of the
 # checkout; nothing where the folder is in no checkout or its origin isn't on GitHub.
 function Get-WatchCheckout {
@@ -389,7 +402,7 @@ function Read-VisibleRunStall {
 
         # The exit file is read after the process, so a run that ended between the two readings reads as done.
         if ([System.IO.File]::Exists("$log.exit")) {
-            [System.IO.File]::Delete($file)
+            Remove-WatchRecord -Path $file -Source "the visible run's record $file"
             continue
         }
 
@@ -397,7 +410,7 @@ function Read-VisibleRunStall {
             $key = "run:$id`:ended"
 
             if ([System.IO.File]::Exists((Join-Path $Watch $toldFolder "$(Get-WatchDigest $key).json"))) {
-                [System.IO.File]::Delete($file)
+                Remove-WatchRecord -Path $file -Source "the visible run's record $file"
                 continue
             }
 
@@ -656,7 +669,13 @@ function Invoke-WatchPass {
             $toldAt = [System.IO.File]::GetLastWriteTimeUtc($file)
         }
 
-        if ($record -and -not $unique.Contains("$(Get-WatchValue $record 'key')") -and $toldAt -and $Now - $toldAt -gt $toldKept) { [System.IO.File]::Delete($file) }
+        if ($record -and -not $unique.Contains("$(Get-WatchValue $record 'key')") -and $toldAt -and $Now - $toldAt -gt $toldKept) {
+            $problem = Remove-WatchRecord -Path $file -Source "the record of a stall told $file"
+            if ($problem -and -not $unique.Contains($problem['key'])) {
+                $problem['found'] = if ($found[$problem['key']]) { $found[$problem['key']] } else { ConvertTo-WatchTime $Now }
+                $unique[$problem['key']] = $problem
+            }
+        }
     }
 
     $pass = [ordered]@{
