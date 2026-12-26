@@ -10372,7 +10372,8 @@ $null = @(Convert-RecordForm -Path $Directory)
         }
 
         try {
-            $stopped = try { $null = Convert-RecordForm -Path $directory -ErrorAction Stop; '' } catch { $_.Exception.Message }
+            $stoppedWorklist = @()
+            $stopped = try { $null = Convert-RecordForm -Path $directory -ErrorAction Stop -OutVariable stoppedWorklist; '' } catch { $_.Exception.Message }
             $written = @{}
             foreach ($name in $given.Keys) { $written[$name] = & $read $name; [System.IO.File]::WriteAllText((Join-Path $directory $name), $given[$name]) }
 
@@ -10394,6 +10395,8 @@ $null = @(Convert-RecordForm -Path $Directory)
         foreach ($name in 'DECISIONS.md', 'REQUESTS.md') {
             if ($written[$name] -cne $given[$name]) { "$name was written, though refused" }
         }
+
+        if (@($stoppedWorklist | Where-Object { $_.Kind -ceq 'note' -and $_.Departure -ceq 'DECISIONS.md:1 is left as it is: converting it would change the words of ''Decisions by area''' }).Count -ne 1) { "the worklist under -ErrorAction Stop was: $(@($stoppedWorklist | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
 
         $expectedStop = "Convert-RecordForm leaves DECISIONS.md as it is, since converting it would change the words of 'Decisions by area', losing typed, and of 2 other parts`nConvert-RecordForm leaves REQUESTS.md as it is, since converting it would change the words of '2 A form is checked', losing checked"
 

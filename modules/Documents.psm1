@@ -3738,8 +3738,9 @@ function Convert-RecordForm {
     It converts every record and compares its words before and after, layout and labels aside, part by part: its
     opening and each second-level section, before it writes any. Where a part's words would change, or an explicit id
     would go, it writes nothing of that record. A record that isn't UTF-8 is left as it is too. Once the others are
-    written, one error names each record it left. A converted record converts to itself, keeping its byte order mark
-    and its line endings. A root that isn't a folder is refused, and one that holds none of the records is said to.
+    written and the worklist returned, one error names each record it left. A converted record converts to itself,
+    keeping its byte order mark and its line endings. A root that isn't a folder is refused, and one that holds none
+    of the records is said to.
 
     It returns the worklist: each departure from the record form the converted records still hold, by record and
     line, in the documents check's own words, and each note on what the conversion did that the session reviews.
@@ -3858,11 +3859,6 @@ function Convert-RecordForm {
         }
     }
 
-    # The refusals come once every other record is written, together, so a terminating error names each.
-    if ($refusals.Count -gt 0) {
-        Write-Error ($refusals -join "`n")
-    }
-
     $toItem = {
         param($text, $kind)
         $at = [regex]::Match($text, '^(?<record>\S+?):(?<line>\d+)')
@@ -3872,6 +3868,12 @@ function Convert-RecordForm {
     $items = @(Get-RecordFormProblem -Record $converted -DecisionField $declared | ForEach-Object { & $toItem $_.Text $(if ($_.IsAdvisory) { 'finding' } else { 'problem' }) }) + @($notes | ForEach-Object { & $toItem $_ 'note' })
     $order = @($script:RecordRewrite.Keys)
     @($items | Sort-Object { [array]::IndexOf($order, $_.Record) }, Line)
+
+    # The refusals come once every other record is written and the worklist given, together, so a terminating error
+    # names each and leaves the worklist with its caller.
+    if ($refusals.Count -gt 0) {
+        Write-Error ($refusals -join "`n")
+    }
 }
 
 function Measure-WorkTime {
