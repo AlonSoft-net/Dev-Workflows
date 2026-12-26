@@ -10486,7 +10486,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'notes/links.md' '# Links', '',
         '[root](../DECISIONS.md#forms-are-checked) [branch](https://github.com/sample-org/sample/blob/dev/DECISIONS.md#forms-are-checked) [tag](https://github.com/sample-org/sample/blob/v1.0.0/DECISIONS.md#forms-are-checked)',
         '[made](https://github.com/sample-org/sample/blob/v2.0.0/REQUESTS.md) [other](https://github.com/other-org/other/blob/dev/DECISIONS.md) [rooted][]', '', '[rooted]: /REQUESTS.md#1-a-form', '',
-        'The record was REQUESTS.md, as `[code](../DECISIONS.md)` shows.'
+        'The record was REQUESTS.md, as `[code](../DECISIONS.md)` shows.', '[DECISIONS.md](../DECISIONS.md) holds them.'
 
         $pwshScript = "Import-Module '$(Join-Path $root 'modules' 'Dev-Workflows.psd1')'; `$null = @(Convert-RecordForm -Path '$directory' -Repository 'sample-org/sample' -WhatIf)"
         $described = (@(& $pwsh -NoProfile -NonInteractive -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
@@ -10498,11 +10498,12 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         $expectedLinks = '# Links', '',
         '[root](../docs/decisions.md#forms-are-checked) [branch](https://github.com/sample-org/sample/blob/dev/docs/decisions.md#forms-are-checked) [tag](https://github.com/sample-org/sample/blob/v1.0.0/DECISIONS.md#forms-are-checked)',
         '[made](https://github.com/sample-org/sample/blob/v2.0.0/docs/requests.md) [other](https://github.com/other-org/other/blob/dev/DECISIONS.md) [rooted][]', '', '[rooted]: /docs/requests.md#1-a-form', '',
-        'The record was REQUESTS.md, as `[code](../DECISIONS.md)` shows.'
+        'The record was REQUESTS.md, as `[code](../DECISIONS.md)` shows.', '[DECISIONS.md](../docs/decisions.md) holds them.'
         $expectedNotes = @(
-            'docs/decisions.md:10 names DECISIONS.md outside a link, where the decision record is now docs/decisions.md'
-            'notes/links.md:8 names REQUESTS.md outside a link, where the record of requests is now docs/requests.md'
-            'notes/links.md:8 names DECISIONS.md outside a link, where the decision record is now docs/decisions.md'
+            'docs/decisions.md:10 names DECISIONS.md outside a link''s target, where the decision record is now docs/decisions.md'
+            'notes/links.md:8 names REQUESTS.md outside a link''s target, where the record of requests is now docs/requests.md'
+            'notes/links.md:8 names DECISIONS.md outside a link''s target, where the decision record is now docs/decisions.md'
+            'notes/links.md:9 names DECISIONS.md outside a link''s target, where the decision record is now docs/decisions.md'
         )
 
         if ($failures.Count -gt 0) { "the move wrote errors: $($failures -join ' | ')" }
@@ -10513,7 +10514,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (-not (& $read 'docs/requests.md').StartsWith("# Requests`n`n[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)")) { "the record of requests' own links became: $((& $read 'docs/requests.md') -replace "`n", ' | ')" }
         if ((@($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure) -join "`n") -cne ($expectedNotes -join "`n")) { "the mentions named were: $(@($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure) -join ' | ')" }
 
-        foreach ($expected in 'Move to docs/decisions.md, rewriting its 4 links from there', 'line 9: REQUESTS.md#1-a-form to requests.md#1-a-form', 'Move to docs/requests.md, rewriting its 3 links from there', 'Rewrite its 4 links to the records that move', 'line 3: ../DECISIONS.md#forms-are-checked to ../docs/decisions.md#forms-are-checked', 'line 6: /REQUESTS.md#1-a-form to /docs/requests.md#1-a-form') {
+        foreach ($expected in 'Move to docs/decisions.md, rewriting its 4 links from there', 'line 9: REQUESTS.md#1-a-form to requests.md#1-a-form', 'Move to docs/requests.md, rewriting its 3 links from there', 'Rewrite its 5 links to the records that move', 'line 3: ../DECISIONS.md#forms-are-checked to ../docs/decisions.md#forms-are-checked', 'line 6: /REQUESTS.md#1-a-form to /docs/requests.md#1-a-form') {
             if (-not $described.Contains($expected)) { "-WhatIf didn't list: $expected, in: $described" }
         }
 

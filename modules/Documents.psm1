@@ -4041,9 +4041,9 @@ function Convert-RecordForm {
       anchor kept: a relative link, from any folder or from the root as /<path>, and one into the repository's
       address on GitHub at a branch or at the release the root's VERSION names, which is being made. A link at another
       release's tag or at a commit stays, as does one in code, and the moved records' own links point from docs. Each
-      mention of an old path outside a link is on the worklist, in a document and in every other text file git
-      doesn't ignore, which stays as it is; a file holding a NUL is binary and left out. A record the root holds at
-      both paths is refused, naming both, and neither is written.
+      mention of an old path outside a link's target, a link's text among them, is on the worklist, in a document
+      and in every other text file git doesn't ignore, which stays as it is; a file holding a NUL is binary and left
+      out. A record the root holds at both paths is refused, naming both, and neither is written.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4279,7 +4279,8 @@ function Convert-RecordForm {
         }
     }
 
-    # Each mention of a moved record's old path outside a link, in the records as converted and in every other document.
+    # Each mention of a moved record's old path outside a link's target, in the records as converted and in every
+    # other document.
     if ($move.Count -gt 0) {
         $mentioned = @(foreach ($to in $relinked.Keys) {
                 $mentions = if ($converted.Contains($to)) { (Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move).Mentions } else { $relinked[$to].Update.Mentions }
@@ -4287,7 +4288,7 @@ function Convert-RecordForm {
             })
 
         foreach ($mention in $mentioned) {
-            $notes.Add("$($mention.Document):$($mention.Line) names $($mention.Path) outside a link, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
+            $notes.Add("$($mention.Document):$($mention.Line) names $($mention.Path) outside a link's target, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
         }
 
         # Each other text file that names an old path, a file holding a NUL read as binary and left out. Only a session
