@@ -423,8 +423,9 @@ function Invoke-HeavyRun {
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
     database servers, browsers or an emulator. The run starts once the machine has room: its processors busy under
     three-quarters of a five-second reading, and at least a quarter of its memory available. While the machine is
-    short, the run waits, and says why as the wait starts and again every five minutes. A run that waited reads the machine again after a random 0, 5, 10 or 15
-    seconds once it finds room, and starts where it still has room, so runs that waited together mostly start apart.
+    short, the run waits, and says why as the wait starts and again every five minutes. A run that waited reads the
+    machine again after a random 0, 5, 10 or 15 seconds once it finds room, and starts where it still has room, so runs
+    that waited together mostly start apart.
     Where the load can't be read, the run starts at once and says why.
 
     A heavy run nested in another, in its process or in a process it starts, starts at once, since the load it would
