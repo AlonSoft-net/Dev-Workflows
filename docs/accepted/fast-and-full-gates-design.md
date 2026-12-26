@@ -1,0 +1,88 @@
+# Fast and full gates design
+
+It carries out [the decision](../../DECISIONS.md#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
+that Dev-Workflows' gate splits into a fast gate and a full gate, and it's written for whoever builds it in
+`1.0.0-rc.7`.
+
+`./build.ps1` runs the fast gate: every case but the full tier's, and the full tier's groups a change reaches.
+`./build.ps1 -Gate Full` runs every case. CI runs the full gate on its triggers, and a push runs the fast gate first.
+
+## Concepts
+
+- **The full tier** is the cases that each run a command or a pipeline end to end, at 20 seconds or more alone:
+  - the upgrade command's cases;
+  - the pre-test cases;
+  - the slow `Remove-Leftover` cases;
+  - the release pipeline's cases, of one package and of several;
+  - the comparison pass;
+  - the automation sync's and the release command's cases.
+- **A full-tier group** is a set of those cases that read the same inputs, named by patterns of their names, as the
+  gate's shares are named now, with the paths whose change reaches it.
+- **The fast gate** runs every other case of every part, and the groups a change reaches. It runs before every push.
+- **The full gate** runs every case. It runs in CI and wherever a run asks for it.
+
+## Behavior and constraints
+
+### The gate's command
+
+- **`build.ps1` names the full tier,** each group by name and by the patterns of its cases' names, beside the
+  shares it names now.
+- **`-Gate Fast`, the default,** runs each part with its full-tier cases left out. `-Group <names>` adds the groups
+  given, which the affected set passes.
+- **`-Gate Full`** runs every case of every part, divided into shares as now.
+- **A pattern of the full tier that names no case fails the gate,** as a share's pattern does.
+- **`tests/Commands.Tests.ps1` and `tests/Build.Tests.ps1` take `-Case`, `-Except` and `-List`,** as the other test
+  files do, so a group or the fast gate can leave their cases in or out.
+
+### The check map
+
+- **`.config/checks.json` keeps `Gate`,** the fast gate, its parts as items.
+- **It gains `GateFull`,** whose items are the full tier's groups. Its select command names each group's inputs: the
+  upgrade group, for example, is reached by `modules/Upgrade.psm1`, `modules/Write-PreTestNuGetConfig.ps1`,
+  `modules/GitHub.psm1` and `tests/Modules.Tests.ps1`.
+- **A path no group names reaches every group,** so a missing input widens the run rather than skipping a check.
+- **Each group's pass is kept with a digest of its inputs,** through the machinery that already counts an earlier
+  pass, so a later commit that changes none of them counts that pass.
+
+### When each gate runs
+
+| Occasion | What runs |
+| --- | --- |
+| A commit before it's pushed | The fast gate, and the full tier's groups the change reaches, through `Invoke-AffectedSet` |
+| An agent's change on its branch | Its affected set, which holds the groups the change reaches |
+| The integration run, a candidate, the nightly run and a dispatch | The full gate, in CI, on the triggers it has now |
+
+The fast gate's estimate is 130 to 150 seconds at the load the measurement saw, the other cases' 789 seconds across
+six PowerShells, and close to two minutes with less contention.
+
+## Failure cases
+
+- **A group whose inputs are named too narrowly** lets a change past the fast gate, and CI's full gate catches it.
+  A path no group names reaches every group, which bounds it.
+- **A full-tier pattern that names no case,** after a case is renamed, fails the gate, naming the pattern.
+- **A group's case that fails** fails the fast gate where the change reaches the group, and the full gate always.
+
+## Compatibility and migration
+
+The gates are Dev-Workflows' own, so no project changes. `./build.ps1` with no argument runs less than it ran, and
+`-Gate Full` runs what it ran. The README's gate section, the decision record and
+[the gates](../verification.md#the-gates) keep stating a project's two gates.
+
+## Turned down
+
+- **One gate, every case on every push,** at 425 to 445 seconds beside other projects' runs, past the five-minute
+  budget.
+- **An empty git template for the tests' repositories:** about 8% faster to make one, inside the spread of paired
+  runs.
+- **Commands and Build divided into shares:** neither is the longest path in any run.
+- **The upgrade command's refusal scenarios rewritten against stand-in restore graphs now:** a large change with a
+  risk to coverage, for the full tier alone.
+
+## Verification
+
+- **The map:** a change to `modules/Upgrade.psm1` reaches the upgrade group, a change to a path no group names
+  reaches every group, and a change to a document reaches none.
+- **The gates:** `-Gate Full` runs every case, the fast gate's and the full tier's together, and a renamed case fails
+  the pattern that named it.
+- **The time:** paired runs of the fast gate against the gate at the commit before, under comparable load, giving
+  the wall time, the cumulative time and the longest cases of each.

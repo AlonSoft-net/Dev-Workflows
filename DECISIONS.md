@@ -23,6 +23,60 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows
+
+*December 26, 2026, by the maintainer · In force*
+
+- **Supersedes:** in part, [A `dev-workflows.json` that sets `packageVersioning` is refused, in
+  `1.0.0-rc.7`](#a-dev-workflowsjson-that-sets-packageversioning-is-refused-in-100-rc7): that it's refused wherever it's read.
+- **Decided:**
+  - Every project follows the same conventions and contracts, and adopts each release of Dev-Workflows on its own.
+    The shared infrastructure serves projects at different stages of that adoption.
+  - Each operation enforces the configuration requirements of its own responsibilities, and a breaking change in
+    one area doesn't disable what's unrelated to it.
+  - Parsing and validating a project's file stay in one place, which still refuses a malformed file and an unknown
+    setting.
+  - No project-specific exception, configuration switch or alternative workflow is added to accommodate a migration.
+  - For `packageVersioning`: the release check, the release command, the comparison pass and the install refuse it.
+    The work watchdog, the CI watcher, the SDK taker and the automation sync go on serving a project that keeps it
+    while that project follows an earlier release. A project removes it in the commit that takes `1.0.0-rc.7`.
+  - This holds for every later release and every project that follows Dev-Workflows.
+- **Why:** refusing the setting wherever it's read would drop a project on an earlier release, whose file holds it
+  validly there, from the work watchdog and its CI watcher until it takes `1.0.0-rc.7`, though neither uses it.
+- **Turned down:** refusing it everywhere, and moving the machine's automation to `1.0.0-rc.7` only once that project
+  takes it.
+
+## Request 39 goes into `1.0.0-rc.7`: a decision may carry the fields its project declares
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** a project names the fields its own rules require of a decision in `dev-workflows.json`, as
+  `"records": { "decisionFields": ["Legal documents"] }`, and the documents check allows each after Supersedes,
+  once, and no other field outside the template's six, as [the record form design](docs/accepted/record-form-design.md#the-decision-record)
+  sets out. The project that asked merges its legal fields into one, and moves what it asks of another project into
+  its record of requests. It answers [request 39](REQUESTS.md#39-a-decision-entry-carries-a-field-its-projects-own-rules-require).
+- **Why:** a rule a project must keep, such as a legal-impact assessment of each decision, needs a field a reader can
+  find, and one declared field keeps the rest of the record's form held.
+- **Turned down:** no field beyond the template's six, which buries the assessment in Why; and a seventh field in the
+  template for every project.
+
+## Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Supersedes:** in part, [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget):
+  the one gate.
+- **Decided:** the cost that remains justifies two gates, as the one-gate decision allows. `./build.ps1` runs the fast
+  gate, every case but the full tier's and the full tier's groups a change reaches, and `./build.ps1 -Gate Full` runs
+  every case, in CI's integration, candidate and nightly runs, as
+  [the fast and full gates design](docs/accepted/fast-and-full-gates-design.md) sets out.
+- **Why:** paired runs put the gate at about 2,200 core-seconds on a machine 82 to 86% busy. The 26 cases of 20
+  seconds or more took 63% of it, each tool call they make is one their command makes as designed, and no trim at the
+  level of a case survived measurement.
+- **Turned down:** one gate of every case; an empty git template for the tests' repositories, inside the spread of
+  paired runs; dividing the Commands and Build parts into shares; and rewriting the upgrade command's refusal
+  scenarios against stand-in restore graphs now.
+
 ## Every project's records take the form their templates give, in `1.0.0-rc.7`
 
 *December 26, 2026, by the maintainer, on the session's proposal · In force*
@@ -51,7 +105,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 26, 2026, by the maintainer, approving
 [the individual versions for every project design](docs/accepted/individual-versions-for-every-project-design.md) ·
-In force*
+Superseded in part on December 26, 2026, by [Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows): that it's refused wherever it's read*
 
 - **Supersedes:** [A project chooses its package versioning in `dev-workflows.json`](#a-project-chooses-its-package-versioning-in-dev-workflowsjson).
 - **Supersedes:** in part, [Request 16 goes into `1.0.0-rc.3` as an opt-in](#request-16-goes-into-100-rc3-as-an-opt-in):
@@ -4131,7 +4185,8 @@ its application through `./build.ps1 -Since`*
 
 ## Dev-Workflows keeps one gate, within a time budget
 
-*December 14, 2026, by the maintainer · In force*
+*December 14, 2026, by the maintainer · Superseded in part on December 26, 2026, by [Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`](#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7): the
+one gate*
 
 - **Decided:** Dev-Workflows keeps one gate while it gives fast enough feedback without needless repetition. The
   gate aims to finish within two minutes, with a budget of five under normal operating conditions. Its time is
@@ -4935,6 +4990,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [Request 39 goes into `1.0.0-rc.7`: a decision may carry the fields its project declares](#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares)
 - [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
 - [A root history named `<SUBJECT>-HISTORY.md` is a record of the past](#a-root-history-named-subject-historymd-is-a-record-of-the-past)
 - [The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs](#the-link-check-reads-another-repository-from-a-checkout-given-for-it-and-holds-a-project-to-the-release-of-the-tooling-it-runs)
@@ -5082,6 +5138,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
 - [Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7)
 - [A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`](#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7)
 - [`1.0.0-rc.7` carries requests 37 and 38](#100-rc7-carries-requests-37-and-38)
@@ -5157,6 +5214,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`](#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
 - [The gate within two minutes is reached by reducing the gate's total cost, in `1.0.0-rc.7`](#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
 - [Workflows are linted by actionlint, and a link's problem names its line, in `1.0.0-rc.7`](#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7)
 - [CI caches its pinned downloads, saved only on the default branch](#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)

@@ -65,6 +65,9 @@ the project's readers need after them, such as a catalog, a deployment record or
 - **Its fields** are among Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, each
   written `- **Decision:** …` or followed by a nested list. Every entry gives Decision and Why. Supersedes is given
   once for the entries it replaces in full and once for those it replaces in part, as the check already reads it.
+- **A field the project declares** follows Supersedes, once, where the project's own rules require it of a decision.
+  The project names each in `dev-workflows.json`, as `"records": { "decisionFields": ["Legal documents"] }`, which
+  `ConvertFrom-ProjectFile` reads and checks as it checks every other key, and the check allows no other field.
 
 ### The record of requests
 

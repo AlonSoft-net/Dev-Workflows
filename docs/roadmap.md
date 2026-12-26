@@ -96,14 +96,16 @@ takes about 545 seconds, set by four cases of 126 to 264 seconds each. `1.0.0-rc
 where each expensive case spends its time, its redundant setup, process starts and restores, and which scenarios can
 exercise the same behavior directly, measured in paired runs, as
 [its decision](../DECISIONS.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
-sets out. A fast gate and a full gate apart go to the maintainer as a design where the remaining cost justifies them.
+sets out. The cost that remains justifies a fast gate and a full gate apart, which
+[the fast and full gates design](accepted/fast-and-full-gates-design.md) sets out.
 
 ### 63. Every project's records in their templates' form
 
 Every project's five root records take the form Dev-Workflows' templates give them, Dev-Workflows' own first, held
 by the documents check, with `Convert-RecordForm` converting what a script can change without losing a word, as
 [the record form design](accepted/record-form-design.md) sets out. Each project tries the conversion in its pre-test of
-the `1.0.0-rc.7` candidate, and lands it as the migration of its take.
+the `1.0.0-rc.7` candidate, and lands it as the migration of its take. A decision may carry the fields its project
+declares, as [request 39](../REQUESTS.md#39-a-decision-entry-carries-a-field-its-projects-own-rules-require) asks.
 
 ## Outstanding work
 

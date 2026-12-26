@@ -7,8 +7,11 @@ that takes the release, as [its decision](../../DECISIONS.md#individual-versions
 Every project that publishes packages versions them individually: each release publishes the packages that changed,
 and carries every other package forward at the version of the release that last published it, as the
 [package versions design](../accepted/package-versions-design.md) sets out. `packageVersioning` and its `single` value
-go, as a breaking change with its migration. A project's `dev-workflows.json` that still sets `packageVersioning` is
-refused, with a message that says to remove it.
+go, as a breaking change with its migration. Each operation that releases refuses a project's `dev-workflows.json`
+that still sets `packageVersioning`, with a message that says to remove it, and the shared automation goes on serving
+a project that keeps it while it follows an earlier release, as
+[the decision on what each operation holds](../../DECISIONS.md#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
+sets out.
 
 Three rules make one model serve every project:
 
@@ -117,8 +120,9 @@ the baseline's version with no release manifest, and every package takes the rea
 
 | Reader | Today | Under this design |
 | --- | --- | --- |
-| `ConvertFrom-ProjectFile`, in `modules/ProjectFile.psm1` | Takes `packageVersioning` as `single` or `individual`, `single` where absent, and gives `PackageVersioning` | Refuses a file that holds `packageVersioning`, with the message under [Failure cases](#failure-cases). Gives no `PackageVersioning` |
-| `actions/comparison-pass` | Reads the setting, and does nothing under `single`. Gives a `versioning` output | Runs wherever a job calls it. The `versioning` output goes |
+| `ConvertFrom-ProjectFile`, in `modules/ProjectFile.psm1` | Takes `packageVersioning` as `single` or `individual`, `single` where absent, and gives `PackageVersioning` | Checks `packageVersioning` as before, refusing a malformed value, and names it among the file's removed settings. Gives no `PackageVersioning` |
+| `Assert-CurrentProjectFile`, in `modules/ProjectFile.psm1` | None | Refuses a file that names a removed setting, with the message under [Failure cases](#failure-cases). Each operation that releases calls it |
+| `actions/comparison-pass` | Reads the setting, and does nothing under `single`. Gives a `versioning` output | Runs wherever a job calls it, and refuses a file that holds the setting. The `versioning` output goes |
 | `actions/release-check` | Checks the release manifest under `individual`, and refuses there a release without a packages artifact. Gives a `versioning` output | Checks the release manifest wherever the release names a packages artifact and the version isn't an alpha. The `versioning` output goes |
 | `actions/release-packages` | Writes the notes' package list and holds the baseline under `individual` | Does both for every release with packages |
 | `actions/publish-packages` | Takes the complete set from the release manifest under `individual`, and from the directory under `single` | Takes it from the release manifest. A fill of a release from before this design, whose GitHub release holds none, takes the release's attached packages as its set |
@@ -127,7 +131,7 @@ the baseline's version with no release manifest, and every package takes the rea
 | `templates/release.yml` | Passes the check's and the fill's `versioning` output to `release-packages` and `publish-packages` | Passes none |
 | `New-Release` | Holds the baseline under `individual`, and takes a file it can't read as `individual` | Holds the baseline wherever the candidate's gate keeps a packages artifact and the version isn't an alpha. A file it can't read is its own failure |
 | `Install-Instructions` | Renders the release workflow from the file | Refuses a file that holds the setting, so the project removes it as it takes the release |
-| The watcher, the SDK taker and the automation sync command, through `Read-ProjectFile` | Read every project's file on `dev` | Count a file that holds the setting as one they can't read, as they count any refused file |
+| The watcher, the SDK taker and the automation sync command, through `Read-ProjectFile`, and the work watchdog, through `Read-CheckoutProjectFile` | Read every project's file on `dev` | Go on serving a project whose file holds the setting, which it keeps validly while it follows an earlier release, since none of them uses it |
 
 **The fill stops reading the tag's file** because a tag released under an earlier release can hold `packageVersioning`,
 which this release refuses. A released GitHub release never changes, and its files are held to the digests it
@@ -177,7 +181,8 @@ and the trial repository design's `dev-workflows.json`.
 
 ## Failure cases
 
-- **A `dev-workflows.json` that sets `packageVersioning`,** to any value, is refused wherever the file is read:
+- **A `dev-workflows.json` that sets `packageVersioning`,** to either value it took, is refused by the release check,
+  the release command, the comparison pass and the install, and a malformed value by every reader:
   *"`<owner>/<name>`'s dev-workflows.json sets packageVersioning, which Dev-Workflows `<version>` doesn't take: every
   project's packages carry versions of their own. Remove packageVersioning from the file."*
 - **A release with packages whose full gate wrote no release manifest** fails the release command and the release

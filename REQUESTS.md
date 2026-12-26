@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 39. A decision entry carries a field its project's own rules require
 
-*Open: the maintainer decides whether the record form of `1.0.0-rc.7` takes it*
+*Planned for `1.0.0-rc.7`, as [its decision](DECISIONS.md#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares) sets out*
 
 - **Needed:** an entry of the decision record can give a field its project's own rules require of it, after the
   template's six, while the documents check holds the rest of the record's form:
