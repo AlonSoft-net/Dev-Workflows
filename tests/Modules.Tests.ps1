@@ -10177,7 +10177,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $expected = [ordered]@{
         'README.md' = '# Sample', '', 'Sample is a project.', '', '## First use', '', 'Install it.', '', '## Example', '', 'Run it.', '', '## Project', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md) · [Guide](docs/guide.md)'
-        'CHANGELOG.md' = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'language `1.0.0-preview.3` · definition format 38', '', '### Breaking changes', '', '- **A setting changed,** so set it again.', '  - **Migration** — set it again.', '', '### Fixed issues', '', '- **A form** works.', '- **Kept:** works.', '  - **Migration** — run it.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- **An entry written before the categories.**'
+        'CHANGELOG.md' = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'language `1.0.0-preview.3` · definition format 38', '', '### Breaking changes', '', '- **A setting changed, so set it again.**', '  - **Migration** — set it again.', '', '### Fixed issues', '', '- **A form** works.', '- **Kept:** works.', '  - **Migration** — run it.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- **An entry written before the categories.**'
         'docs/decisions.md' = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '', '## Decisions by area', '', '### Forms', '', '- [Forms are checked](#forms-are-checked)', '- [Forms are typed](#forms-are-typed)', '- [Forms are legal](#forms-are-legal)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](accepted/form-design.md)', '- **Supersedes:** [Forms are free](#forms-are-free)', '', '## Forms are typed', '', '*December 3, 2026 · Decided by a session · In force*', '', '- **Kind:** approved.', '- **Why:** types.', '- **Decision:** forms are typed.', '- **Alternatives:** nothing.', '', '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Superseded by [Forms are checked](#forms-are-checked)*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
         'docs/requests.md' = '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', '', '<a id="r2-a-form-is-checked"></a>', '', '## 2. A form is checked', '', '*Answered · `1.1.0`*', '', '- **Need** — a check.', '- **Asked by** — Sample.', '- **Acceptance** — it fails.', '- **Answered in** — [`1.1.0`](../CHANGELOG.md#110)', '', '<a id="r001--a-form-is-new"></a>', '', '## 1. A form is new', '', '*Open · Unscheduled*', '', '- **Need** — a form.', '- **Related record** — none.'
         'docs/roadmap.md' = '# Roadmap', '', '[Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | **2.0 h** | |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '| 2 | A gate | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.'
@@ -10291,13 +10291,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves docs/decisions.md as it is, since converting it would change the words of ''Forms are checked'', losing https, example, org, decisions, md, d121*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
     }
 
-    'Convert-RecordForm ends a bold lead only at a separator before a space, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
+    'Convert-RecordForm ends a bold lead only at a colon or a full stop before a space, never at a comma, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
         $directory = Join-Path $scratch 'record-convert-lead'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
         $path = Join-Path $directory 'CHANGELOG.md'
         [System.IO.File]::WriteAllText($path, (@('# Changelog', '', '**Sample** keeps its changes here.', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '',
-                    '- Lists past 1,280 entries and deeper than 1,000 levels, at once.', '- Runs at 10:30 from https://example.org/a, daily.', '- **Migration:** run the command again.') -join "`n"))
+                    '- Lists past 1,280 entries and deeper than 1,000 levels, at once.', '- Runs at 10:30 from https://example.org/a, daily.', '- Paste from Word: the markup stays.',
+                    '- The markup a paste, a drop or a link brings stays as the reader wrote it.', '- **Migration:** run the command again.') -join "`n"))
 
         $failures = @()
         $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
@@ -10309,7 +10310,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
 
         $expected = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '**Sample** keeps its changes here.', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '',
-        '- **Lists past 1,280 entries and deeper than 1,000 levels,** at once.', '- **Runs at 10:30 from https://example.org/a,** daily.', '- **Migration:** run the command again.'
+        '- **Lists past 1,280 entries and deeper than 1,000 levels, at once.**', '- **Runs at 10:30 from https://example.org/a, daily.**', '- **Paste from Word:** the markup stays.',
+        '- The markup a paste, a drop or a link brings stays as the reader wrote it.', '- **Migration:** run the command again.'
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the changelog was converted to: $($converted -join ' | ')" }

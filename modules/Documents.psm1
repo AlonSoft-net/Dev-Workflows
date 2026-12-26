@@ -3418,9 +3418,9 @@ function ConvertTo-RequestForm {
     Update-NavigationLine -Name 'docs/requests.md' -Line @($output) -Default $script:NavigationDefault['docs/requests.md'] -Change $Context.Change
 }
 
-# The opening clause of a change's text, in bold: up to the first comma, colon or full stop before a space or the
-# line's end, within its first twelve words, outside inline code and links, or nothing where it has none there or
-# holds emphasis already.
+# The opening clause of a change's text, in bold: up to the first colon or full stop before a space or the line's end,
+# within its first twelve words, outside inline code and links, or nothing where it has none there or holds emphasis
+# already. A comma can part a list's items as well as end a clause, so it ends none.
 function Add-BoldLead {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
 
@@ -3438,8 +3438,8 @@ function Add-BoldLead {
         if ([char]::IsWhiteSpace($character)) { $inWord = $false; continue }
         if (-not $inWord) { $inWord = $true; $words++ }
         if ($words -gt 12) { return }
-        if ($character -notin ',', ':', '.' -or (& $isProtected $at)) { continue }
-        # A separator ends the clause only before a space or the line's end, so 1,280, https: and 10:30 stay whole.
+        if ($character -notin ':', '.' -or (& $isProtected $at)) { continue }
+        # A separator ends the clause only before a space or the line's end, so 1.5, https: and 10:30 stay whole.
         if ($at + 1 -lt $Text.Length -and -not [char]::IsWhiteSpace($Text[$at + 1])) { continue }
 
         $clause = $Text.Substring(0, $at + 1)
@@ -3973,9 +3973,9 @@ function Convert-RecordForm {
       in the template's order. Asked by, which names who asked, stays a field of its own for the session, and each
       field the template has no place for is written - **<Label>** — with its label kept. A tight list stays tight.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
-      paragraph after it; each change without a bold lead takes its opening clause, up to the first comma, colon or
-      full stop before a space or the line's end within twelve words, in bold; an inline **Migration:** becomes its
-      change's sub-item, - **Migration** — the steps.
+      paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
+      stop before a space or the line's end within twelve words, in bold, and one with neither stays for the session;
+      an inline **Migration:** becomes its change's sub-item, - **Migration** — the steps.
     - the roadmap's progress rows, the done rows first in each group up to a total row.
 
     It converts every record and compares its words before and after, layout and labels aside, part by part: its
