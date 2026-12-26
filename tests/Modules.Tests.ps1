@@ -10389,7 +10389,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
 
         $table = 'problem docs/requests.md:5 holds requests as a table''s rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>'
-        $left = 'problem docs/decisions.md:15''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date | problem docs/decisions.md:22''s entry ''Forms are old'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
+        $left = 'problem docs/decisions.md:15''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded in part on <Month D, YYYY>, by the entry that replaced the part, or Superseded in part, its date not recorded, by it where no record gives the date | problem docs/decisions.md:22''s entry ''Forms are old'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
 
         if ($status -cne '*December 1, 2026 · Decided by a session · Accepted · Superseded in part by [Forms are checked](#forms-are-checked): their fields*') { "the undated supersession in part was converted to: $status" }
         if ($converting.Count -gt 0) { "the conversion wrote errors: $($converting -join ' | ')" }

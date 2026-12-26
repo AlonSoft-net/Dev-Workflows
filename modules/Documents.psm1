@@ -1999,8 +1999,9 @@ function Get-RecordFormProblem {
                             & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its date Recorded on <Month D, YYYY> where only the day it was recorded is known, and $script:UnrecordedDecisionMaker in place of Decided by <who> where no record shows who took it"
                         }
 
-                        if ($inner -cmatch 'Superseded (?:in part )?by ') {
-                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date"
+                        if ($inner -cmatch 'Superseded (?<part>in part )?by ') {
+                            $forms = if ($Matches['part']) { 'Superseded in part on <Month D, YYYY>, by the entry that replaced the part, or Superseded in part, its date not recorded, by it' } else { 'Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it' }
+                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date: give the date it was superseded, as $forms where no record gives the date"
                         }
                     }
 
