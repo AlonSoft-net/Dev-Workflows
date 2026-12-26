@@ -3,7 +3,8 @@ name: Checks
 # The gate's checks of one commit, which ci.yml calls: from its own commit each time it checks that commit, and
 # on the nightly run from dev, so the jobs that check dev and the code they run come from the same commit. On the
 # nightly run it also files each job that failed as an issue labeled nightly, or adds the night to the issue open for
-# it, with dev's actions.
+# it, with dev's actions. Each job runs the gate its input names of its parts: the full gate, or on an outside
+# contributor's pull request the fast gate.
 on:
   workflow_call:
     inputs:
@@ -16,6 +17,11 @@ on:
         required: false
         type: string
         default: ''
+      gate:
+        description: The gate each job runs of its parts, Fast or Full
+        required: false
+        type: string
+        default: Full
 
 permissions:
   contents: read
@@ -35,7 +41,9 @@ jobs:
 
       - name: Check the documents
         shell: pwsh
-        run: ./build.ps1 -Part Documents
+        env:
+          GATE: ${{ inputs.gate }}
+        run: ./build.ps1 -Gate $env:GATE -Part Documents
 
   module:
     name: Modules, actions, commands and the build
@@ -60,7 +68,9 @@ jobs:
 
       - name: Run the cases of the modules, actions, commands and the build
         shell: pwsh
-        run: ./build.ps1 -Part Modules,Actions,Commands,Build
+        env:
+          GATE: ${{ inputs.gate }}
+        run: ./build.ps1 -Gate $env:GATE -Part Modules,Actions,Commands,Build
 
   watcher:
     name: Watcher
@@ -74,7 +84,9 @@ jobs:
 
       - name: Run the watcher's cases
         shell: pwsh
-        run: ./build.ps1 -Part Watcher
+        env:
+          GATE: ${{ inputs.gate }}
+        run: ./build.ps1 -Gate $env:GATE -Part Watcher
 
   taker:
     name: Taker
@@ -88,7 +100,9 @@ jobs:
 
       - name: Run the taker's cases
         shell: pwsh
-        run: ./build.ps1 -Part Taker
+        env:
+          GATE: ${{ inputs.gate }}
+        run: ./build.ps1 -Gate $env:GATE -Part Taker
 
   nightly:
     name: Nightly issues

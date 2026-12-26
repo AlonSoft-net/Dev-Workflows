@@ -1222,35 +1222,42 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - `automation/` the automation's workflow templates and the watcher's and the taker's scripts;
   - `rulesets/` the rulesets' definitions;
   - `tests/` the cases of each.
-- **Its gate,** `./build.ps1`, is both its fast and its full gate. It checks that every link and anchor the documents
-  give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the changelog's newest entry and the
-  module's manifest agree. It runs the cases of the module's functions, the actions, the commands, the CI watcher, the
-  SDK taker and the gate itself.
-- **The gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
+- **Its gates** are `./build.ps1`, its fast gate, and `./build.ps1 -Gate Full`, its full gate. They check that every
+  link and anchor the documents give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the
+  changelog's newest entry and the module's manifest agree. They run the cases of the module's functions, the actions,
+  the commands, the CI watcher, the SDK taker and the gate itself:
+  - the full gate runs every case;
+  - the fast gate leaves out the full tier, the cases that each run a command or a pipeline end to end, at 20 seconds
+    or more alone, and runs the full tier's groups `-Group` names.
+- **The fast gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
-  It splits into a separate fast and full gate only once the cost that remains justifies keeping two, as
-  [Dev-Workflows keeps one gate, within a time
-  budget](docs/decisions.md#dev-workflows-keeps-one-gate-within-a-time-budget) sets out.
+  The full tier is the cost that remains, as
+  [Dev-Workflows' gate splits into a fast gate and a full gate](docs/decisions.md#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
+  sets out.
 - **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
   Dev-Workflows at that release alone, since they're read where they're installed.
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
-  alone with `-Part`. `ci.yml` runs them through `checks.yml`, in four jobs: the documents, the module's parts
-  (`Modules`, `Actions`, `Commands` and `Build`), the watcher and the taker. A push to `candidate` runs the jobs
-  whose parts the change reaches since the workflow last passed on a commit it holds, as
+  alone with `-Part`. `ci.yml` runs them through `checks.yml`, in four jobs, each the full gate of its parts, or on an
+  outside contributor's pull request the fast gate: the documents, the module's parts (`Modules`, `Actions`,
+  `Commands` and `Build`), the watcher and the taker. A push to
+  `candidate` runs the jobs whose parts the change reaches since the workflow last passed on a commit it holds, as
   [`.config/select-parts.ps1`](.config/select-parts.ps1) maps them, and every other trigger runs every job. The
   nightly run runs only where `dev` moved since the workflow last passed on it, and with `dev`'s own `checks.yml`.
 - **The gate runs its parts side by side, as one heavy run.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
   parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part
   whose cases would be the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the
-  cases of each share by patterns of their names, and one more share runs the part's other cases. Then:
+  cases of each share by patterns of their names, and one more share runs the part's other cases. `build.ps1` names
+  each group of the full tier, a set of its cases that read the same inputs, with its part and its shares by the same
+  patterns, and each other share of the part leaves the full tier's cases out. Then:
   - each part's output is written whole, its shares in turn, once the part ends and every part before it is written,
     so the output keeps the parts' order whichever part ends first;
   - the gate lists the problems in the parts' order, gives each part's time from its first share's start to its last
     one's end, and gives its own time after them;
   - a share whose cases stop, whose PowerShell ends without giving its result, or whose output a process its cases
-    started holds open ten seconds after its PowerShell ends, fails the gate, naming its part and a divided part's
-    share by its patterns, and a share's pattern that names no case is a problem;
+    started holds open ten seconds after its PowerShell ends, fails the gate, naming its part, a divided part's share
+    by its patterns and a group's share by its group too, and a share's or the full tier's pattern that names no case
+    is a problem, in either gate, named once;
   - a gate stopped while its shares run, as by an interruption or a failure of its own, gives each share three seconds
     to end, stops the rest with every process they started, and writes what each part not yet written ran, naming
     each share it stopped and each one it hadn't started;
@@ -1262,7 +1269,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - every path reaches the documents' check, which reads every path;
   - a path a part's patterns name reaches that part, and a path no part names reaches every part;
   - each part's digest covers every path that reaches it, so `Invoke-AffectedSet` skips a part whose inputs match a
-    recorded pass, and `build.ps1` takes the parts it runs through `-Part`'s alias, `-Selection`.
+    recorded pass, and `build.ps1` takes the parts it runs through `-Selection`.
 
   Before a push, each commit runs `Invoke-AffectedSet -Base <the commit before it>` on a snapshot of it, oldest
   first, from `dev`'s tip on the remote. A run that fails records no pass. The map's configuration commands give

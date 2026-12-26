@@ -128,6 +128,19 @@ function Select-BuildPart {
     (@(& (Join-Path $Path '.config' 'select-parts.ps1') -Path $Changed) -join "`n") | ConvertFrom-Json -AsHashtable
 }
 
+# Reads an ordered table a script assigns at its top, such as build.ps1's full tier, by running its assignment alone.
+function Read-ScriptTable {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
+
+    $assignment = [regex]::Match([System.IO.File]::ReadAllText($Path), "(?ms)^\`$$Name = \[ordered\]@\{.*?^\}$").Value
+
+    if (-not $assignment) {
+        throw "$Path assigns no `$$Name."
+    }
+
+    & ([scriptblock]::Create("$assignment`n`$$Name"))
+}
+
 # Runs Invoke-AffectedSet on a repository's change since the commit it holds, in a PowerShell of its own with the
 # repository's module, as a heavy run nested in the gate's so it never waits on the gate's load, and returns its
 # output, its exit code and the parts whose stand-ins ran.
@@ -262,8 +275,8 @@ $cases = [ordered]@{
     'the gate runs the parts'' cases side by side, its shares in turn, and writes each part''s output whole, its problems and its time in the parts'' order' = {
         $path = New-BuildRepository -Name 'side-by-side'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
-        # Modules is divided in two: the cases named held, and the rest.
-        $divided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', "`$partShares = @{`n    Modules = @(, @('held *'))`n}")
+        # Modules is divided in two: the cases named held, and the rest, and the full tier holds none of its cases.
+        $divided = [regex]::Replace([regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', "`$partShares = @{`n    Modules = @(, @('held *'))`n}"), '(?ms)^\$fullTier = \[ordered\]@\{.*?^\}$', '$fullTier = [ordered]@{}')
         # Modules' share of the cases named held holds until Commands, which starts after it, has ended, so the two run
         # side by side and Commands ends first.
         $standIn = @'
@@ -375,7 +388,7 @@ if (-not (Test-Path -LiteralPath $release)) { "$Part held two minutes, and the c
         elseif ($gate.ExitCode -ne 0 -or $ran.Count -ne $bound + 1 + $parts.Count - 1) { "the gate ran $($ran.Count) shares and ended $($gate.ExitCode): $text" }
     }
 
-    'each case of a divided part runs in exactly one of its shares' = {
+    'the full gate runs each case of a divided part in exactly one of its shares, and the fast gate each case but the full tier''s' = {
         $path = New-BuildRepository -Name 'shares'
         # Each stand-in lists the cases its part's script would run for its share, and runs none.
         $standIn = @'
@@ -394,24 +407,100 @@ Write-Host "ran $Part"
         }
 
         $null = New-BuildCommit -Path $path -File $files
-        $run = Invoke-Build -Path $path
-        $listed = @(Get-ChildItem -LiteralPath (Join-Path $path '.sandbox' 'listed') -Filter '*.json' -ErrorAction Ignore)
-        $divided = @($listed | ForEach-Object { $_.Name -replace '-.*$', '' } | Sort-Object -Unique)
+        $tier = Read-ScriptTable -Path (Join-Path $root 'build.ps1') -Name 'fullTier'
+        $listedFolder = Join-Path $path '.sandbox' 'listed'
+        # Each run's lists, by part: every name its shares listed, a name once for each share that listed it.
+        $runs = [ordered]@{}
 
-        if ($run.Code -ne 0) { "the run of the shares' lists ended $($run.Code): $($run.Text)" }
+        foreach ($gate in 'Full', 'Fast') {
+            $run = Invoke-Build -Path $path -Arguments "-Gate $gate"
+            if ($run.Code -ne 0) { "the $gate gate's run of the shares' lists ended $($run.Code): $($run.Text)" }
+            $runs[$gate] = @{}
+            foreach ($file in @(Get-ChildItem -LiteralPath $listedFolder -Filter '*.json' -ErrorAction Ignore)) { $runs[$gate][$file.Name -replace '-.*$', ''] += @(ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($file.FullName))) }
+            Remove-Item -LiteralPath $listedFolder -Recurse -Force -ErrorAction Ignore
+        }
+
+        $divided = @($runs['Full'].Keys | Sort-Object)
         if ($divided.Count -eq 0) { 'the gate divides no part''s cases, so the case compares none' }
+        if (@($tier.Keys).Count -eq 0) { 'the gate names no full tier, so the fast gate leaves out no case' }
 
         foreach ($part in $divided) {
-            $ranInShares = @($listed | Where-Object { $_.Name -like "$part-*" } | ForEach-Object { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($_.FullName)) })
             $all = @(& $pwsh -NoProfile -NonInteractive -Command "& '$((Join-Path $root 'tests' "$part.Tests.ps1") -replace "'", "''")' -List" 2>&1 | ForEach-Object { "$_" })
+            $tierPatterns = @($tier.Keys | Where-Object { $tier[$_].Part -ceq $part } | ForEach-Object { $tier[$_].Shares | ForEach-Object { $_ } })
 
-            foreach ($name in $all) {
-                $times = @($ranInShares | Where-Object { $_ -ceq $name }).Count
-                if ($times -ne 1) { "the $part part's shares ran '$name' $times times" }
+            foreach ($gate in $runs.Keys) {
+                $ran = @($runs[$gate][$part])
+
+                foreach ($name in $all) {
+                    $times = @($ran | Where-Object { $_ -ceq $name }).Count
+                    $expected = if ($gate -ceq 'Fast' -and @($tierPatterns | Where-Object { $name -like $_ }).Count -gt 0) { 0 } else { 1 }
+                    if ($times -ne $expected) { "the $gate gate's shares of the $part part ran '$name' $times times" }
+                }
+
+                foreach ($name in @($ran | Where-Object { $all -cnotcontains $_ } | Sort-Object -Unique)) { "the $gate gate's shares of the $part part ran '$name', which isn't one of its cases" }
             }
-
-            foreach ($name in @($ranInShares | Where-Object { $all -cnotcontains $_ } | Sort-Object -Unique)) { "the $part part's shares ran '$name', which isn't one of its cases" }
         }
+    }
+
+    'the fast gate runs the groups -Group names beside its parts, the full gate with -Selection the groups named alone, and a full-tier pattern that names no case fails each' = {
+        $path = New-BuildRepository -Name 'groups'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # The full tier is one group of the watcher's: its slow case. The watcher's fast case is a share of its own, so
+        # two of its shares leave the group's pattern out.
+        $grouped = [regex]::Replace($build, '(?ms)^\$fullTier = \[ordered\]@\{.*?^\}$', '$fullTier = [ordered]@{ Slow = @{ Part = ''Watcher''; Shares = @(, @(''a slow *'')) } }')
+        $grouped = [regex]::Replace($grouped, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{ Watcher = @(, @(''a fast *'')) }')
+        # The watcher's stand-in runs the cases its patterns pick, as a part's script does, and names a pattern that names
+        # no case as a problem.
+        $standIn = @'
+param([string[]] $Case = @(), [string[]] $Except = @())
+$names = 'a fast case', 'a slow case'
+foreach ($pattern in @($Case) + @($Except)) { if (-not @($names | Where-Object { $_ -like $pattern })) { "No case's name matches $pattern" } }
+foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -like $_ })) -and -not @($Except | Where-Object { $name -like $_ })) { Write-Host "ran $name" } }
+'@
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $grouped; 'tests/Watcher.Tests.ps1' = $standIn }
+        $ranCases = { param($Run) @($Run.Text -split "`n" | Where-Object { $_ -like 'ran a * case' } | ForEach-Object { $_.Substring(4) } | Sort-Object) -join ', ' }
+        $expected = [ordered]@{
+            '-Part Watcher'              = 'a fast case'
+            '-Part Watcher -Group Slow'       = 'a fast case, a slow case'
+            '-Part Watcher -Group Slow, Slow' = 'a fast case, a slow case'
+            '-Part Watcher -Gate Full'        = 'a fast case, a slow case'
+            '-Gate Full -Selection Slow'      = 'a slow case'
+            '-Gate Full -Selection Slow, Slow' = 'a slow case'
+        }
+
+        if ($grouped -ceq $build) { 'the gate names no full tier, so the case groups none' }
+
+        foreach ($arguments in $expected.Keys) {
+            $run = Invoke-Build -Path $path -Arguments $arguments
+            if ($run.Code -ne 0 -or (& $ranCases $run) -cne $expected[$arguments] -or $run.Ran.Count -ne 0 -or $run.Text.Contains('Checked ')) { "the run with $arguments ran $(& $ranCases $run), the parts $($run.Ran -join ', '), and ended $($run.Code): $($run.Text)" }
+        }
+
+        $refusals = [ordered]@{
+            '-Group Nope'                   = '-Group names Nope, which isn''t a group of the full tier: Slow.'
+            '-Gate Full -Group Slow'        = '-Gate Full runs every group of the parts it runs, so it takes no -Group.'
+            '-Gate Full -Selection Watcher' = '-Selection names Watcher, where it names the full tier''s groups: Slow.'
+            '-Gate full'                    = 'Cannot validate argument on parameter ''Gate''. The argument "full" does not belong to the set "Fast,Full"'
+            '-Gate Full -Part watcher'      = 'Cannot validate argument on parameter ''Part''. The argument "watcher" does not belong to the set'
+            '-Gate full -Selection Slow'    = 'Cannot validate argument on parameter ''Gate''.'
+        }
+
+        foreach ($arguments in $refusals.Keys) {
+            $run = Invoke-Build -Path $path -Arguments $arguments
+            if ($run.Code -eq 0 -or -not $run.Text.Contains($refusals[$arguments])) { "the run with $arguments wasn't refused: $($run.Text)" }
+        }
+
+        # Once the slow case is renamed, the group's pattern names no case, in the fast gate and in the full gate.
+        $null = New-BuildCommit -Path $path -File @{ 'tests/Watcher.Tests.ps1' = $standIn.Replace("'a slow case'", "'a slower case'") }
+
+        foreach ($arguments in '-Part Watcher', '-Part Watcher -Gate Full') {
+            $run = Invoke-Build -Path $path -Arguments $arguments
+            if ($run.Code -ne 1 -or -not $run.Text.Contains("  No case's name matches a slow *`nThe gate failed: 1 problem.")) { "the run with $arguments passed a pattern that names no case, or named it more than once: $($run.Text)" }
+        }
+
+        # A group's share is named by its group in what the gate says of it, even where it's its part's one share.
+        $null = New-BuildCommit -Path $path -File @{ 'tests/Watcher.Tests.ps1' = $standIn.Replace('$names = ', 'if ($Case -ccontains ''a slow *'') { throw ''the slow share broke'' }' + "`n" + '$names = ') }
+        $run = Invoke-Build -Path $path -Arguments '-Gate Full -Selection Slow'
+        if ($run.Code -ne 1 -or -not $run.Text.Contains("  The Watcher part's cases for the Slow group's share of 'a slow *' stopped: the slow share broke")) { "the group's one share failed without its group's name: $($run.Text)" }
     }
 
     'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part and its share, and the other parts still run' = {

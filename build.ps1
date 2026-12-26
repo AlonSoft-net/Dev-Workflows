@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Runs Dev-Workflows' gate.
+Runs Dev-Workflows' fast gate, or with -Gate Full its full gate.
 
 .DESCRIPTION
 Runs the gate's parts and reports each one's time, each problem they find listed, and any problem failing the gate:
@@ -17,30 +17,60 @@ Runs the gate's parts and reports each one's time, each problem they find listed
 - Taker: the cases of the SDK taker.
 - Build: the cases of the gate itself: how it runs its parts, and the parts a change reaches.
 
-The documents' check runs in the gate's own PowerShell, and each other part's cases in a PowerShell of their own beside
-it, a bounded number at once. A part whose cases would be the longest path runs them in shares, each in a PowerShell of
-its own. Each part's output is written whole, in the parts' order, whichever part ends first.
+The full tier is the cases that each run a command or a pipeline end to end, at 20 seconds or more alone, in groups
+whose cases read the same inputs. The fast gate runs every other case of every part, and the groups -Group names. The
+full gate runs every case.
 
-The gate is its check map's one check, Gate, in .config/checks.json, whose items are its parts: Invoke-AffectedSet runs
-the parts a change reaches, side by side in one run of the gate, and skips a part whose inputs match a recorded pass.
-.config/select-parts.ps1 holds which paths reach which part.
+The documents' check runs in the gate's own PowerShell, and each other part's cases in a PowerShell of their own beside
+it, a bounded number at once. A part whose cases would be the longest path runs them in shares, and each group of the
+full tier runs in shares of its own, each in a PowerShell of its own. Each part's output is written whole, in the parts'
+order, whichever part ends first.
+
+The fast gate is its check map's one check, Gate, in .config/checks.json, whose items are its parts: Invoke-AffectedSet
+runs the parts a change reaches, side by side in one run of the gate, and skips a part whose inputs match a recorded
+pass. .config/select-parts.ps1 holds which paths reach which part.
 
 .PARAMETER Part
-The parts it runs; every part unless named. Its alias, -Selection, is how Invoke-AffectedSet gives the parts the check
-map selects.
+The parts it runs; every part unless named.
+
+.PARAMETER Gate
+Fast, the default, which leaves out the full tier's cases but for the groups -Group names, or Full, which runs every
+case of the parts it runs.
+
+.PARAMETER Group
+The full tier's groups the fast gate runs beside its parts.
+
+.PARAMETER Selection
+What Invoke-AffectedSet gives the check map selected: the fast gate's parts, or with -Gate Full the full tier's groups,
+which run alone.
 
 .EXAMPLE
 ./build.ps1
 
 .EXAMPLE
 ./build.ps1 -Part Documents
+
+.EXAMPLE
+./build.ps1 -Group Upgrade
+
+.EXAMPLE
+./build.ps1 -Gate Full
 #>
 
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Part')]
 param(
-    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build')]
-    [Alias('Selection')]
-    [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build')
+    [Parameter(ParameterSetName = 'Part')]
+    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build', IgnoreCase = $false)]
+    [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build'),
+
+    [ValidateSet('Fast', 'Full', IgnoreCase = $false)]
+    [string] $Gate = 'Fast',
+
+    [Parameter(ParameterSetName = 'Part')]
+    [string[]] $Group = @(),
+
+    [Parameter(Mandatory, ParameterSetName = 'Selection')]
+    [string[]] $Selection
 )
 
 Set-StrictMode -Version Latest
@@ -68,23 +98,91 @@ $caseParts = [ordered]@{
 }
 
 # The cases of a part that run in a PowerShell of their own, so the parts' work balances: each share by the wildcard
-# patterns of its cases' names, beside one more share that runs the part's other cases.
+# patterns of its cases' names, beside one more share that runs the part's other cases. The full tier's cases are left
+# out of each.
 $partShares = @{
     Modules = @(
-        , @('the upgrade command moves a consumer''s references *')
-        , @('the upgrade command moves a consumer to a candidate''s feed *')
-        , @('the upgrade command restores every project *')
-        , @('a pre-test restores into a folder *', 'a pre-test of a .NET tool *')
-        , @('Remove-Leftover reads *', 'Remove-Leftover counts *')
-        , @('Remove-Leftover removes *', 'Remove-Leftover keeps *', 'Remove-Leftover prunes *')
-        , @('an integration branch*', 'the release *')
+        , @('Remove-Leftover keeps *', 'Remove-Leftover removes *', 'Remove-Leftover prunes *')
+        , @('Remove-Leftover judges *', 'Remove-Leftover reads *', 'Remove-Leftover and *', 'Remove-Leftover leaves *',
+            'a rebased *', 'a visible *')
+        , @('git, gh *', 'a pre-test''s *', 'the work *', 'a link *', 'a diagram *', 'an integration *', 'a project''s *',
+            'a change *', 'Measure-WorkTime *', 'a path *')
     )
     Actions = @(
-        , @('a project with several packages *')
-        , @('the comparison pass packs twice *', 'a project with one package *')
-        , @('the release *', 'a publication *')
-        , @('the documents'' *', 'the gate''s *', 'the fill *')
+        , @('the documents'' *', 'a tip *', 'the fill *')
     )
+}
+
+# The full tier: the cases that each run a command or a pipeline end to end, at 20 seconds or more alone. Each group is
+# a set of them that read the same inputs, with its part and its shares, each share by the wildcard patterns of its
+# cases' names.
+$fullTier = [ordered]@{
+    Upgrade         = @{ Part = 'Modules'; Shares = @(
+            , @('the upgrade command moves a consumer''s references *')
+            , @('the upgrade command moves a consumer to a candidate''s feed *')
+            , @('the upgrade command restores every project *')
+            , @('a pre-test restores into a folder *', 'a pre-test of a .NET tool installs *', 'a pre-test clones *')
+        )
+    }
+    Leftover        = @{ Part = 'Modules'; Shares = @(
+            , @('Remove-Leftover reads dev *')
+            , @('Remove-Leftover counts a worktree''s commits saved only *', 'Remove-Leftover removes a release checkout *')
+        )
+    }
+    Landing         = @{ Part = 'Modules'; Shares = @(
+            , @('an integration branch lands rebased *', 'an integration branch''s landing moves the local dev *')
+        )
+    }
+    ReleasePass     = @{ Part = 'Modules'; Shares = @(, @('the release pass packs each package *')) }
+    ReleasePipeline = @{ Part = 'Actions'; Shares = @(
+            , @('a project with several packages *')
+            , @('a project with one package *', 'the release check holds a tag *')
+            , @('the release check holds a long-term line''s patch *', 'the gate''s record names *',
+                'a publication goes only to a destination *')
+        )
+    }
+    Reach           = @{ Part = 'Actions'; Shares = @(, @('a push counts *')) }
+    Comparison      = @{ Part = 'Actions'; Shares = @(, @('the comparison pass packs twice *')) }
+    Sync            = @{ Part = 'Commands'; Shares = @(, @('the automation sync command *')) }
+    ReleaseCommand  = @{ Part = 'Commands'; Shares = @(
+            , @('a release holds its release workflow *', 'a release with packages is held to the baseline *',
+                'a first candidate *', 'a release takes the commit *')
+        )
+    }
+}
+
+# What the run holds: the parts whose cases outside the full tier it runs, and the groups it runs. -Selection gives the
+# fast gate's parts, or the full gate's groups alone. The full gate runs every group of the parts it runs.
+$groupNames = @($fullTier.Keys)
+
+# A name given twice runs once.
+$Group = @($Group | Select-Object -Unique)
+
+if ($PSCmdlet.ParameterSetName -ceq 'Selection') {
+    $Selection = @($Selection | Select-Object -Unique)
+    $known = if ($Gate -ceq 'Full') { $groupNames } else { $allParts }
+    $unknown = @($Selection | Where-Object { $known -cnotcontains $_ })
+
+    if ($unknown.Count -gt 0) {
+        throw "-Selection names $($unknown -join ', '), where it names $(if ($Gate -ceq 'Full') { 'the full tier''s groups' } else { 'the gate''s parts' }): $($known -join ', ')."
+    }
+
+    $runParts = if ($Gate -ceq 'Full') { @() } else { @($Selection) }
+    $runGroups = if ($Gate -ceq 'Full') { @($Selection) } else { @() }
+}
+else {
+    $runParts = @($Part)
+    $unknown = @($Group | Where-Object { $groupNames -cnotcontains $_ })
+
+    if ($unknown.Count -gt 0) {
+        throw "-Group names $($unknown -join ', '), which isn't a group of the full tier: $($groupNames -join ', ')."
+    }
+
+    if ($Gate -ceq 'Full' -and $Group.Count -gt 0) {
+        throw '-Gate Full runs every group of the parts it runs, so it takes no -Group.'
+    }
+
+    $runGroups = if ($Gate -ceq 'Full') { @($groupNames | Where-Object { $runParts -ccontains $fullTier[$_].Part }) } else { @($Group) }
 }
 
 # The most PowerShells that run a part's cases at once, inside the one heavy run the gate is.
@@ -94,22 +192,40 @@ $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $gateClock = [System.Diagnostics.Stopwatch]::StartNew()
 $partTimes = [ordered]@{}
 $partProblems = @{}
-$order = @($caseParts.Keys | Where-Object { $Part -contains $_ })
+$groupParts = @($runGroups | ForEach-Object { $fullTier[$_].Part })
+$order = @($caseParts.Keys | Where-Object { $runParts -contains $_ -or $groupParts -ccontains $_ })
 $shares = @{}
 $waiting = [System.Collections.Generic.Queue[object]]::new()
 
 foreach ($name in $order) {
+    # A part's shares: each of its groups' that the run holds, then, where the run holds the part, its named shares and
+    # its other cases. Every share outside a group leaves out every group's cases, so each case runs in one share alone
+    # and each of the full tier's patterns reaches the part's script, which fails on one that names no case.
+    $tier = @($groupNames | Where-Object { $fullTier[$_].Part -ceq $name })
+    $tierPatterns = @($tier | ForEach-Object { $fullTier[$_].Shares | ForEach-Object { $_ } })
     $named = @(if ($partShares.ContainsKey($name)) { $partShares[$name] })
-    $shares[$name] = @(@($named | ForEach-Object { @{ Case = @($_); Except = @() } }) + @{ Case = @(); Except = @($named | ForEach-Object { $_ }) } | ForEach-Object {
-            # A divided part's share is named in its messages by the patterns that pick its cases.
-            $patterns = @($_.Case + $_.Except | ForEach-Object { "'$_'" }) -join ', '
-            $where = if ($named.Count -eq 0) { '' } elseif ($_.Case.Count -gt 0) { " for the share of $patterns" } else { " for the share without $patterns" }
+    $planned = @(
+        foreach ($groupName in @($runGroups | Where-Object { $tier -ccontains $_ })) {
+            foreach ($share in $fullTier[$groupName].Shares) { @{ Group = $groupName; Case = @($share); Except = @() } }
+        }
+
+        if ($runParts -contains $name) {
+            foreach ($share in $named) { @{ Group = $null; Case = @($share); Except = $tierPatterns } }
+            @{ Group = $null; Case = @(); Except = @($named | ForEach-Object { $_ }) + $tierPatterns }
+        }
+    )
+
+    $shares[$name] = @($planned | ForEach-Object {
+            # A divided part's share is named in its messages by the patterns that pick its cases, and a group's share by
+            # its group too, even where it's the part's one share.
+            $patterns = @($(if ($_.Case.Count -gt 0) { $_.Case } else { $_.Except }) | ForEach-Object { "'$_'" }) -join ', '
+            $where = if ($_.Group) { " for the $($_.Group) group's share of $patterns" } elseif ($planned.Count -eq 1) { '' } elseif ($_.Case.Count -gt 0) { " for the share of $patterns" } else { " for the share without $patterns" }
             [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; StartedAt = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false }
         })
 }
 
 # The shares start in rounds across the parts, so no part's shares all start ahead of the next part's: each part's
-# other cases in the first round, then its named shares in their order.
+# other cases in the first round, then its groups' shares and its named shares in their order.
 $rounds = [Math]::Max(1, (@($order | ForEach-Object { $shares[$_].Count }) | Measure-Object -Maximum).Maximum)
 
 for ($round = 0; $round -lt $rounds; $round++) {
@@ -139,7 +255,7 @@ function Start-GateShare {
     $list = { param([string[]] $Pattern) if ($Pattern.Count -gt 0) { ($Pattern | ForEach-Object { & $quote $_ }) -join ', ' } else { '@()' } }
     $result = Join-Path $work "$($Share.Part)-$([guid]::NewGuid().ToString('N')).json"
     $script = & $quote (Join-Path $root 'tests' $caseParts[$Share.Part][1])
-    $arguments = if ($Share.Case.Count -gt 0) { " -Case $(& $list $Share.Case)" } elseif ($Share.Except.Count -gt 0) { " -Except $(& $list $Share.Except)" } else { '' }
+    $arguments = "$(if ($Share.Case.Count -gt 0) { " -Case $(& $list $Share.Case)" })$(if ($Share.Except.Count -gt 0) { " -Except $(& $list $Share.Except)" })"
     $command = @(
         '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)'
         "`$found = @(try { & $script$arguments } catch { ""The $($Share.Part) part's cases$($Share.Label -replace '[`$""]', '`$0') stopped: `$(`$_.Exception.Message)"" })"
@@ -230,8 +346,10 @@ function Write-GatePart {
         }
 
         if (Test-Path -LiteralPath $share.Result -PathType Leaf) {
+            # A problem two shares find, such as a full-tier pattern that names no case, which each share leaves out, is
+            # the part's once.
             foreach ($problem in @(ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($share.Result)))) {
-                $found.Add("$problem")
+                if (-not $found.Contains("$problem")) { $found.Add("$problem") }
             }
         }
         else {
@@ -251,7 +369,7 @@ try {
     # The shares start first, so the documents' check runs beside them.
     Start-WaitingShare
 
-    if ($Part -contains 'Documents') {
+    if ($runParts -contains 'Documents') {
         $documentClock = [System.Diagnostics.Stopwatch]::StartNew()
         # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone. A
         # template's links are placeholders, which name nothing to check.

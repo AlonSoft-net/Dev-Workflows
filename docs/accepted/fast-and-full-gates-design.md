@@ -9,15 +9,22 @@ that Dev-Workflows' gate splits into a fast gate and a full gate, and it's writt
 
 ## Concepts
 
-- **The full tier** is the cases that each run a command or a pipeline end to end, at 20 seconds or more alone:
-  - the upgrade command's cases;
-  - the pre-test cases;
-  - the slow `Remove-Leftover` cases;
-  - the release pipeline's cases, of one package and of several;
-  - the comparison pass;
-  - the automation sync's and the release command's cases.
+- **The full tier** is every case whose median time alone, over the measurement's runs, is 20 seconds or more. Those
+  are the cases that each run a command or a pipeline end to end. A case joins or leaves the tier by that rule.
 - **A full-tier group** is a set of those cases that read the same inputs, named by patterns of their names, as the
-  gate's shares are named now, with the paths whose change reaches it.
+  gate's shares are named, with the paths whose change reaches it. The groups:
+
+  | Group | Part | Its cases |
+  | --- | --- | --- |
+  | `Upgrade` | Modules | The upgrade command's cases and the pre-test cases, which both run `modules/Upgrade.psm1` |
+  | `Leftover` | Modules | The slow `Remove-Leftover` cases |
+  | `Landing` | Modules | An integration branch's landing |
+  | `ReleasePass` | Modules | The release pass |
+  | `ReleasePipeline` | Actions | The release pipeline's cases, of one package and of several, and the release check's slow cases |
+  | `Reach` | Actions | A push's reach |
+  | `Comparison` | Actions | The comparison pass |
+  | `Sync` | Commands | The automation sync |
+  | `ReleaseCommand` | Commands | The release command's and the candidate's cases |
 - **The fast gate** runs every other case of every part, and the groups a change reaches. It runs before every push.
 - **The full gate** runs every case. It runs in CI and wherever a run asks for it.
 
@@ -29,8 +36,10 @@ that Dev-Workflows' gate splits into a fast gate and a full gate, and it's writt
   shares it names now.
 - **`-Gate Fast`, the default,** runs each part with its full-tier cases left out. `-Group <names>` adds the groups
   given, which the affected set passes.
-- **`-Gate Full`** runs every case of every part, divided into shares as now.
-- **A pattern of the full tier that names no case fails the gate,** as a share's pattern does.
+- **`-Gate Full`** runs every case of every part, each group as a share of its part beside the part's other shares.
+- **A pattern of the full tier that names no case fails the gate,** as a share's pattern does, named once however many
+  shares leave it out.
+- **`-Gate`, `-Part` and `-Group` take their names as written,** and a name given twice runs once.
 - **`tests/Commands.Tests.ps1` and `tests/Build.Tests.ps1` take `-Case`, `-Except` and `-List`,** as the other test
   files do, so a group or the fast gate can leave their cases in or out.
 
@@ -51,6 +60,7 @@ that Dev-Workflows' gate splits into a fast gate and a full gate, and it's writt
 | A commit before it's pushed | The fast gate, and the full tier's groups the change reaches, through `Invoke-AffectedSet` |
 | An agent's change on its branch | Its affected set, which holds the groups the change reaches |
 | The integration run, a candidate, the nightly run and a dispatch | The full gate, in CI, on the triggers it has now |
+| An outside contributor's pull request | The fast gate, in CI, since nobody ran its gate before it: `checks.yml` takes the gate as an input |
 
 The fast gate's estimate is 130 to 150 seconds at the load the measurement saw, the other cases' 789 seconds across
 six PowerShells, and close to two minutes with less contention.
@@ -74,7 +84,8 @@ The gates are Dev-Workflows' own, so no project changes. `./build.ps1` with no a
   budget.
 - **An empty git template for the tests' repositories:** about 8% faster to make one, inside the spread of paired
   runs.
-- **Commands and Build divided into shares:** neither is the longest path in any run.
+- **The fast gate's Commands and Build divided into shares:** neither is the fast gate's longest path in any run. The
+  full gate runs each group as a share of its part, Commands' among them.
 - **The upgrade command's refusal scenarios rewritten against stand-in restore graphs now:** a large change with a
   risk to coverage, for the full tier alone.
 

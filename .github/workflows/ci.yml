@@ -120,6 +120,9 @@ jobs:
     with:
       commit: ${{ needs.plan.outputs.commit }}
       jobs: ${{ needs.plan.outputs.jobs }}
+      # An outside contributor's pull request runs the fast gate, since nobody ran its gate before it, and every other
+      # trigger the full gate.
+      gate: ${{ github.event_name == 'pull_request' && 'Fast' || 'Full' }}
 
   checks-of-dev:
     name: Checks of dev
