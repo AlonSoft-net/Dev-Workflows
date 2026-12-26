@@ -2921,28 +2921,32 @@ function Read-EntryItem {
 }
 
 # The lines of an entry's body with its items in its template's order, where every item is a field the template
-# names or the project declares and the body holds nothing else, and as they are otherwise, each item with the blank
-# lines that followed it. Items put in order are separated by a blank line where the body's were.
+# names or the project declares and the body holds nothing else, and as they are otherwise. Items that keep their
+# places keep the blank lines that followed them, and items that move are separated by a blank line where the body's
+# list is loose.
 function Write-EntryItem {
     param([Parameter(Mandatory)] [object] $Body, [Parameter(Mandatory)] [string[]] $Order, [string[]] $Declared = @())
 
     $items = @($Body.Items)
     $names = @($items | ForEach-Object { if ($_.Lines[0].Text -cmatch $script:FieldItemPattern) { $Matches['label'].TrimEnd(':').Trim() } else { '' } })
     $isOrdered = $Body.OnlyItems -and @($names | Where-Object { $Order -cnotcontains $_ -and $Declared -cnotcontains $_ }).Count -eq 0
+    $isMoved = $false
 
     if ($isOrdered) {
         # A declared field follows the template's, the declared ones in the order the entry gives them.
         $keyOf = { param($name) if ($Declared -ccontains $name) { $Order.Count } else { [array]::IndexOf($Order, $name) } }
         $positions = @(for ($index = 0; $index -lt $items.Count; $index++) { [pscustomobject]@{ Item = $items[$index]; Key = (& $keyOf $names[$index]) * 10000 + $index } })
-        $items = @($positions | Sort-Object Key | ForEach-Object { $_.Item })
+        $sorted = @($positions | Sort-Object Key)
+        $isMoved = (@($positions | ForEach-Object { $_.Key }) -join ',') -cne (@($sorted | ForEach-Object { $_.Key }) -join ',')
+        $items = @($sorted | ForEach-Object { $_.Item })
     }
 
     @($Body.Leading | ForEach-Object { $_.Text })
 
     for ($index = 0; $index -lt $items.Count; $index++) {
-        if ($index -gt 0 -and $isOrdered -and $Body.IsLoose) { '' }
+        if ($index -gt 0 -and $isMoved -and $Body.IsLoose) { '' }
         @($items[$index].Lines | ForEach-Object { $_.Text })
-        if (-not $isOrdered -and $index + 1 -lt $items.Count -and $items[$index].PSObject.Properties['After']) { @($items[$index].After | ForEach-Object { $_.Text }) }
+        if (-not $isMoved -and $index + 1 -lt $items.Count -and $items[$index].PSObject.Properties['After']) { @($items[$index].After | ForEach-Object { $_.Text }) }
     }
 
     @($Body.Trailing | ForEach-Object { $_.Text })
@@ -4081,7 +4085,8 @@ function Convert-RecordForm {
     - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
       Done when Acceptance, Answer Answered in and Producer's record Related record, each written - **<Field>** —,
       in the template's order. Asked by, which names who asked, stays a field of its own for the session, and each
-      field the template has no place for is written - **<Label>** — with its label kept. A tight list stays tight.
+      field the template has no place for is written - **<Label>** — with its label kept. A tight list stays tight,
+      and fields already in order keep the blank lines between them.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
       stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with

@@ -10968,6 +10968,25 @@ $null = @(Convert-RecordForm -Path $Directory)
                 'docs/requests.md:28''s request 65 writes its field Asked by as ''- Asked by: a host.'', where a field is written - **<Field>** — …')) { "the check of fields in another form gave: $($forms -join ' | ')" }
     }
 
+    'Convert-RecordForm keeps the blank lines between fields already in the template''s order, and separates fields it moves in a loose list by a blank line each' = {
+        $directory = Join-Path $scratch 'record-convert-loose-fields'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $path = Join-Path $directory 'docs/requests.md'
+        $open = '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', ''
+        $inOrder = '## 2. A table of findings', '', '*Answered · `1.0.0`*', '', '- **Need** — a review.', '- **Evidence** — the findings', '', '  | Finding | State |', '  | --- | --- |', '  | A tab | Fixed |', '', '- **Answered in** — `1.0.0`', ''
+        [System.IO.File]::WriteAllText($path, ((@($open) + $inOrder + '## 1. A moved field', '', '*Answered · `1.0.0`*', '', '- **Answered in** — `1.0.0`', '', '- **Evidence** — a case.', '- **Need** — a form.') -join "`n"))
+
+        $failures = @()
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $converted = [System.IO.File]::ReadAllText($path)
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
+        $expected = @($open) + $inOrder + '## 1. A moved field', '', '*Answered · `1.0.0`*', '', '- **Need** — a form.', '', '- **Evidence** — a case.', '', '- **Answered in** — `1.0.0`'
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if ($converted -cne ($expected -join "`n")) { "the record of requests became: $($converted -split "`n" -join ' | ')" }
+        if ([System.IO.File]::ReadAllText($path) -cne $converted) { "the converted record converted again to: $([System.IO.File]::ReadAllText($path) -split "`n" -join ' | ')" }
+    }
+
     'Convert-RecordForm reads a block whose first segment is a link as the navigation line, keeping the text after it, and names where a line goes under a title with no block' = {
         $directory = Join-Path $scratch 'record-convert-navigation'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
