@@ -10401,6 +10401,25 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($again -join ' | ') -cne 'docs/decisions.md: 0 changes | docs/requests.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
     }
 
+    'Convert-RecordForm rewrites a link to a record that moves written in angle brackets, inline and as a reference, within its brackets' = {
+        $directory = Join-Path $scratch 'record-move-angle'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'notes')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Forms are checked', '',
+        '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.'
+        & $write 'REQUESTS.md' '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '## 1. A form', '', '*Open · Unscheduled*', '', '- **Need** — a form.'
+        & $write 'notes/angle.md' '# Angles', '', '[angle](<../DECISIONS.md#forms-are-checked>) and [plain][] and [rooted][]', '', '[plain]: <../REQUESTS.md>', '[rooted]: </REQUESTS.md#1-a-form>'
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $links = [System.IO.File]::ReadAllText((Join-Path $directory 'notes/angle.md'))
+        $expected = '# Angles', '', '[angle](<../docs/decisions.md#forms-are-checked>) and [plain][] and [rooted][]', '', '[plain]: <../docs/requests.md>', '[rooted]: </docs/requests.md#1-a-form>'
+
+        if ($failures.Count -gt 0) { "the move wrote errors: $($failures -join ' | ')" }
+        if ($links -cne ($expected -join "`n")) { "the links in angle brackets became: $($links -replace "`n", ' | ')" }
+        if (@($worklist | Where-Object Record -CEQ 'notes/angle.md').Count -gt 0) { "the worklist named: $(@($worklist | Where-Object Record -CEQ 'notes/angle.md' | ForEach-Object Departure) -join ' | ')" }
+    }
+
     'Convert-RecordForm leaves a record the root holds at both paths as it is, naming both, and the documents check fails a record kept at the root' = {
         $directory = Join-Path $scratch 'record-move-both'
         Write-TestRecordForm -Path $directory

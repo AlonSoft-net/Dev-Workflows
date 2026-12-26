@@ -3947,7 +3947,9 @@ function Update-MovedRecordLink {
         $written + $parts.Groups['rest'].Value
     }
 
-    $targetPattern = '(?<=\]\()(?<target>[^)\s]+)|(?<=^ {0,3}\[[^\]\n]+\]:[ \t]*<?)(?<target>[^\s>]+)|' + $script:HtmlLinkPattern
+    # A target in angle brackets is read, and rewritten, within them.
+    $targetPattern = '(?<=\]\(<)(?<target>[^<>\n]+)(?=>)|(?<=\]\()(?<target>[^)\s<][^)\s]*)|' +
+    '(?<=^ {0,3}\[[^\]\n]+\]:[ \t]*<)(?<target>[^\s<>]+)(?=>)|(?<=^ {0,3}\[[^\]\n]+\]:[ \t]*)(?<target>[^\s<>][^\s>]*)|' + $script:HtmlLinkPattern
 
     for ($index = 0; $index -lt $lines.Count; $index++) {
         $text = $lines[$index]
