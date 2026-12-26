@@ -2750,7 +2750,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A registry lookup's deadline stops a try still running
 
-*December 19, 2026 · Decided by the maintainer. Its implementation approved by the maintainer on December 19, 2026 · Accepted · In force*
+*December 19, 2026 · Decided by the maintainer · Accepted · In force*
 
 - **Decision:** [a registry lookup's one deadline](#a-registry-lookup-ends-by-one-deadline) stops the whole of a try
   still running when it comes, however its answer is arriving, as
@@ -2762,6 +2762,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - leaving an answer that keeps arriving to a try's own timeouts, as the session proposed;
   - a further configurable timeout.
 - **Review:**
+  - its implementation approved by the maintainer on December 19, 2026;
   - accepted on review: two narrow cases where the deadline's message names the wrong cause, a stop as the answer's
     JSON is read and a stop as a try's failure is recorded. The lookup still ends at its deadline.
   - added on review: a deterministic test of what each try's stop is armed for, beside the test against a server
@@ -2864,7 +2865,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The gate runs its parts side by side, in shares, inside its one run slot
 
-*December 19, 2026 · Decided by Dev-Workflows' session, building [the gate's parts run in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel). Confirmed by the maintainer on December 19, 2026 · Accepted · Superseded in part on December 24, 2026, by [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them): the one run slot it takes*
+*December 19, 2026 · Decided by Dev-Workflows' session, building [the gate's parts run in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel) · Accepted · Superseded in part on December 24, 2026, by [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them): the one run slot it takes*
 
 - **Decision:** `build.ps1` runs the documents' check in the gate's own PowerShell, and each other part's cases in a
   PowerShell of their own beside it, at most six at once, inside the one run slot the gate takes, as
@@ -2882,6 +2883,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - thread jobs in the gate's own process, since the cases set environment variables, such as git's configuration and
     NuGet's package folder, which every thread of a process shares;
   - dividing a part's cases by their count, which can put the two longest upgrade cases in one share.
+- **Review:** Confirmed by the maintainer on December 19, 2026.
 
 ## The standards for documentation and agent work are proposed for `1.1.0`
 
@@ -3021,7 +3023,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The resolution check needs no lock record of an npm peer
 
-*December 18, 2026 · Decided by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026 · Accepted · In force*
+*December 18, 2026 · Decided by Dev-Workflows' session · Accepted · In force*
 
 - **Decision:** `Test-PackageResolution`, and `Update-ProductRelease` after it installs, need an npm lock file to record
   each of the product's packages a `package.json` names in `dependencies`, `devDependencies` or
@@ -3034,10 +3036,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - reading `legacy-peer-deps` from the consumer's npm configuration, which npm gathers from the project's, the
     user's and the global `.npmrc` and the environment;
   - leaving out only the peers marked optional, which still fails a consumer under `legacy-peer-deps`.
+- **Review:** Confirmed by the maintainer on December 19, 2026.
 
 ## A failed restore fails the resolution check
 
-*December 18, 2026 · Decided by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026 · Accepted · In force*
+*December 18, 2026 · Decided by Dev-Workflows' session · Accepted · In force*
 
 - **Decision:** `Test-PackageResolution` fails each project whose last restore logged an error, naming each error's
   code and package, whether or not the package is one of the product's, as
@@ -3046,6 +3049,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   would reach through the package that failed go unrecorded, so the check can't tell which they are.
 - **Alternatives:** failing only an error that names one of the product's packages, which passes a project that
   reaches them through the package that failed.
+- **Review:** Confirmed by the maintainer on December 19, 2026.
 
 ## Request 16's pre-test shows mixed package versions from producer to consumer
 
@@ -3391,7 +3395,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Each pack job runs the comparison pass through an action
 
-*December 17, 2026 · Decided by Dev-Workflows' session, confirmed by the asking project · Accepted · In force*
+*December 17, 2026 · Decided by Dev-Workflows' session · Accepted · In force*
 
 - **Decision:** each pack job runs the comparison pass through Dev-Workflows' `comparison-pass` action, before its own
   pack. The job gives the action the PowerShell that prints the product version, the PowerShell that packs its
@@ -3404,6 +3408,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   release pass between its pack and its examples. The asking project confirmed that the interface fits its jobs.
 - **Alternatives:** fingerprinting in each pack job and deciding every package in a job between them, which packs each
   job's packages a second time once the decisions are known.
+- **Review:** Confirmed by the asking project.
 
 ## A pre-test restores the feed's own files
 
@@ -4038,7 +4043,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A check's pass on an earlier commit counts where nothing changed since reaches it
 
-*December 14, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · Superseded in part on December 23, 2026, by [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it): its application through `./build.ps1 -Since`*
+*December 14, 2026 · Decided by a session · Accepted · Superseded in part on December 23, 2026, by [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it): its application through `./build.ps1 -Since`*
 
 - **Decision:** a check's pass on an earlier commit counts for a later one, under the same configuration, where no
   file changed between them reaches that check. A map of what each check reads decides what a change reaches, and a
@@ -4060,6 +4065,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - naming every path each part reads, where a path left out would skip a part it reaches;
   - counting a pass the machine didn't record: a CI run's on another operating system, a run's on a working tree that
     held changes, or any of a commit the gate failed on.
+- **Review:** Approved by the maintainer the same day.
 
 ## Dev-Workflows keeps one gate, within a time budget
 
@@ -4175,7 +4181,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A rule has one home, and the documents are written for a first reading
 
-*December 13, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · In force*
+*December 13, 2026 · Decided by a session · Accepted · In force*
 
 - **Decision:** Dev-Workflows' documents, its project and machine rules and its skills are written so a reader finds
   each rule fast and understands it on a first reading. Each section leads with its rule, then its reason, then its
@@ -4191,6 +4197,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   and a rule restated at length in several places costs every edit a search for its copies.
 - **Alternatives:** holding the rewrite for the next release; and leaving the machine rules as they were, which would
   have spared every known consumer a check of the candidate's machine rules.
+- **Review:** Approved by the maintainer the same day.
 
 ## Dev-Workflows makes managing any number of projects feel as close as possible to managing one
 
@@ -4226,7 +4233,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The documents' check reads Markdown with Markdig, the parser PowerShell ships
 
-*December 13, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · In force*
+*December 13, 2026 · Decided by a session · Accepted · In force*
 
 - **Decision:** the documents' check finds a document's code blocks through Markdig, the CommonMark parser PowerShell 7
   ships beside itself: fenced and indented blocks, at any depth of lists and quotes. A link in a code block isn't
@@ -4236,10 +4243,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   follows the specification finds the same blocks. Markdig comes with PowerShell 7, so it adds nothing to install.
 - **Alternatives:** a fence reader written for the check, which would have to follow CommonMark's container rules
   itself; and a Markdown parser in Node.js, which every project would then need, with a diagram or without one.
+- **Review:** Approved by the maintainer the same day.
 
 ## The diagram check runs Mermaid itself, installed only where a document holds a diagram
 
-*December 13, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · In force*
+*December 13, 2026 · Decided by a session · Accepted · In force*
 
 - **Decision:** the documents' check parses each diagram with the whole of Mermaid, at the versions
   `modules/mermaid` pins, under jsdom in Node.js. npm installs it when the check runs, into the project's
@@ -4251,8 +4259,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   folder named for the hash installs afresh when the pins change.
 - **Alternatives:** `@mermaid-js/parser` alone, which parses only the newer diagram types; Mermaid's command line,
   which draws each diagram in a browser it downloads; and the packages committed to the repository.
-- **Review:** approved with: no cache of the install in CI, since it costs a run a few seconds; and a diagram's look reviewed
-  where GitHub renders it, which the parse can't check.
+- **Review:** Approved by the maintainer the same day. Approved with: no cache of the install in CI, since it costs a
+  run a few seconds; and a diagram's look reviewed where GitHub renders it, which the parse can't check.
 
 ## A check made by hand becomes a tool
 
@@ -4318,7 +4326,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The decision record holds what a later session must keep
 
-*December 13, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · In force*
+*December 13, 2026 · Decided by a session · Accepted · In force*
 
 - **Decision:** the record holds each rule, design, policy or trade-off the maintainer set, and each choice between
   approaches a session made that the code and the documents don't explain. A decision about one piece of work alone,
@@ -4328,10 +4336,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   it would record every task's approval and every release's go-ahead, and bury the decisions a later session needs.
 - **Alternatives:** recording the maintainer's decisions alone, which would leave out the choices sessions make in
   design, testing and implementation.
+- **Review:** Approved by the maintainer the same day.
 
 ## A change no session makes gets a check of its own where it lands
 
-*December 13, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · In force*
+*December 13, 2026 · Decided by a session · Accepted · In force*
 
 - **Decision:** an outside contributor's pull request gets the independent review a risky change gets, and lands only
   on the maintainer's word. The SDK taker's patch, which moves only the pinned SDK and the lock files its restore
@@ -4340,12 +4349,13 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Why:** the review rule covered the changes sessions make, and left these two undecided.
 - **Alternatives:** reviewing the SDK taker's patch, since it carries no change a reviewer could weigh beyond its
   version and lock files, which its integration run checks.
-- **Review:** approved with: the exception held strictly to the taker's automated patch, a newer patch of the pinned feature
-  band and the lock files its restore moved. Any other change, automated or not, is reviewed by its risk.
+- **Review:** Approved by the maintainer the same day. Approved with: the exception held strictly to the taker's
+  automated patch, a newer patch of the pinned feature band and the lock files its restore moved. Any other change,
+  automated or not, is reviewed by its risk.
 
 ## A new area, or a change to how an area is built, needs a design
 
-*December 13, 2026 · Decided by a session, and approved by the maintainer the same day · Accepted · In force*
+*December 13, 2026 · Decided by a session · Accepted · In force*
 
 - **Decision:** a change needs a design where it adds an area, which is a part of the project with concepts of its
   own, or changes how an area is built. A feature within an area needs one only where it changes how the area is
@@ -4355,6 +4365,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   design before every change to a project whose rules are its contract, Dev-Workflows' own included, and that "a new
   feature" and "a new area" left a session unsure which one needed a design.
 - **Alternatives:** a design for every change to a public contract.
+- **Review:** Approved by the maintainer the same day.
 
 ## A change is reviewed before it lands, by its risk
 
@@ -4559,7 +4570,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The CI watcher reports each incident once
 
-*December 10, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.19` · Accepted · In force*
+*December 10, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** the CI watcher keys a failure by its repository, workflow and branch and the last successful run before
   it. Later failures share the key, a success ends the incident, and a failure after that starts a new one, as
@@ -4568,6 +4579,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   again on every run. Keyed by the last success, it's reported once until it's fixed, and a regression after a
   recovery is reported afresh.
 - **Alternatives:** a key for each failed run, as the watcher used before `1.0.0-preview.19`.
+- **Review:** Introduced in `1.0.0-preview.19`.
 
 ## A consumer takes a release only when it needs it
 
@@ -4691,26 +4703,28 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## At most two agents run at once
 
-*December 7, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.11`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · Superseded on December 14, 2026, by [A session runs at most two agents of its own at once](#a-session-runs-at-most-two-agents-of-its-own-at-once)*
+*December 7, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 14, 2026, by [A session runs at most two agents of its own at once](#a-session-runs-at-most-two-agents-of-its-own-at-once)*
 
 - **Decision:** at most two agents run at once, matching the machine's two run slots, unless the maintainer approves
   more, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
 - **Why:** two agents balance what parallel work gains against the contention for the machine, the coordination
   between agents and the model usage each adds.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.11`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## A project releases monthly from its `1.0.0`
 
-*December 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.10`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** a project's regular release is monthly, supported until the next month's release, and a project takes
   up the monthly and the long-term kinds at its `1.0.0`, as [Monthly](docs/versions.md#monthly) sets out.
 - **Why:** a monthly release gives consumers a predictable upgrade schedule and keeps its maintenance manageable.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.10`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## One release a year is long-term, supported for two years
 
-*December 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.10`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** once a year, one monthly release is named long-term. Its line takes a branch of its own and is
   supported for two years, so each line overlaps the next by a year, as [Long-term](docs/versions.md#long-term) sets
@@ -4718,10 +4732,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Why:** a consumer that needs stability stays on a long-term line without the producer maintaining every release,
   and two years' support gives a year to move from one line to the next.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.10`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## CI runs on four occasions alone
 
-*December 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.9`, and confirmed by the maintainer on December 13, 2026 · Accepted · Superseded on December 14, 2026, by [CI runs each gate on the triggers one table lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)*
+*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 14, 2026, by [CI runs each gate on the triggers one table lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)*
 
 - **Decision:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
   where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
@@ -4729,51 +4744,55 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Why:** on a private repository even a small job costs minutes on every push, and the gate a change ran before its
   push is its check.
 - **Alternatives:** CI on every push, as `1.0.0-preview.8` ran it.
-- **Review:** corrected on December 13, 2026: among pushes, `1.0.0-preview.9` ran CI on a push to `candidate` or to an
-  integration branch. A push to a long-term line's branch joined the occasions in `1.0.0-preview.10`, which brought
-  the long-term lines.
+- **Review:** Introduced in `1.0.0-preview.9`. Confirmed by the maintainer on December 13, 2026. Corrected on December
+  13, 2026: among pushes, `1.0.0-preview.9` ran CI on a push to `candidate` or to an integration branch. A push to a
+  long-term line's branch joined the occasions in `1.0.0-preview.10`, which brought the long-term lines.
 
 ## Several agents' work is integrated in CI, never on the machine
 
-*December 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.9`, and confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
   moves only once it passes, as [The integration run](docs/verification.md#the-integration-run) sets out.
 - **Why:** a broad run on the machine would hold the machine every agent needs.
 - **Alternatives:** the integration run on the machine, as releases before `1.0.0-preview.9` ran it.
+- **Review:** Introduced in `1.0.0-preview.9`. Confirmed by the maintainer on December 13, 2026.
 
 ## Dev-Workflows defines each repository's rulesets
 
-*December 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.8`, and confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** the branch rules are rulesets defined in Dev-Workflows' `rulesets/`. The rulesets command checks and
   applies them, never deletes one, and leaves an organization's rulesets to its settings, as
   [Landing work](docs/branches.md#landing-work) and [The rulesets command](README.md#the-rulesets-command) set out.
 - **Why:** a project's settings then follow the release it follows.
 - **Alternatives:** rulesets copied into each repository by hand.
+- **Review:** Introduced in `1.0.0-preview.8`. Confirmed by the maintainer on December 13, 2026.
 
 ## Nothing public names a private consumer
 
-*December 4, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.7`, and confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** Dev-Workflows' documents, records, commits, examples and logs never name a private consumer or its
   repository. Examples use placeholders, and the automation masks repository names in its logs, as
   [Filing a request](docs/requests.md#filing-a-request) sets out.
 - **Why:** Dev-Workflows' repository and its logs are public, and some consumers' repositories are private.
 - **Alternatives:** a list in the README of the projects that follow Dev-Workflows.
+- **Review:** Introduced in `1.0.0-preview.7`. Confirmed by the maintainer on December 13, 2026.
 
 ## A commit carries no attribution trailer
 
-*December 4, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.6`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** a commit message carries no attribution trailer, such as `Co-Authored-By`, as the machine rules and
   [The message](docs/commits.md#the-message) set out.
 - **Why:** the history stays on the change and the author responsible for it, whatever tools helped make it.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.6`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## Heavy runs share two run slots across the machine
 
-*December 4, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.6`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · Superseded on December 14, 2026, by [Heavy runs share three run slots across the machine](#heavy-runs-share-three-run-slots-across-the-machine)*
+*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 14, 2026, by [Heavy runs share three run slots across the machine](#heavy-runs-share-three-run-slots-across-the-machine)*
 
 - **Decision:** every heavy run takes one of the machine's two run slots, across every project on it: a gate, a whole
   test project, a browser suite, anything that starts database servers, browsers or an emulator, as
@@ -4781,10 +4800,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Why:** builds, browsers, databases and test suites running at once would exhaust the resources every session on
   the machine shares.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.6`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## A release tag's signature is verified through GitHub
 
-*November 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.3`, and confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** the maintainer signs each release tag with a key their GitHub account holds, under an email it has
   verified, and the release check accepts the tag once GitHub verifies its signature, as
@@ -4792,10 +4812,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Why:** the maintainer can then sign with any key their account holds.
 - **Alternatives:** a table of the release signers' key fingerprints in the rules, which the check verified tags
   against.
+- **Review:** Introduced in `1.0.0-preview.3`. Confirmed by the maintainer on December 13, 2026.
 
 ## A release is verified on a `candidate` branch
 
-*November 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.1`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** the commit of `dev` selected for a release goes to `candidate`, a branch that only fast-forwards, where
   its full gate runs, and the release is that commit, as
@@ -4806,10 +4827,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   [`dev` keeps moving while a candidate is tested, and a release needs no promotion pull
   request](#dev-keeps-moving-while-a-candidate-is-tested-and-a-release-needs-no-promotion-pull-request) records.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.1`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## A release is published by its project's CI, through trusted publishing
 
-*November 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.1`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** a project's own release workflow publishes each release on its tag's push, through each feed's trusted
   publishing where the feed offers it, so each run holds a credential that expires with it, as
@@ -4817,26 +4839,29 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Why:** a publication from CI can be reproduced and audited, and depends on no developer's machine, and trusted
   publishing gives it a short-lived credential rather than a stored key.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.1`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## A workflow calls Dev-Workflows' actions by the release's full commit SHA
 
-*November 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.1`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** a project's workflows call the actions of the Dev-Workflows release it follows by that release's full
   commit SHA, with the version in a comment beside it, as [Adopting a release](README.md#adopting-a-release) sets out.
 - **Why:** a full SHA names the exact implementation that was reviewed, where a tag can be moved, as GitHub's guidance
   for Actions recommends.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.1`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## The tooling is written in PowerShell 7
 
-*November 5, 2026 · Decided by an unrecorded decision-maker, in `1.0.0-preview.1`, and reasons confirmed by the maintainer on December 13, 2026 · Accepted · In force*
+*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
 
 - **Decision:** Dev-Workflows' tooling, its module, its scripts and the commands it ships, is written in PowerShell 7,
   as [The tooling](README.md#the-tooling) sets out.
 - **Why:** PowerShell 7 runs on Windows, Linux and macOS, works natively with .NET and structured objects, packages
   reusable modules, and runs the same commands on the machine and in CI.
 - **Alternatives:** unrecorded.
+- **Review:** Introduced in `1.0.0-preview.1`. Reasons confirmed by the maintainer on December 13, 2026.
 
 ## Decisions by area
 

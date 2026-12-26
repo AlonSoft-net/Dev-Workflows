@@ -239,10 +239,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The gate stopped at its first failing step, so a run that failed on the translation hid the schema test's failure
     until the next run, 47 minutes later.
   - A sixth failure was the slowest suite reaching its time limit on a slow runner.
-  - The reason: a defect found on the machine costs minutes, and the same defect found by CI costs a run to find and
-    another to confirm. The integration run stays the check of what the affected sets miss: the interactions between
-    changes, and the faults that show only under CI's load. The project that asked follows this cycle meanwhile, so
-    nothing waits on the answer.
+  - Why: a defect found on the machine costs minutes, and the same defect found by CI costs a run to find and another to
+    confirm. The integration run stays the check of what the affected sets miss: the interactions between changes, and
+    the faults that show only under CI's load. The project that asked follows this cycle meanwhile, so nothing waits on
+    the answer.
 - **Acceptance** — a release's verification and landing guidance says so.
 - **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [Landing several agents'
   work](docs/agents.md#landing-several-agents-work) and [The full gate in CI](docs/verification.md#the-full-gate-in-ci)
@@ -273,10 +273,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - Agents waited 40 minutes or more for a slot.
   - The orchestrator sent agents back for further rounds, some beyond the approved design.
   - A misordered `using` directive from one landing failed a whole CI run at its first step.
-  - The reason: the integration run exists to check the combined result, so checking each agent's work again after every
-    clean rebase repeats that check once for each landing, on the machine the agents share. The project that asked gives
-    its agents these rules meanwhile, so nothing waits on the answer, and it may be answered with
-    [request 26](#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once).
+  - Why: the integration run exists to check the combined result, so checking each agent's work again after every clean
+    rebase repeats that check once for each landing, on the machine the agents share. The project that asked gives its
+    agents these rules meanwhile, so nothing waits on the answer, and it may be answered with [request
+    26](#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once).
 - **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the
   decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
   sets out. [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
@@ -298,18 +298,16 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     asked nuget.org for the first package's listing, over its waits of 5 to 320 seconds, and failed as the lookup's
     ten minutes ended, naming the packages nuget.org didn't list yet. nuget.org listed all 18 packages 51 minutes
     after the pushes, and the publication, run again for the same tag, passed.
-  - The reason: a release whose packages are accepted and correct fails, and someone has to notice, wait for nuget.org
-    and
-    run it again. The lookup's waits were set to cover as long as nuget.org takes to list a package it accepted, and
+  - Why: a release whose packages are accepted and correct fails, and someone has to notice, wait for nuget.org and run
+    it again. The lookup's waits were set to cover as long as nuget.org takes to list a package it accepted, and
     nuget.org's validation and indexing can take most of an hour.
 - **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
-  decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out. a registry lookup for a version
-  the registry accepted, in `actions/publish-packages`' check after its
-  pushes and after a push answered as a duplicate, waits up to an hour for the listing, its waits growing to five
-  minutes and repeating until the hour ends, as [Publication](docs/accepted/package-versions-design.md#publication)
-  sets out. Every other lookup keeps its ten minutes, and a lookup's failure names the seconds its deadline had. Tests
-  on a recorded clock find a version listed past ten minutes, fail one never listed at the hour, and end a lookup
-  that expects no accepted version at ten minutes.
+  decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out. A registry lookup for a version
+  the registry accepted, in `actions/publish-packages`' check after its pushes and after a push answered as a duplicate,
+  waits up to an hour for the listing, its waits growing to five minutes and repeating until the hour ends, as
+  [Publication](docs/accepted/package-versions-design.md#publication) sets out. Every other lookup keeps its ten
+  minutes, and a lookup's failure names the seconds its deadline had. Tests on a recorded clock find a version listed
+  past ten minutes, fail one never listed at the hour, and end a lookup that expects no accepted version at ten minutes.
 
 ## 26. One feature built in stages runs its independent stages side by side and verifies them once
 
@@ -331,8 +329,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The case: a security feature of ten stages, in dependency order. Built one at a time, each of its first two stages
     took about three and a half hours, an hour or more of it the stage's review and the fixes it found. Five of the
     remaining stages read nothing of each other's code.
-  - The reason: stages that read nothing of each other's code wait on each other's runs and reviews. The project that
-    asked works this way meanwhile, on its maintainer's word and with more agents approved.
+  - Why: stages that read nothing of each other's code wait on each other's runs and reviews. The project that asked
+    works this way meanwhile, on its maintainer's word and with more agents approved.
 - **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the
   decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
   sets out. [A feature built in stages](docs/agents.md#a-feature-built-in-stages) and the orchestrating skill say
@@ -355,7 +353,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     assembly's path reached 274 characters. The restore passed, and the build failed with MSB3106 from
     `ResolveAssemblyReference`. The same folder in the consumer's main checkout gives 245 characters, and its gate
     passed against a folder of its own whose path is 228.
-  - The reason: a pre-test the rules call for fails on a path the consumer's own files don't set.
+  - Why: a pre-test the rules call for fails on a path the consumer's own files don't set.
 - **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
   decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
   sets out. `Update-ProductRelease` restores a pre-test into a folder of the `.sandbox/packages` of the consumer's
@@ -390,18 +388,17 @@ under Dev-Workflows' number, with what was needed and the release that answers i
       found", so the file goes in the first change after that release;
     - the validator didn't flag an interface member that lost its default implementation, so the changelog and the
       review stay the record of a break.
-  - The reason: before the first stable release, a better design costs each consumer one migration, while a worse one
-    costs every consumer until the next major version.
+  - Why: before the first stable release, a better design costs each consumer one migration, while a worse one costs
+    every consumer until the next major version.
 - **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
   decision](DECISIONS.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate)
-  sets out. a project's maintainer may record a standing decision that its release candidates before its first
-  stable release take deliberate breaks, which is the explicit decision each of them needs, as
-  [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
-  sets out. Validating packages from the first release candidate is a compatible addition, recommended for a project
-  that publishes NuGet packages and required of none, as
-  [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
-  sets out. A probe on the .NET SDK 11.0.101 confirmed the request's case, and found three more steps an adopting
-  project takes:
+  sets out. A project's maintainer may record a standing decision that its release candidates before its first stable
+  release take deliberate breaks, which is the explicit decision each of them needs, as [A standing decision before the
+  first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release) sets out. Validating
+  packages from the first release candidate is a compatible addition, recommended for a project that publishes NuGet
+  packages and required of none, as [Validating from the first release
+  candidate](docs/packages.md#validating-from-the-first-release-candidate) sets out. A probe on the .NET SDK 11.0.101
+  confirmed the request's case, and found three more steps an adopting project takes:
   - the comparison pack, and a package that declares it has no previous version, permit unnecessary suppressions,
     since without a baseline every baseline suppression fails as unnecessary. Any other pack without a baseline fails,
     so a missing baseline never passes as a pack without one;
@@ -427,15 +424,15 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     of its own, through `dotnet tool install --tool-path`, ran the replacement.
 - **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
   decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
-  sets out. a consumer installs a candidate's tool with `Install-CandidateTool`, as
-  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. It installs the
-  exact package and version from the candidate's feed through `dotnet tool install --tool-path`, into a folder of
-  its own for each consumer, feed and tool, checks the installed package against the feed's file, and returns the
-  executable to run. A tool installed by its path reaches neither the tool manifest nor the tool resolver cache, so a
-  build cut again at the same version runs as itself, and so does the published package after the round. A producer
-  under [`single` versioning](docs/versions.md#individual-package-versions) gives the folder its `dotnet pack -o`
-  fills as the feed. A test runs the request's sequence with three builds at one version, the published one, a
-  candidate and its replacement, each printing which it is.
+  sets out. A consumer installs a candidate's tool with `Install-CandidateTool`, as [How a consumer tests a
+  candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. It installs the exact package and version from
+  the candidate's feed through `dotnet tool install --tool-path`, into a folder of its own for each consumer, feed and
+  tool, checks the installed package against the feed's file, and returns the executable to run. A tool installed by its
+  path reaches neither the tool manifest nor the tool resolver cache, so a build cut again at the same version runs as
+  itself, and so does the published package after the round. A producer under [`single`
+  versioning](docs/versions.md#individual-package-versions) gives the folder its `dotnet pack -o` fills as the feed. A
+  test runs the request's sequence with three builds at one version, the published one, a candidate and its replacement,
+  each printing which it is.
 
 ## 22. A release candidate takes compatible additions
 
@@ -449,12 +446,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     its project's next release candidate could carry it.
 - **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
   decision](DECISIONS.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision) sets
-  out. a release candidate takes compatible additions, each held to the same promise from the release
-  candidate that adds it, and the stable release adds nothing beyond its release candidates, as
-  [Stages](docs/versions.md#stages) sets out. It departs from the request in one point: a release candidate takes a
-  break too, on the maintainer's decision and with its migration, as
-  [Breaking changes](docs/versions.md#breaking-changes) sets out, where the request had nothing break the contract
-  before the next major version. `1.0.0-rc.4` carries three.
+  out. A release candidate takes compatible additions, each held to the same promise from the release candidate that
+  adds it, and the stable release adds nothing beyond its release candidates, as [Stages](docs/versions.md#stages) sets
+  out. It departs from the request in one point: a release candidate takes a break too, on the maintainer's decision and
+  with its migration, as [Breaking changes](docs/versions.md#breaking-changes) sets out, where the request had nothing
+  break the contract before the next major version. `1.0.0-rc.4` carries three.
 
 ## 21. A candidate's gate runs what its change reaches
 
@@ -553,8 +549,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     writes it, and the release check verifies it.
   - A consumer command sets a consumer's references from a manifest, and pins the product's packages the consumer
     resolves through another.
-- **Evidence** — the asking project wrote the whole design: fingerprints, propagation, dependency floors, the
-  candidate's two passes, verification, publication, and adoption by each project.
+- **Evidence** — the design: the asking project wrote the whole design: fingerprints, propagation, dependency floors,
+  the candidate's two passes, verification, publication, and adoption by each project.
 - **Answered in** — [`1.0.0-rc.3`](CHANGELOG.md#100-rc3), as [the design](docs/accepted/package-versions-design.md) sets
   out.
 
@@ -596,11 +592,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     [integration run](docs/verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
     passes.
 - **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the design](docs/accepted/affected-set-design.md) sets
-  out. a project's check map names a `limit` for a check, and an `integration` check for one the machine can't
-  run. A change that reaches a limited check whole or past its limit, or reaches an integration check, is wide, and
+  out. A project's check map names a `limit` for a check, and an `integration` check for one the machine can't run. A
+  change that reaches a limited check whole or past its limit, or reaches an integration check, is wide, and
   `Get-AffectedSet` names the check that made it so and why. A wide change runs its targeted checks, its probe and the
-  fast gate where it's made, then lands on an integration branch, whose integration run is its broad run, as
-  [A wide change lands through an integration branch](docs/verification.md#a-wide-change-lands-through-an-integration-branch)
+  fast gate where it's made, then lands on an integration branch, whose integration run is its broad run, as [A wide
+  change lands through an integration branch](docs/verification.md#a-wide-change-lands-through-an-integration-branch)
   sets out.
 
 ## 13. The rulesets command finds a ruleset its `-Apply` made holding
@@ -612,9 +608,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   `update_allows_fetch_and_merge` as unset, which differs from the definition's false. A run without `-Apply` straight
   after `-Apply` reported Promotion as differing and failed, and the automation sync command wrote the ruleset again
   on every run. A run without `-Apply` after `-Apply` finds every ruleset holding.
-- **Answered in** — [`1.0.0-preview.22`](CHANGELOG.md#100-preview22). the rulesets command reads a boolean parameter
-  GitHub leaves out as false, so a rule GitHub stores at its
-  defaults holds, and one set to true still differs.
+- **Answered in** — [`1.0.0-preview.22`](CHANGELOG.md#100-preview22). The rulesets command reads a boolean parameter
+  GitHub leaves out as false, so a rule GitHub stores at its defaults holds, and one set to true still differs.
 
 ## 12. The documents' check reads only what git doesn't ignore
 
@@ -627,10 +622,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   worktree's broken link fails the project's documents check. The check reads the documents git tracks, and the
   untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project can name
   the folder in its `-Exclude`, which matches a folder's name, such as `worktrees`, and skips every folder of that name.
-- **Answered in** — [`1.0.0-preview.20`](CHANGELOG.md#100-preview20). where the root is in a git working tree,
-  `Test-DocumentLink` reads the documents `git ls-files` lists,
-  tracked and untracked alike, past what git ignores, and still past the folders `-Exclude` names. A root its
-  repository ignores is read as a folder of its own, and a root that holds no Markdown document fails the check.
+- **Answered in** — [`1.0.0-preview.20`](CHANGELOG.md#100-preview20). Where the root is in a git working tree,
+  `Test-DocumentLink` reads the documents `git ls-files` lists, tracked and untracked alike, past what git ignores, and
+  still past the folders `-Exclude` names. A root its repository ignores is read as a folder of its own, and a root that
+  holds no Markdown document fails the check.
 
 ## 11. A dispatched run leaves a candidate's push run to finish
 
@@ -644,11 +639,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   run and no packages for the commit. Pushing again changes nothing, since the branch is already at the commit.
   Re-running the cancelled push run, which keeps its event, is the way out. A run dispatched there leaves the push
   run in progress to finish.
-- **Answered in** — [`1.0.0-preview.19`](CHANGELOG.md#100-preview19). a workflow's concurrency group is its event's and
-  ref's,
-  `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as
-  [A newer run cancels the one it supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
-  out, so a run cancels only an older run of the same event on the same ref.
+- **Answered in** — [`1.0.0-preview.19`](CHANGELOG.md#100-preview19). A workflow's concurrency group is its event's and
+  ref's, `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as [A newer run cancels the one it
+  supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets out, so a run cancels only an older
+  run of the same event on the same ref.
 
 ## 10. The SDK taker's commit moves only the lock files the patch moves
 
@@ -690,11 +684,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   image, its commit passes the integration run and lands. The next image build then fails, since the image's SDK is
   older than the pin and no `rollForward` rolls back. The taker moves every pin of the SDK, or fails the take where one
   would be left behind.
-- **Answered in** — [`1.0.0-preview.17`](CHANGELOG.md#100-preview17). the [SDK taker](README.md#the-sdk-taker) fails a
-  repository's take where a Dockerfile, a Containerfile, a
-  compose file or a `devcontainer.json` on `dev` names the SDK's image at a fixed patch. Such a file takes the image's
-  tag as a build argument read from `global.json`, so `global.json` stays the SDK's only pin. The taker leaves the
-  image alone, since a commit moving it would land an image CI may never build.
+- **Answered in** — [`1.0.0-preview.17`](CHANGELOG.md#100-preview17). The [SDK taker](README.md#the-sdk-taker) fails a
+  repository's take where a Dockerfile, a Containerfile, a compose file or a `devcontainer.json` on `dev` names the
+  SDK's image at a fixed patch. Such a file takes the image's tag as a build argument read from `global.json`, so
+  `global.json` stays the SDK's only pin. The taker leaves the image alone, since a commit moving it would land an image
+  CI may never build.
 
 ## 7. The SDK taker's commit carries the lock files the patch moves
 
@@ -707,11 +701,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   patch moves, and its integration run passes.
 - **Answered in** — [`1.0.0-preview.15`](CHANGELOG.md#100-preview15), and for a checkout below the workspace's root in
   `1.0.0-preview.16`. [`actions/sdk-locks`](actions/sdk-locks/action.yml), in the project's full workflow, restores with
-  the
-  patch on the taker's branch, and where that moves a lock file, keeps the moved lock files as an artifact and fails
-  the run. The [SDK taker](README.md#the-sdk-taker) makes its commit again with them, and the run repeats. The
-  project's restore runs only in its own CI, never beside the taker's token. A workflow that checks the repository out
-  below the workspace's root, beside other checkouts, names that folder as the action's `path`.
+  the patch on the taker's branch, and where that moves a lock file, keeps the moved lock files as an artifact and fails
+  the run. The [SDK taker](README.md#the-sdk-taker) makes its commit again with them, and the run repeats. The project's
+  restore runs only in its own CI, never beside the taker's token. A workflow that checks the repository out below the
+  workspace's root, beside other checkouts, names that folder as the action's `path`.
 
 ## 6. The SDK taker reads the pin from the `global.json` a project keeps it in
 
@@ -721,10 +714,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   `nuget/global.json`, where a `global.json` at the root would reach its NuGet package as content. The taker reads and
   commits only the root's `global.json`, so it takes no patch into such a project. The taker takes a patch into the
   `global.json` that holds the project's pin, through an integration run.
-- **Answered in** — [`1.0.0-preview.15`](CHANGELOG.md#100-preview15). the [SDK taker](README.md#the-sdk-taker) reads
-  every `global.json` on `dev`, at any depth, and moves the
-  pin in each that pins a released SDK, in its one commit. Files that pin different released versions fail the take,
-  so a stray pin shows at once.
+- **Answered in** — [`1.0.0-preview.15`](CHANGELOG.md#100-preview15). The [SDK taker](README.md#the-sdk-taker) reads
+  every `global.json` on `dev`, at any depth, and moves the pin in each that pins a released SDK, in its one commit.
+  Files that pin different released versions fail the take, so a stray pin shows at once.
 
 ## 5. Each new .NET SDK patch reaches `dev` through an integration run
 
@@ -736,10 +728,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   pinned feature band exists, it commits the bump on an integration branch of its own, lets the project's full
   workflow run there, and fast-forwards `dev` once that run passes. A run that fails leaves `dev` alone and is
   reported as the CI watcher reports a failed run.
-- **Answered in** — [`1.0.0-preview.14`](CHANGELOG.md#100-preview14). the [SDK taker](README.md#the-sdk-taker) does this
-  in each repository its GitHub App is installed in. It
-  commits the bump through GitHub's API, which signs it, and lands it with the App's bypass of the rulesets that ask
-  `dev` for a pull request, which the [rulesets command](README.md#the-rulesets-command) checks with `-TakerApp`.
+- **Answered in** — [`1.0.0-preview.14`](CHANGELOG.md#100-preview14). The [SDK taker](README.md#the-sdk-taker) does this
+  in each repository its GitHub App is installed in. It commits the bump through GitHub's API, which signs it, and lands
+  it with the App's bypass of the rulesets that ask `dev` for a pull request, which the [rulesets
+  command](README.md#the-rulesets-command) checks with `-TakerApp`.
 
 ## 4. `Start-VisibleRun` records the command's own exit code
 
@@ -749,10 +741,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   reported only whether the command's last statement succeeded. A command whose real exit code was 3 wrote 1 where a
   native command ran last, and 0 inside `Invoke-HeavyRun`, so a failed build or test held in a run slot read as
   passed.
-- **Answered in** — [`1.0.0-preview.12`](CHANGELOG.md#100-preview12). the exit file holds the command's own exit code:
-  the one it exits with, otherwise the code of the last
-  native command or script it ran where that isn't 0, inside `Invoke-HeavyRun` too, and otherwise 1 where its last
-  statement failed or a terminating error stopped it.
+- **Answered in** — [`1.0.0-preview.12`](CHANGELOG.md#100-preview12). The exit file holds the command's own exit code:
+  the one it exits with, otherwise the code of the last native command or script it ran where that isn't 0, inside
+  `Invoke-HeavyRun` too, and otherwise 1 where its last statement failed or a terminating error stopped it.
 
 ## 3. CI runs what's new, at the cost a project sets
 
@@ -786,10 +777,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — the check that every document's links and anchors resolve lived in Dev-Workflows' own gate, so each
   project that wanted it ported it.
-- **Answered in** — [`1.0.0-preview.9`](CHANGELOG.md#100-preview9). the module's `Test-DocumentLink` checks every
-  Markdown document's relative links and anchors, and its
-  links into the repository at a release, and [`actions/documents`](actions/documents/action.yml) runs it in CI
-  without the module. Dev-Workflows' own gate uses it.
+- **Answered in** — [`1.0.0-preview.9`](CHANGELOG.md#100-preview9). The module's `Test-DocumentLink` checks every
+  Markdown document's relative links and anchors, and its links into the repository at a release, and
+  [`actions/documents`](actions/documents/action.yml) runs it in CI without the module. Dev-Workflows' own gate uses it.
 
 ## 1. `actions/reach` counts from the commit a run checks
 
