@@ -184,10 +184,13 @@ The others stay on the release they pin.
   runs. A consumer never pins one part of a release beside a part of an earlier one. The documents check holds a
   take to it: every link into Dev-Workflows and every path into a release's checkout outside a record's entries, and
   every call of its actions, names the release whose tooling runs the check.
-  - **Every link to the release's documents moves, except one that names its release for what that release did.**
-    What the link's sentence says decides, wherever it sits:
+  - **Every link to the release's documents outside a record's entries moves,** and the documents check fails one
+    that doesn't. The records are `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and a root `<SUBJECT>-HISTORY.md`.
+    Outside their entries, a link that tells what an earlier release did links that release's entry in
+    Dev-Workflows' changelog, at the release the project follows.
+  - **In a record's entries, what the link's sentence says decides:**
     - a link in a statement of what holds now moves, such as one to the release the project follows or to a rule it
-      follows, in a decision in force too;
+      follows, in a decision in force;
     - a link in an account of what happened keeps its release, such as one to an earlier release the project took or
       to a feature or a rule as that release had it, in a changelog entry or a decision in force alike;
     - every link of a superseded decision keeps its release.

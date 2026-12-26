@@ -162,10 +162,12 @@ Before the producer releases a candidate, each known consumer that uses what it 
   Actions and reusable workflows its workflows call, the rules and skills its sessions read, the links its documents
   give to the release's documents, the tooling its scripts import or run and the commands it runs. Never pin one part
   beside a part of an earlier release.
-  - Move every link to the release's documents, except one that names its release for what that release did. What
-    the link's sentence says decides, wherever it sits:
+  - Move every link to the release's documents outside a record's entries, in `CHANGELOG.md`, `DECISIONS.md`,
+    `REQUESTS.md` or a root `<SUBJECT>-HISTORY.md`, as the documents check holds it. Outside them, link what an
+    earlier release did through that release's entry in Dev-Workflows' changelog, at the release the project follows.
+  - In a record's entries, let what the link's sentence says decide:
     - move a link in a statement of what holds now, such as one to the release the project follows or to a rule it
-      follows, in a decision in force too;
+      follows, in a decision in force;
     - keep a link in an account of what happened at its release, such as one to an earlier release the project took
       or to a feature or a rule as that release had it, in a changelog entry or a decision in force alike;
     - keep every link of a superseded decision at its release.
