@@ -6,10 +6,11 @@ that NuGet's own implementation builds the pre-test configuration, and it's writ
 
 A pre-test restores a consumer against a candidate's feed with a NuGet configuration file of its own, as
 [Consumers](../accepted/package-versions-design.md#consumers) sets out. `New-PreTestNuGetConfig`, in
-`modules/Upgrade.psm1`, writes it for `Update-ProductRelease` and `Install-CandidateTool`. It reads the consumer's
-configuration files itself, closest first, and merges them by its own reading of NuGet's rules: each section's
-`<clear />`, an item's identity by key and by case, a relative path read from its file's folder, and a disabled
-source. Each review of that reading found another place where it differed from NuGet's.
+`modules/Upgrade.psm1`, writes it for `Update-ProductRelease` and `Install-CandidateTool`, through
+`Write-PreTestNuGetConfig.ps1` beside it. The settings a restore reads follow NuGet's rules for merging configuration
+files: each section's `<clear />`, an item's identity by key and by case, a relative path read from its file's folder,
+a disabled source, and which of two sources of one name the restore takes. A reading of those rules other than
+NuGet's own differs from the restore's wherever it misses one.
 
 This design has NuGet read the consumer's configuration, through `NuGet.Configuration`, the implementation the restore
 itself reads. The command keeps what it decides: which sources the file keeps, the candidate's feed and its mapping,
@@ -46,12 +47,18 @@ pre-test then restores as the consumer's own restore does.
 | --- | --- |
 | Package sources, each enabled or disabled, with its credentials and client certificates | `PackageSourceProvider.LoadPackageSources` |
 | Audit sources | `PackageSourceProvider.LoadAuditSources` |
-| The mapping of packages to sources | `PackageSourceMapping.GetPackageSourceMapping` |
-| Every other section, such as `config`, `fallbackPackageFolders` and `trustedSigners` | `Settings.GetAllSettingSections`, each item's path through `GetValueAsPath` |
+| The mapping of packages to sources | `Settings.GetSection`, since `PackageSourceMapping` gives a caller no patterns |
+| Every other section, such as `config`, `fallbackPackageFolders` and `trustedSigners` | `Settings.GetAllSettingSections`, each fallback folder and repository path through `GetValueAsPath` |
 
-NuGet resolves each relative path from the folder of the file that gives it, decides a source's case, and applies each
-`<clear />`. The command reads the result and repeats none of those rules. It keeps every section but `apikeys`, as
-it does today, since a push reads the keys and a restore never does.
+NuGet resolves each relative path from the folder of the file that gives it, decides which of two sources of one name
+the restore takes, matches a credential to its source, and applies each `<clear />`. The command reads the result and
+repeats none of those rules but one: NuGet's item gives a client certificate's file as it's written, so the command
+reads it from the folder of the file that gives it. It keeps every section but `apikeys`, since a push reads the keys
+and a restore never does.
+
+**The credentials an environment variable gives stay out of the reading.** NuGet reads a source's credentials from
+`NuGetPackageSourceCredentials_<source>` too, and the process removes those variables before it loads the settings.
+The restore reads them from its own environment, so the file never holds a secret the consumer kept out of its files.
 
 ### Writing the file
 
@@ -69,12 +76,9 @@ it creates first, its owner's alone, through `New-CredentialFile`, as now:
   [request 32's decision](../../DECISIONS.md#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
   sets out.
 
-**The file keeps its access as NuGet writes it.** After NuGet saves, the command reads the file's access list on
-Windows, or its mode elsewhere, and fails where anyone but its owner can read it. Where NuGet's save writes over the
-file it was given, the access the command set first stays. Where it writes the file anew, as by a rename, the access
-is lost, so the build's first step probes which it does on Windows and on Linux. Where the probe shows a new file, the
-command writes the file's text itself, from NuGet's settings, into the file it created, and the design records that
-choice before the change lands.
+**The file keeps the access the command set.** NuGet's save writes over the file it was given, on Windows and on
+Linux, so the access the command set first stays. After NuGet saves, the command reads the file's access list on
+Windows, or its mode elsewhere, and where anyone but its owner can read it, removes the file and fails.
 
 ### What stays as it is
 
@@ -89,8 +93,9 @@ choice before the change lands.
   framework and the runtime PowerShell runs on. `NuGet.Configuration` targets .NET 8 in the .NET 10 SDK and .NET 10 in
   the .NET 11 SDK, and PowerShell 7.6 runs on .NET 10, so every SDK the projects pin today loads. An SDK whose NuGet
   targets a later .NET needs the PowerShell that runs on it, as the tooling's floor then says.
-- **A configuration NuGet refuses to read,** as malformed XML, fails the command with NuGet's own message and the file
-  it names. The consumer's restore would fail on it too.
+- **A configuration NuGet refuses to read** fails the command with NuGet's own message and the file it names: malformed
+  XML, a `<clear />` among the credentials, which NuGet reads as a source's credentials, or a store certificate the
+  machine doesn't hold. The consumer's restore would fail on it too.
 - **A file whose access lets another user read it** after NuGet saves fails the command, which removes the file.
 - **The process that reads the settings failing** fails the command with what the process wrote. Nothing of the
   consumer's changes.
@@ -111,9 +116,10 @@ credentials, mappings and settings.
 
 ## Compatibility and migration
 
-- **Nothing changes for a consumer.** The file holds what it holds today wherever the command's reading matched
-  NuGet's, which the last review found in every case it probed. Where the readings differed, the file now holds what
-  the restore reads.
+- **Nothing changes for a consumer whose configuration both readings read alike.** Where they differ, the file now
+  holds what the restore reads: of two sources of one name, the one at the higher protocol version, and a setting
+  whose key two files give in different cases, under each key. A configuration NuGet refuses fails the pre-test, as it
+  fails the consumer's restore.
 - **The command needs the consumer's SDK installed,** as its restores already do.
 
 ## Turned down
@@ -125,9 +131,9 @@ credentials, mappings and settings.
   prints a source's credentials element without the user name or the password, and its text isn't a format to read
   back.
 - **Loading the assembly in the producer's session,** which fails for the second consumer whose SDK's NuGet differs.
-- **Writing the file's text by the command alone, from NuGet's settings,** as the first choice. NuGet's writer
-  serializes each item as NuGet reads it back, encrypted passwords and certificate attributes included, where the
-  command's text would be another reading of NuGet's format. It stays as the fallback the access check above names.
+- **Writing the file's text by the command alone, from NuGet's settings.** NuGet's writer serializes each item as
+  NuGet reads it back, encrypted passwords and certificate attributes included, where the command's text would be
+  another reading of NuGet's format. NuGet's save keeps the access the command set, so nothing needs it.
 
 ## Verification
 

@@ -2537,6 +2537,62 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         if ($left -cne $caller) { "reading the configuration left the caller in $left" }
     }
 
+    'a pre-test''s NuGet configuration holds what the NuGet of the SDK its consumer''s folder pins reads, for two SDKs in one session, and fails with NuGet''s refusal of a file or an SDK''s NuGet that doesn''t load' = {
+        $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
+        # The newest SDK of each of the two latest major versions installed, whose NuGet differ.
+        $installed = foreach ($line in dotnet --list-sdks) {
+            $match = [regex]::Match($line, '^((\d+)\.\d+\.\d+) \[(.+)\]$')
+            if ($match.Success) { [pscustomobject]@{ Version = $match.Groups[1].Value; Major = [int] $match.Groups[2].Value; Folder = Join-Path $match.Groups[3].Value $match.Groups[1].Value } }
+        }
+        $sdks = @($installed | Group-Object Major | Sort-Object { [int] $_.Name } -Descending | Select-Object -First 2 | ForEach-Object { $_.Group | Sort-Object { [version] $_.Version } | Select-Object -Last 1 })
+        if ($sdks.Count -lt 2) { throw "The case reads a configuration under two SDKs of different major versions, and the machine has $(@($installed.Version) -join ', ')." }
+        $write = { param([string] $Path, [string[]] $File, [string] $Target) & $upgrade { param($Path, $File, $Target) New-PreTestNuGetConfig -Path $Path -ConfigFile $File -Source @() -Feed 'https://candidate.example/v3/index.json' -Id 'Product.Core' -PackagesFolder (Join-Path $Path 'packages') -Target $Target } $Path $File $Target }
+
+        foreach ($sdk in $sdks) {
+            $consumer = Join-Path $scratch "nuget-reading-$($sdk.Major)"
+            $near = Join-Path $consumer 'src' 'nuget.config'
+            $far = Join-Path $consumer 'nuget.config'
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $near)
+            [System.IO.File]::WriteAllText((Join-Path $consumer 'global.json'), "{ `"sdk`": { `"version`": `"$($sdk.Version)`", `"rollForward`": `"disable`" } }")
+            # The nearer file gives a source and a setting by keys in another case. NuGet takes the farther file's source,
+            # at a higher protocol version, and keeps both settings, each under its own key.
+            [System.IO.File]::WriteAllText($near, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><add key="Feed" value="https://near.example/v3/index.json" /></packageSources><config><add key="RepositoryPath" value="near-repository" /></config></configuration>')
+            [System.IO.File]::WriteAllText($far, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><add key="feed" value="https://far.example/v3/index.json" protocolVersion="3" /></packageSources><config><add key="repositoryPath" value="far-repository" /></config></configuration>')
+            $folder = & $upgrade { param([string] $Path) Get-DotNetSdkFolder -Path $Path } $consumer
+            if ($folder -cne $sdk.Folder) { "the SDK of a folder that pins $($sdk.Version) was read as $folder" }
+            $target = Join-Path $consumer '.sandbox' 'pre-test' 'nuget.config'
+            $failed = try { & $write $consumer $near, $far $target; '' } catch { $_.Exception.Message }
+            if ($failed) { "under the SDK $($sdk.Version), the configuration failed: $failed"; continue }
+            $config = ([xml] [System.IO.File]::ReadAllText($target)).DocumentElement
+            $sources = @($config.SelectNodes('packageSources/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value')) $($_.GetAttribute('protocolVersion'))".Trim() }) -join ', '
+            if ($sources -cne 'feed=https://far.example/v3/index.json 3, dev-workflows-candidate=https://candidate.example/v3/index.json') { "under the SDK $($sdk.Version), the configuration gave the sources $sources" }
+            $settings = @($config.SelectNodes('config/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value'))" })
+            $expected = "repositoryPath=$(Join-Path $consumer 'far-repository')", "RepositoryPath=$(Join-Path $consumer 'src' 'near-repository')", "globalPackagesFolder=$(Join-Path $consumer 'packages')"
+            if ($settings.Count -ne 3 -or @($expected | Where-Object { $settings -cnotcontains $_ }).Count -gt 0) { "under the SDK $($sdk.Version), the configuration gave the settings $($settings -join ', ')" }
+        }
+
+        # NuGet refuses a file whose credentials hold a <clear />, which it reads as a source's credentials, as the
+        # consumer's restore would.
+        $consumer = Join-Path $scratch "nuget-reading-$($sdks[0].Major)"
+        $refused = Join-Path $consumer 'refused' 'nuget.config'
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $refused)
+        [System.IO.File]::WriteAllText($refused, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSourceCredentials><clear /></packageSourceCredentials></configuration>')
+        $target = Join-Path $consumer '.sandbox' 'pre-test' 'refused.config'
+        $failed = try { & $write $consumer $refused $target; 'nothing' } catch { $_.Exception.Message }
+        if (-not ($failed.StartsWith("Writing the pre-test's NuGet configuration $target through the NuGet of the .NET SDK at $($sdks[0].Folder) failed with exit code 1: ") -and $failed.Contains($refused))) { "a configuration NuGet refuses failed as: $failed" }
+        if (Test-Path -LiteralPath $target) { 'a configuration NuGet refused left its file' }
+
+        # An SDK whose NuGet doesn't load, as a file that isn't an assembly.
+        $broken = Join-Path $scratch 'nuget-reading-broken'
+        $null = New-Item -ItemType Directory -Force -Path $broken
+        [System.IO.File]::WriteAllText((Join-Path $broken 'NuGet.Configuration.dll'), 'not an assembly')
+        $request = [ordered]@{ Sdk = $broken; ConfigFile = @(); Source = @(); Feed = 'https://candidate.example/v3/index.json'; Id = @('Product.Core'); PackagesFolder = $broken; Target = (Join-Path $broken 'nuget.config') } | ConvertTo-Json -Compress
+        $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+        $written = @($request | & $pwsh -NoProfile -NonInteractive -File (Join-Path $root 'modules' 'Write-PreTestNuGetConfig.ps1') 2>&1) -join ' '
+        $code = $LASTEXITCODE
+        if ($code -ne 1 -or -not $written.StartsWith("The NuGet.Configuration of the .NET SDK at $broken doesn't load on .NET ")) { "an SDK whose NuGet doesn't load failed with exit code $code as: $written" }
+    }
+
     'a pre-test of a .NET tool installs and runs the exact build of the candidate it''s given, each build at one version apart, however deep its folder, and the published package installs and runs as before once the round ends' = {
         $directory = Join-Path $scratch 'tool'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
@@ -2989,7 +3045,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
                 # A source the .NET SDK adds on the machine, named by its location, is left out.
                 'mapping' = @($config.configuration.packageSourceMapping.packageSource | Where-Object { -not [System.IO.Path]::IsPathRooted($_.key) } | ForEach-Object { "$($_.key): $(@($_.package | ForEach-Object pattern) -join ' ')" }) -join '; '
                 'disabled sources' = @($config.SelectNodes('/configuration/disabledPackageSources/add') | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
-                'credentials' = @($config.configuration.packageSourceCredentials.ChildNodes | ForEach-Object LocalName) -join ', '
+                'credentials' = @($config.configuration.packageSourceCredentials.ChildNodes | ForEach-Object LocalName | Sort-Object) -join ', '
                 'client certificates' = @($config.configuration.clientCertificates.ChildNodes | ForEach-Object { "$($_.GetAttribute('packageSource'))=$($_.GetAttribute('path'))" }) -join ', '
                 'fallback folders' = @($config.configuration.fallbackPackageFolders.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
                 'settings' = @($config.configuration.config.add | Where-Object key -NE 'globalPackagesFolder' | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
@@ -3016,7 +3072,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             foreach ($restored in @('Sample', "sources extra, published, sample tools, dev-workflows-candidate; audit sources audit=$audit, unmapped=$audit; credentials audit, sample_x0020_tools, unmapped; client certificates published, sample tools, unmapped"), @('Widgets', 'sources extra, published, sample tools, unmapped, dev-workflows-candidate; audit sources ; credentials sample_x0020_tools, unmapped; client certificates published, sample tools, unmapped')) {
                 $ownPath = @((Get-Content -LiteralPath (Join-Path $consumer 'samples' $restored[0] 'obj' 'project.assets.json') -Raw | ConvertFrom-Json).project.restore.configFilePaths)[0]
                 $own = [xml](Get-Content -LiteralPath $ownPath -Raw)
-                $ownRead = "sources $(@($own.SelectNodes('/configuration/packageSources/add') | ForEach-Object { $_.GetAttribute('key') }) -join ', '); audit sources $(@($own.SelectNodes('/configuration/auditSources/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value'))" }) -join ', '); credentials $(@($own.SelectNodes('/configuration/packageSourceCredentials/*') | ForEach-Object LocalName) -join ', '); client certificates $(@($own.SelectNodes('/configuration/clientCertificates/*') | ForEach-Object { $_.GetAttribute('packageSource') }) -join ', ')"
+                $ownRead = "sources $(@($own.SelectNodes('/configuration/packageSources/add') | ForEach-Object { $_.GetAttribute('key') }) -join ', '); audit sources $(@($own.SelectNodes('/configuration/auditSources/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value'))" }) -join ', '); credentials $(@($own.SelectNodes('/configuration/packageSourceCredentials/*') | ForEach-Object LocalName | Sort-Object) -join ', '); client certificates $(@($own.SelectNodes('/configuration/clientCertificates/*') | ForEach-Object { $_.GetAttribute('packageSource') }) -join ', ')"
                 if ($ownPath -ceq $configPath -or $own.SelectNodes('/configuration/disabledPackageSources').Count -ne 0 -or $ownRead -cne $restored[1]) { "against a candidate's feed, $($restored[0])'s configuration at $ownPath gave the $ownRead" }
             }
             if ($IsWindows) {

@@ -68,6 +68,12 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   packages is a declared pin. A project that versions its packages individually publishes every package once, in its
   first release taken with this release, each for the reason `algorithm`, as
   [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out.
+- **A pre-test's NuGet configuration is read and written through the NuGet of the .NET SDK the consumer's folder
+  selects,** in a PowerShell of its own, as [the pre-test configuration's design](docs/accepted/pre-test-nuget-configuration-design.md)
+  sets out. The file holds what the consumer's restore reads: of two sources of one name, the one at the higher
+  protocol version, and a setting two files give under keys in different cases, under each key. A configuration NuGet
+  refuses fails the pre-test with NuGet's message, as it fails the restore, and the credentials an environment
+  variable gives stay out of the file.
 - **A session runs `Watch-Work` in the background as it starts,** and again each time it returns, and reports each
   stall it returns at once, as [Work that stopped moving](docs/reporting.md#work-that-stopped-moving) and the project
   rules set out. A delegated agent doesn't run it.

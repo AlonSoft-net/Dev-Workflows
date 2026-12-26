@@ -883,16 +883,52 @@ function Get-ApproximatePackage {
     }
 }
 
-# Writes the NuGet configuration a pre-test restores with: the configuration a restore reads from its files, closest
-# first, merged as NuGet merges them, without the API keys a restore never reads, and the candidate's feed, to which each
-# package the feed holds is mapped by its exact id, and only the feed. A consumer without a mapping keeps every other
-# package on each source the restore takes, one its configuration gives or one MSBuild adds. The file holds the sources
-# the restore reads, the enabled sources its mapping names and the sources NuGet Audit reads, with their credentials and
-# client certificates, so it's created its owner's alone: on Windows by an access list that holds the owner alone, and
-# elsewhere by its mode. Its global packages folder is the pre-test's own, so whatever restores with it keeps the
-# candidate out of the machine's shared cache.
+# The folder of the .NET SDK a folder selects, the one its global.json pins or the newest installed, which holds the
+# SDK's NuGet.
+function Get-DotNetSdkFolder {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    # dotnet takes the SDK from the global.json above its working directory.
+    Push-Location -LiteralPath $Path
+
+    try {
+        $version = Invoke-NativeCommand -Command 'dotnet' -Arguments '--version'
+        $installed = Invoke-NativeCommand -Command 'dotnet' -Arguments '--list-sdks'
+    }
+    finally {
+        Pop-Location
+    }
+
+    foreach ($run in $version, $installed | Where-Object { $_.Code -ne 0 }) {
+        throw "Finding the .NET SDK of $Path failed with exit code $($run.Code): $($run.Text)"
+    }
+
+    $selected = @($version.Output | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+\.\d+\.\d+\S*$' }) | Select-Object -Last 1
+
+    foreach ($line in $installed.Output) {
+        $match = [regex]::Match($line.Trim(), '^(\S+) \[(.+)\]$')
+
+        if ($match.Success -and $match.Groups[1].Value -ceq $selected) {
+            return Join-Path $match.Groups[2].Value $selected
+        }
+    }
+
+    throw "dotnet --version names the .NET SDK $selected for $Path, and dotnet --list-sdks lists no such SDK: $($installed.Text)"
+}
+
+# Writes the NuGet configuration a pre-test restores with, through the NuGet.Configuration of the .NET SDK the
+# consumer's folder selects, in a PowerShell of its own. NuGet reads the configuration a restore reads from its files,
+# closest first, and the file holds, without the API keys a restore never reads: the sources the restore reads, the
+# enabled sources its mapping names and the sources NuGet Audit reads, with the credentials and the client
+# certificates NuGet gives them; the candidate's feed, to which each package the feed holds is mapped by its exact id,
+# and only the feed; and the pre-test's own global packages folder, so whatever restores with it keeps the candidate
+# out of the machine's shared cache. A consumer without a mapping keeps every other package on each source the restore
+# takes, one its configuration gives or one MSBuild adds. The file is created its owner's alone, on Windows by an access
+# list that holds the owner alone, and elsewhere by its mode, and it's removed where its access is wider once NuGet
+# saved it.
 function New-PreTestNuGetConfig {
     param(
+        [Parameter(Mandatory)] [string] $Path,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ConfigFile,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Source,
         [Parameter(Mandatory)] [string] $Feed,
@@ -901,177 +937,59 @@ function New-PreTestNuGetConfig {
         [Parameter(Mandatory)] [string] $Target
     )
 
-    $document = [xml]::new()
-    $document.LoadXml('<configuration />')
-    $configuration = $document.DocumentElement
-    $taken = @{}
-    $cleared = @{}
-
-    # The files come closest first: an item a closer file gives wins, and a file's <clear /> ends a section's reading.
-    foreach ($path in $ConfigFile | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }) {
-        $file = [xml]::new()
-        $file.Load($path)
-        $folder = Split-Path -Parent $path
-
-        foreach ($section in @($file.DocumentElement.ChildNodes | Where-Object NodeType -EQ 'Element')) {
-            $name = $section.LocalName
-
-            if ($cleared[$name] -or $name -ceq 'apikeys') {
-                continue
-            }
-
-            $items = @($section.ChildNodes | Where-Object NodeType -EQ 'Element')
-            $clear = -1
-
-            for ($index = 0; $index -lt $items.Count; $index++) {
-                if ($items[$index].LocalName -ceq 'clear') { $clear = $index }
-            }
-
-            $merged = $configuration.SelectSingleNode($name)
-
-            if (-not $merged) {
-                $merged = $configuration.AppendChild($document.CreateElement($name))
-                $taken[$name] = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-            }
-
-            # An item is named by its key, a client certificate by its source, each without case, a credential by its
-            # element and a disabled source by its key, each by exact case, as NuGet tells them apart.
-            foreach ($item in $items | Select-Object -Skip ($clear + 1)) {
-                $identity = if ($name -ceq 'packageSourceCredentials') { $item.LocalName } elseif ($name -ceq 'disabledPackageSources') { "$($item.LocalName)|$($item.GetAttribute('key'))" } else { "$($item.LocalName)|$($item.GetAttribute('key'))|$($item.GetAttribute('name'))|$($item.GetAttribute('packageSource'))".ToLowerInvariant() }
-
-                if (-not $taken[$name].Add($identity)) {
-                    continue
-                }
-
-                $copy = $document.ImportNode($item, $true)
-                # A client certificate's file is given by its path, and every other location by its value.
-                $attribute = if ($name -ceq 'clientCertificates') { 'path' } else { 'value' }
-                $location = $copy.GetAttribute($attribute)
-                $isPath = $name -in 'packageSources', 'auditSources', 'fallbackPackageFolders' -or ($name -ceq 'clientCertificates' -and $copy.LocalName -ceq 'fileCert') -or ($name -ceq 'config' -and $copy.GetAttribute('key') -in 'globalPackagesFolder', 'repositoryPath')
-                $expanded = [Environment]::ExpandEnvironmentVariables($location)
-
-                # NuGet reads a relative path from the folder of the file that gives it, so each is written in full.
-                if ($isPath -and $location -and -not [System.IO.Path]::IsPathRooted($expanded) -and $expanded -notmatch '^[A-Za-z][A-Za-z0-9+.-]*://') {
-                    $copy.SetAttribute($attribute, [System.IO.Path]::GetFullPath((Join-Path $folder $expanded)))
-                }
-
-                $null = $merged.AppendChild($copy)
-            }
-
-            if ($clear -ge 0) {
-                $cleared[$name] = $true
-            }
-        }
-    }
-
-    $sources = $configuration.SelectSingleNode('packageSources')
-
-    if (-not $sources) {
-        $sources = $configuration.AppendChild($document.CreateElement('packageSources'))
-    }
-
-    # The file is read alone, so a disabled package source or audit source stays out, with the line disabling it, since
-    # its location can carry a token. NuGet disables the source each line names by the exact case of its key, whatever
-    # the line's value.
-    $disabled = @($configuration.SelectNodes('disabledPackageSources/add') | ForEach-Object { $_.GetAttribute('key') })
-
-    foreach ($item in @($configuration.SelectNodes('packageSources/add | auditSources/add') | Where-Object { $disabled -ccontains $_.GetAttribute('key') })) {
-        $null = $item.ParentNode.RemoveChild($item)
-    }
-
-    foreach ($section in @($configuration.SelectNodes('disabledPackageSources'))) {
-        $null = $configuration.RemoveChild($section)
-    }
-
-    $enabledKeys = @($sources.SelectNodes('add') | ForEach-Object { $_.GetAttribute('key') })
-    $mapping = $configuration.SelectSingleNode('packageSourceMapping')
-
-    if (-not $mapping -or -not $mapping.SelectSingleNode('packageSource')) {
-        # Mapping one source turns mapping on, so each source the consumer enables serves every package, as it did.
-        if (-not $mapping) {
-            $mapping = $configuration.AppendChild($document.CreateElement('packageSourceMapping'))
-        }
-
-        $given = @($sources.SelectNodes('add') | ForEach-Object { $_.GetAttribute('value').TrimEnd('/', '\') })
-        # NuGet names a source MSBuild adds, such as through RestoreAdditionalProjectSources, by its location.
-        $added = @($Source | Where-Object { $given -notcontains $_.TrimEnd('/', '\') })
-
-        foreach ($key in $enabledKeys + $added) {
-            $element = $mapping.AppendChild($document.CreateElement('packageSource'))
-            $element.SetAttribute('key', $key)
-            $pattern = $element.AppendChild($document.CreateElement('package'))
-            $pattern.SetAttribute('pattern', '*')
-        }
-    }
-
-    # An exact id mapped to another source too would let that source serve the package.
-    foreach ($pattern in @($mapping.SelectNodes('packageSource/package') | Where-Object { $Id -contains $_.GetAttribute('pattern') })) {
-        $mapped = $pattern.ParentNode
-        $null = $mapped.RemoveChild($pattern)
-
-        if (-not $mapped.SelectSingleNode('package')) {
-            $null = $mapping.RemoveChild($mapped)
-        }
-    }
-
-    # The restore reads the enabled sources the mapping names, matched without case, and NuGet Audit, on unless a project
-    # turns it off, reads the enabled audit sources, or every enabled package source where the configuration enables
-    # none. Any other package source stays out, since its location can carry a token. The credentials and the client
-    # certificates kept are those of the package sources kept and of the audit sources, matched by the exact case of
-    # their key: a credential by its element's name, decoded, and a certificate by its source.
-    $auditKeys = @($configuration.SelectNodes('auditSources/add') | ForEach-Object { $_.GetAttribute('key') })
-    $mappedKeys = @($mapping.SelectNodes('packageSource') | ForEach-Object { $_.GetAttribute('key') })
-    $kept = @($enabledKeys | Where-Object { $auditKeys.Count -eq 0 -or $mappedKeys -contains $_ })
-
-    foreach ($item in @($sources.SelectNodes('add') | Where-Object { $kept -cnotcontains $_.GetAttribute('key') })) {
-        $null = $sources.RemoveChild($item)
-    }
-
-    $authorized = @($kept) + @($auditKeys)
-
-    foreach ($section in @($configuration.SelectNodes('packageSourceCredentials | clientCertificates'))) {
-        foreach ($item in @($section.ChildNodes | Where-Object NodeType -EQ 'Element')) {
-            $sourceKey = if ($section.LocalName -ceq 'clientCertificates') { $item.GetAttribute('packageSource') } else { [System.Xml.XmlConvert]::DecodeName($item.LocalName) }
-
-            if ($authorized -cnotcontains $sourceKey) {
-                $null = $section.RemoveChild($item)
-            }
-        }
-    }
-
-    $candidate = $document.CreateElement('add')
-    $candidate.SetAttribute('key', 'dev-workflows-candidate')
-    $candidate.SetAttribute('value', $Feed)
-    $null = $sources.AppendChild($candidate)
-    $element = $mapping.AppendChild($document.CreateElement('packageSource'))
-    $element.SetAttribute('key', 'dev-workflows-candidate')
-
-    foreach ($item in $Id | Sort-Object) {
-        $pattern = $element.AppendChild($document.CreateElement('package'))
-        $pattern.SetAttribute('pattern', $item)
-    }
-
-    $settings = $configuration.SelectSingleNode('config')
-
-    if (-not $settings) {
-        $settings = $configuration.AppendChild($document.CreateElement('config'))
-    }
-
-    foreach ($item in @($settings.SelectNodes('add') | Where-Object { $_.GetAttribute('key') -ieq 'globalPackagesFolder' })) {
-        $null = $settings.RemoveChild($item)
-    }
-
-    $packages = $settings.AppendChild($document.CreateElement('add'))
-    $packages.SetAttribute('key', 'globalPackagesFolder')
-    $packages.SetAttribute('value', $PackagesFolder)
+    $sdk = Get-DotNetSdkFolder -Path $Path
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target)
     $stream = New-CredentialFile -Path $Target
 
     try {
-        $document.Save($stream)
+        $empty = [System.Text.Encoding]::UTF8.GetBytes('<configuration />')
+        $stream.Write($empty, 0, $empty.Length)
     }
     finally {
         $stream.Dispose()
+    }
+
+    $request = [ordered]@{
+        Sdk            = $sdk
+        ConfigFile     = @($ConfigFile)
+        Source         = @($Source)
+        Feed           = $Feed
+        Id             = @($Id)
+        PackagesFolder = $PackagesFolder
+        Target         = $Target
+    } | ConvertTo-Json -Compress
+    $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+    $script = Join-Path $PSScriptRoot 'Write-PreTestNuGetConfig.ps1'
+    $written = Invoke-NativeCommand -Command $pwsh -Arguments '-NoProfile', '-NonInteractive', '-File', $script -StandardInput $request
+
+    if ($written.Code -ne 0) {
+        Remove-Item -LiteralPath $Target -Force -ErrorAction SilentlyContinue
+        $through = "through the NuGet of the .NET SDK at $sdk"
+        throw "Writing the pre-test's NuGet configuration $Target $through failed with exit code $($written.Code): $($written.Text)"
+    }
+
+    $wider = if ($IsWindows) {
+        $access = Get-Acl -LiteralPath $Target
+        $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        $identity = [System.Security.Principal.SecurityIdentifier]
+        $others = @($access.Access | Where-Object { $_.IdentityReference.Translate($identity) -ne $owner })
+
+        if (-not $access.AreAccessRulesProtected) {
+            "it inherits its folder's access"
+        }
+        elseif ($others) {
+            "it gives $(@($others | ForEach-Object { "$($_.IdentityReference) $($_.FileSystemRights)" }) -join ', ')"
+        }
+    }
+    else {
+        $mode = [System.IO.File]::GetUnixFileMode($Target)
+        if ($mode -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "its mode is $mode" }
+    }
+
+    if ($wider) {
+        Remove-Item -LiteralPath $Target -Force
+        $holds = "which holds the consumer's credentials, can be read by others once NuGet saved it"
+        throw "The pre-test's NuGet configuration $Target, $holds, since $wider, so it was removed."
     }
 }
 
@@ -1904,7 +1822,7 @@ function Update-ProductRelease {
 
                 if (-not $configs.ContainsKey($reads)) {
                     $config = Join-Path $feedWork $(if ($configs.Count -eq 0) { 'nuget.config' } else { "nuget-$($configs.Count + 1).config" })
-                    New-PreTestNuGetConfig -ConfigFile $files -Source $sources -Feed $Feed -Id $nugetIds -PackagesFolder $packagesFolder -Target $config
+                    New-PreTestNuGetConfig -Path $Path -ConfigFile $files -Source $sources -Feed $Feed -Id $nugetIds -PackagesFolder $packagesFolder -Target $config
                     $configs[$reads] = $config
                 }
 
@@ -2277,7 +2195,7 @@ function Install-CandidateTool {
         try {
             $files = @(Get-NuGetConfigFile -Path $Path)
             $nugetIds = @($feedPackages | Where-Object Ecosystem -ceq 'NuGet' | ForEach-Object Id)
-            New-PreTestNuGetConfig -ConfigFile $files -Source @() -Feed $Feed -Id $nugetIds -PackagesFolder $folder -Target $config
+            New-PreTestNuGetConfig -Path $Path -ConfigFile $files -Source @() -Feed $Feed -Id $nugetIds -PackagesFolder $folder -Target $config
             Push-Location -LiteralPath $Path
 
             try {
