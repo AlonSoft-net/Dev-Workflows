@@ -22,8 +22,8 @@ part of a record a script can change without losing a word, and lists the rest f
   [requests.md](../templates/requests.md) and [roadmap.md](../templates/roadmap.md).
 - **The mechanical part** of a conversion changes layout and labels alone, such as a field's name, a status line's
   order, a navigation line or a heading's number. Every word of each entry stays, which the command verifies.
-- **The editorial part** needs a reader's judgment, such as a changelog item's category, a roadmap row that stands for
-  a whole release, or a field the template has no place for.
+- **The editorial part** needs a reader's judgment, such as a changelog item's category, a released roadmap row of a
+  release the changelog doesn't name, or a field the template has no place for.
 
 ## The form of each record
 
@@ -165,8 +165,8 @@ Everything else stays for the session, on the worklist:
   dated as its first candidate is cut, and a date alone doesn't prove publication;
 - a field the template has no place for, such as a request's Asked by, which names who asked where Related record
   names a record on the other side;
-- a changelog entry without categories, an introduction to move, a README's sections, and a roadmap row that stands
-  for a whole release, rewritten as rows of the work it carried.
+- a changelog entry without categories, an introduction to move, a README's sections, and a released roadmap row of
+  a release the changelog doesn't name.
 
 ### The roadmap of `1.0.0-rc.7`
 
@@ -175,18 +175,18 @@ A roadmap with a progress table, the form before `1.0.0-rc.7`, takes the maintai
 
 | Before | The form | The rule that guarantees it |
 | --- | --- | --- |
-| The header line's Latest release and On dev | Progress's first line, `**Latest release** <as given> · **[On dev](#on-dev)** <its version>`. Its other links go | The template gives Progress's first line; the other links lead to records the roadmap doesn't hold |
+| The header line's Latest release and On dev | Progress's first line, `**Latest release** <as given> · **[On dev](#on-dev)** <its version>`. Its links to the changelog, the decisions and the requests go, and the project's own links stay after it | The template gives Progress's first line; the records it links are the ones the template's links lead to, and the project's own links stay as they are |
 | The opening's sentences | `**Current focus**` and the sentences after it, for the session to make one | The template's Current focus says where the project stands now |
 | A ☑ Released row | A row of its release's changelog entry's Work table, `\| <#> \| <work> \| <proposal> \| <model time> \|`, its link to that entry dropped and its other links pointed from the root, in the order of their numbers, and the release's total row after them. A release with no entry in the changelog, or a row that stands for a whole release the changelog doesn't name, stays for the session | Released work leaves the roadmap, its number, outcome and model time kept in the changelog |
 | A released version's total row | The Work table's total row, `\| \| **Total** \| \| **<hours>** \|`, its hours as given, or the sum of its rows' where it gave none and each gives a measured time | The same rule |
 | A ☑ On dev row | On dev's row, `\| <#> \| <work> \| <release> \| <model time> \|` | The section gives the state |
 | A ◐ Designing, ◐ Awaiting approval, ◐ Implementing or ◐ Verifying row | In progress's row, its Stage the status's word and its Next step empty, for the session | The same rule, and Stage gives the activity |
 | A ☐ Next row | Next's row, its Expected outcome empty, for the session | The same rule |
-| A ☐ Later row | Outstanding work's row, its Area and Expected outcome empty, for the session | Outstanding work is approved work with no place in Next |
+| A ☐ Later row | Outstanding work's row, its Area and Expected outcome empty, for the session, its release dropped where it's empty, —, - or Unscheduled. A release that names a condition, as After `X`, stays for the session | Outstanding work is approved work with no place in Next |
 | A row whose status ends · Blocked | Blocked's row, paused at the status's word, Later as Outstanding, and What unblocks it empty, for the session | The section gives the state, and Paused at the stage it resumes at |
 | A row of *Unknown* status | Blocked's row, paused at *Unknown.*, What unblocks it empty, for the session | A row of unknown status is open, and stays until the maintainer settles it |
 | A row's Proposal, of a row that stays on the roadmap | Its links in the item's Work details' References, a block made for it where the item has none | References link the proposal that sets out the work |
-| A row's model time estimate, of a row that isn't done | Dropped, as the template keeps no estimate | An estimate is no measurement, and On dev gives the measured time |
+| A row's model time estimate | Dropped, as the template keeps no estimate, and an On dev row's cell left for the session to fill with its measurement or — | An estimate is no measurement, and On dev gives the measured time |
 | The work's `### <#>. <title>` and its text | Work details' block, `<a id="work-<#>"></a>` and the heading, its text kept for the session to write as Goal, Scope, Done when and References | The template's Work details block for an item that needs more than its row |
 | Needs a decision's What it affects | Affects | The template's column for what a question affects |
 | Outstanding work's `\| <gap> \| <what closes it> \| None \|` | Outstanding work's row, the next number, `\| <#> \| <gap> \| \| <what closes it> \|`, its Area empty for the session | Outstanding work is approved work, and What closes it the outcome its completion achieves |
