@@ -1240,8 +1240,8 @@ $cases = [ordered]@{
 
     'each component module takes the manifest''s instance of every component it imports, so they share one state' = {
         # A component another imports before the manifest loads it is loaded twice, and its state, such as the times a
-        # case pins in the work registry, then differs between the two.
-        $nested = @((Get-Module Dev-Workflows).NestedModules)
+        # case pins in the work registry, then differs between the two. The script the manifest runs first is no module.
+        $nested = @((Get-Module Dev-Workflows).NestedModules | Where-Object { $_.Path -like '*.psm1' })
         $names = @($nested | ForEach-Object Name)
         $imports = 0
 
@@ -6344,6 +6344,17 @@ Import-Module '$manifest' -Force
             $said = @(& $pwsh -NoProfile -NonInteractive -Command $probe 2>&1 | ForEach-Object { "$_" })
             if (($said -join ' | ') -cne 'True') { "after a second forced import$(if ($preferences) { " under $preferences" }), AffectedSet calling the Machine the manifest lists read: $($said -join ' | ')" }
         }
+    }
+
+    'an import of the tooling returns the Dev-Workflows module alone, forced or not, as a caller that reads its commands from the result takes it' = {
+        $manifest = (Join-Path $root 'modules' 'Dev-Workflows.psd1') -replace "'", "''"
+        $probe = @"
+(@(Import-Module '$manifest' -PassThru) | ForEach-Object Name) -join ', '
+(@(Import-Module '$manifest' -PassThru -Force) | ForEach-Object Name) -join ', '
+"@
+        $said = @(& $pwsh -NoProfile -NonInteractive -Command $probe 2>&1 | ForEach-Object { "$_" })
+
+        if (($said -join ' | ') -cne 'Dev-Workflows | Dev-Workflows') { "the imports returned: $($said -join ' | ')" }
     }
 
     'an item whose identity can''t be read names the reason the system gave' = {
