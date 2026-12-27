@@ -1,3 +1,5 @@
+#Requires -Version 7.6
+
 # Removes every module an earlier import loaded from this folder, before the manifest loads its components again. A
 # forced import replaces the manifest's own components, and a component that imports another kept the instance the
 # earlier import loaded, so its calls ran that instance's code and state. The manifest runs this script in its caller's
