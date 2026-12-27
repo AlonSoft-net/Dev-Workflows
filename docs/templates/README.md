@@ -8,7 +8,7 @@ Start with the [documentation standard](../proposals/documentation-and-agent-wor
 | --- | --- |
 | Where does the project stand? | [Progress](../examples/roadmap.md#progress) |
 | What does the maintainer need to decide? | [Needs a decision](../examples/roadmap.md#needs-a-decision) |
-| What is being built, and what comes next? | [The work](../examples/roadmap.md#the-work) |
+| What is being built, and what comes next? | [In progress](../examples/roadmap.md#in-progress) and [Work details](../examples/roadmap.md#work-details) |
 | What must I change before upgrading? | [Categorized release notes](../examples/CHANGELOG.md#breaking-changes) |
 | How do I distinguish later, deferred and rejected work? | [Worked examples](../examples/decisions-and-deferrals.md) |
 
