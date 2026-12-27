@@ -225,6 +225,9 @@
 - **A check map whose checks' scripts import the tooling again with `-Force` runs to its end:** `Invoke-AffectedSet`
   ended its PowerShell with a stack overflow at the second such check. Each script of the map now runs in a session
   state of its own, in strict mode, without `-WhatIf` and with the call's preferences, as it did before.
+- **A forced import of the tooling in a session that imported it loads every component anew:** a component that
+  imports another kept the instance the earlier import loaded, so `Invoke-AffectedSet` ran the earlier
+  `Invoke-HeavyRun`, its code and its state. The manifest removes its components before it loads them again.
 - **A release check whose baseline has no GitHub release passes,** where its step failed once every check had held:
   a GitHub read that the check handled left its exit code to the step.
 - **The link check reads HTML links and GitHub line links:** an `a` element's `href` and an `img` element's `src`
