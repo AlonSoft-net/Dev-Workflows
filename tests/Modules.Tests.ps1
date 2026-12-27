@@ -6327,18 +6327,23 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
     }
 
-    'a forced import of the tooling in a session that imported it loads each component anew, so a component calls the instance the manifest lists' = {
+    'a forced import of the tooling in a session that imported it loads each component anew, whatever the session''s WhatIf and Confirm preferences, so a component calls the instance the manifest lists' = {
         $manifest = (Join-Path $root 'modules' 'Dev-Workflows.psd1') -replace "'", "''"
-        # The second import is the one a session that imported the tooling makes to take its changes.
-        $probe = @"
+
+        # The second import is the one a session that imported the tooling makes to take its changes, as one that asks
+        # every command to describe its changes, or to confirm each, may.
+        foreach ($preferences in '', '$WhatIfPreference = $true; $ConfirmPreference = ''Low''') {
+            $probe = @"
 Import-Module '$manifest' -Force
+$preferences
 Import-Module '$manifest' -Force
 `$nested = (Get-Module Dev-Workflows).NestedModules
 `$called = & (`$nested | Where-Object Name -ceq 'AffectedSet') { (Get-Command Invoke-HeavyRun).Module }
 [object]::ReferenceEquals(`$called, (`$nested | Where-Object Name -ceq 'Machine'))
 "@
-        $said = @(& $pwsh -NoProfile -NonInteractive -Command $probe 2>&1 | ForEach-Object { "$_" })
-        if (($said -join ' | ') -cne 'True') { "after a second forced import, AffectedSet calling the Machine the manifest lists read: $($said -join ' | ')" }
+            $said = @(& $pwsh -NoProfile -NonInteractive -Command $probe 2>&1 | ForEach-Object { "$_" })
+            if (($said -join ' | ') -cne 'True') { "after a second forced import$(if ($preferences) { " under $preferences" }), AffectedSet calling the Machine the manifest lists read: $($said -join ' | ')" }
+        }
     }
 
     'a heavy run marks itself while it runs, so one nested in it, in its process or in one it starts, starts at once, and clears the mark however it ends' = {
