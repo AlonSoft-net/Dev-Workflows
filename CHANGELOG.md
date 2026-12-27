@@ -15,12 +15,11 @@
   Dev-Workflows' rules on requesting move to [`docs/requesting.md`](docs/requesting.md), so `docs/requests.md` holds its
   record of requests as every project's does. The form covers the README's paragraph and its First use, Example and
   Project sections, each record's navigation line, every changelog entry in categories with each change's bold lead,
-  each decision's status line and fields, each request's heading, status line and fields, and the roadmap's done rows
-  first with each released version's total row. Each problem names its record's line. `Convert-RecordForm` makes the
-  mechanical part of the change, layout and labels alone with each released version's missing total row, and returns
-  what's left. A decision may give each field the project's `dev-workflows.json` declares under `records`. A decision
-  whose supersession date no record gives reads `Superseded, its date not recorded, by` its replacement, or
-  `Superseded in part, its date not recorded, by` each one, and one whose reason none gives reads
+  each decision's status line and fields, each request's heading, status line and fields, and the roadmap's form. Each
+  problem names its record's line. `Convert-RecordForm` makes the mechanical part of the change, layout and labels
+  alone, and returns what's left. A decision may give each field the project's `dev-workflows.json` declares under
+  `records`. A decision whose supersession date no record gives reads `Superseded, its date not recorded, by` its
+  replacement, or `Superseded in part, its date not recorded, by` each one, and one whose reason none gives reads
   `- **Why:** Not recorded.`, as [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
   - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
     pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
@@ -43,23 +42,39 @@
 - **Every proposal sits in `docs/proposals/`, and the records trace it,** as
   [Where each document lives](docs/records.md#where-each-document-lives) sets out. `docs/accepted/` and `docs/rejected/`
   leave the structure, and the documents check fails either: an approved proposal stays where it was proposed, and a
-  rejected one worth keeping moves to `docs/proposals/rejected/`. The roadmap's progress table gains a Proposal column
-  after Work, `# · Work · Proposal · Release · Model time · Status`, whose cell links each proposal that sets out the
-  row's work, reads *Unknown*, or is empty. The roadmap links every proposal outside `docs/proposals/rejected/` from
-  the change that writes it. The check names as unrecorded a rejected proposal no decision links, the proposal of a
-  row in work or done that no decision links, and a proposal outside `docs/proposals/rejected/` the roadmap doesn't
-  link, a link into a proposal's own folder counting for the folder. A change to an approved proposal is proposed in
-  a document of its own, so the approved version stays.
+  rejected one worth keeping moves to `docs/proposals/rejected/`. An item's Work details on the roadmap link each
+  proposal that sets out its work, and once the item is released, the Proposal cell of its changelog entry's Work
+  table does, or reads *Unknown*, or is empty. The roadmap links every proposal outside `docs/proposals/rejected/`
+  from the change that writes it. The check names as unrecorded a rejected proposal no decision links, the proposal
+  of an item being implemented or verified, on dev or released, that no decision links, and a proposal outside
+  `docs/proposals/rejected/` that neither the roadmap nor a Work table links, a link into a proposal's own folder
+  counting for the folder. A change to an approved proposal is proposed in a document of its own, so the approved
+  version stays.
+  - **Migration** — in the conversion's commit, `docs: take the records' template form`, `Convert-RecordForm` moves each
+    proposal of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/` whole, a
+    file or its own folder, with every link to them. Its worklist names each link at a tag and each mention of an old
+    path, as for the records, and each link to or mention of a retired folder, such as a project rule that says where an
+    approved design goes. A proposal whose new path is taken stays where it is, on the worklist: a change proposed under
+    the approved document's name takes the name `<subject>-<change>-proposal.md`, and the converter runs again. The
+    session links each item's proposals from the decisions that link them and the changelog items for its work, links
+    each proposal no item builds from Proposed, Needs a decision or Deferred, and marks *Unknown* a Proposal cell the
+    records don't settle, its question under Needs a decision for the maintainer.
+- **The roadmap shows the open work by its state, and released work leaves it for the changelog,** or the documents
+  check fails, as [The roadmap](docs/records.md#the-roadmap) sets out. Its seven sections are Progress, Needs a
+  decision, On dev, Outstanding work, Work details, Proposed and Deferred. Progress opens with the latest release,
+  what's on dev and the current focus, then the work in progress, next and blocked, each a table of its own. Each item
+  has one row, in the section its state gives, and keeps its number for good. A simple item fits its row, and one that
+  needs more links its Work details block, with its goal, scope, results and references. As a release is published,
+  its On dev rows move to its changelog entry's new Work table, `# · Work · Proposal · Model time` with a total row,
+  and a rejected proposal leaves the roadmap for the decision record. The progress table, its statuses, The work and
+  Rejected proposals go, and the decision record's navigation line links the roadmap alone.
   - **Migration** — in the conversion's commit, `docs: take the records' template form`, `Convert-RecordForm` moves
-    each proposal of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/`
-    whole, a file or its own folder, with every link to them, and gives each progress table its Proposal column, each
-    cell empty. Its worklist names each link at a tag and each mention of an old path, as for the records, and each
-    link to or mention of a retired folder, such as a project rule that says where an approved design goes. A
-    proposal whose new path is taken stays where it is, on the worklist: a change proposed under the approved
-    document's name takes the name `<subject>-<change>-proposal.md`, and the converter runs again. The session links
-    each row's proposals from the decisions that link them and the changelog items for its work, links each proposal
-    no row builds from Proposed, Needs a decision or Deferred, and marks *Unknown* a cell the records don't settle,
-    its question under Needs a decision for the maintainer.
+    each progress row to the section its status gives, each released row to its release's Work table with the
+    release's total row, The work to Work details and each row's proposals to its References, and removes Rejected
+    proposals where each links its decision. A row of *Unknown* status goes under Blocked, paused at *Unknown.* The
+    session fills each cell the form adds, such as a Next step or an Expected outcome, makes each Work details block's
+    Goal, Scope and Done when from the explanation it kept, settles each *Unknown.* the records settle, groups
+    deferred work that shares its reason and condition, and does the rest of the worklist by hand.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `docs/decisions.md` over 50 entries or 64 KB with no index, and a table cell over
@@ -231,6 +246,13 @@
 - **The documents action loads in a GitHub run:** GitHub's runner failed a documents job of `1.0.0-rc.5` before its
   first step, since the action's description, a plain scalar, held a colon and a space, which YAML reads as the end of
   a key. `actions/documents/action.yml` gives the description as a folded block. Answers request 35.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 55 | The documents action loads in a GitHub run | | 0.3 h |
+| | **Total** | | **0.3 h** |
 
 ## `1.0.0-rc.5`
 
@@ -477,6 +499,27 @@ and a decision record whose every entry says whether it holds, as
   clone, a folder of 50,000 files and 1,000 logs, its listing took 6 to 15 seconds on NTFS against 20 to 39 before,
   and 6 to 8 on ext4 against 16 to 20.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 32 | Records readable at size, with this roadmap | [Readable records](docs/proposals/readable-records-design.md) | 3.5 h |
+| 33 | The affected set | [The affected set](docs/proposals/affected-set-design.md) | 1.1 h |
+| 34 | Requests 26 and 28 | | 0.6 h |
+| 35 | The gate's shares balanced, and a Dev Drive measured | | 1.5 h |
+| 36 | Request 21 | | 1.2 h |
+| 37 | Pre-tests without a session in each repository | [Session-free pre-tests](docs/proposals/session-free-pretest-design.md) | 0.3 h |
+| 38 | A work registry | [The work registry](docs/proposals/work-registry-design.md) | 2.0 h |
+| 39 | The remaining gaps closed | | 2.3 h |
+| 40 | Request 29 | | 0.3 h |
+| 45 | Heavy runs that wait only for room | *Unknown* | 1.3 h |
+| 46 | One review for each batch, and lighter records | | 1.2 h |
+| 47 | Requests 30 and 31 | | 0.2 h |
+| 48 | A candidate's reach after a rebased landing | [A candidate's reach](docs/proposals/candidate-reach-design.md) | 1.1 h |
+| 49 | A time limit on every CI job | | 1.1 h |
+| 53 | Every project held to the documentation standard | *Unknown* | 3.0 h |
+| | **Total** | | **20.7 h** |
+
 ## `1.0.0-rc.4`
 
 *December 23, 2026*
@@ -617,6 +660,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   would change, where the tooling's modules took its `-WhatIf` and only described their reads. A described
   `Install-Instructions` named an unchanged release workflow as updated, and accepted a `dev-workflows.json` that
   lists a publishing address twice.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 31 | The documentation standard, the roles and capacity, and the cleanup | [The standards proposal](docs/proposals/documentation-and-agent-work-proposal.md), [the documentation standards](docs/proposals/documentation-standards-design.md), [the documentation structure](docs/proposals/documentation-structure-design.md), [agent work](docs/proposals/agent-work-design.md) and [the cleanup](docs/proposals/cleanup-design.md) | 20.7 h |
+| | **Total** | | **20.7 h** |
 
 ## `1.0.0-rc.3`
 
@@ -759,6 +809,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **`Test-DocumentDiagram` installs Mermaid's parser in place,** one run at a time, so the install no longer fails where a
   virus scanner or an indexer holds a file npm has just written, and two runs at once install it once.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 30 | Request 16, publishing destinations and PowerShell 7.6 | [Package versions](docs/proposals/package-versions-design.md), [publishing](docs/proposals/publishing-design.md) and [the trial repository](docs/proposals/trial-repository-design.md) | 25.2 h |
+| | **Total** | | **25.2 h** |
+
 ## `1.0.0-rc.2`
 
 *December 16, 2026*
@@ -782,6 +839,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **This release's rules, skills and ruleset definitions are `1.0.0-rc.1`'s unchanged,** and its tooling changes only by
   the fixes above. A project on `1.0.0-rc.1` is covered by the license without taking this release.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 29 | The license, the security policy and hookless release commands | *Unknown* | 2.9 h |
+| | **Total** | | **2.9 h** |
+
 ## `1.0.0-rc.1`
 
 *December 15, 2026*
@@ -795,6 +859,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **Taking it from `1.0.0-preview.27` moves only the release a project names:** its `CLAUDE.md`, its
   `.claude/dev-workflows.json`, its links to these documents, its Actions pins and its tooling. From an earlier
   release, a project migrates as each entry from its pin to `1.0.0-preview.27` says.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 28 | The first release candidate | | 0.3 h |
+| | **Total** | | **0.3 h** |
 
 ## `1.0.0-preview.27`
 
@@ -847,6 +918,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   did keeps that release. A migration a release's notes give a commit of its own lands before that commit, on the
   earlier release, and the rulesets move once the take lands, with each step of an earlier release's migration that
   applies rulesets, as [Adopting a release](README.md#adopting-a-release) sets out.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 27 | A release taken whole | *Unknown* | 3.8 h |
+| | **Total** | | **3.8 h** |
 
 ## `1.0.0-preview.26`
 
@@ -947,6 +1025,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   drawn thick, and a candidate that fails its gate or its pre-test goes back through a fix on `dev` to a new candidate,
   verified again.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 26 | When CI runs each gate, and the fast gate on every commit | *Unknown* | 8.3 h |
+| | **Total** | | **8.3 h** |
+
 ## `1.0.0-preview.25`
 
 *December 13, 2026*
@@ -977,6 +1062,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **A session carries out its own recommendations rather than leaving them open,** and builds a follow-up that something
   else triggers so that it carries itself out, as [Asking](docs/reporting.md#asking) sets out.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 25 | The decision record | | 0.8 h |
+| | **Total** | | **0.8 h** |
+
 ## `1.0.0-preview.24`
 
 *December 13, 2026*
@@ -987,6 +1079,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   starts, the browser walk, each task's report, a pre-test that needs a decision, and each deployment past the
   stand-in.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 24 | The maintainer's reviews in the cycle | | 0.3 h |
+| | **Total** | | **0.3 h** |
+
 ## `1.0.0-preview.23`
 
 *December 12, 2026*
@@ -995,6 +1094,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 
 - **[The development cycle](docs/development-cycle.md) shows the whole cycle in one place:** each step from a change to a
   consumer taking its release, who acts at it, and the document that sets its rule.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 23 | The development cycle | *Unknown* | 1.1 h |
+| | **Total** | | **1.1 h** |
 
 ## `1.0.0-preview.22`
 
@@ -1007,6 +1113,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   now, and GitHub stores the Promotion ruleset's update rule without `update_allows_fetch_and_merge`, so Promotion
   differed from its definition after every `-Apply`: a run without `-Apply` failed, and
   [the automation sync command](README.md#set-up-automation) wrote the ruleset again on every run.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 22 | Request 13: a ruleset's boolean parameters | | 1.8 h |
+| | **Total** | | **1.8 h** |
 
 ## `1.0.0-preview.21`
 
@@ -1048,6 +1161,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The rulesets command takes `-PromotionCheck`,** and a project's `dev-workflows.json` names `promotionCheck`, only
   for an earlier release's definitions, whose Promotion ruleset requires that check.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 21 | Releasing the commit the consumers tested | *Unknown* | 1.1 h |
+| | **Total** | | **1.1 h** |
+
 ## `1.0.0-preview.20`
 
 *December 10, 2026*
@@ -1074,6 +1194,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **A project others take is released as soon as the work planned for the release has landed,** with every fix known by
   then, as [When a release is cut](docs/releases.md#when-a-release-is-cut) sets out, rather than at most once a week.
   Whatever a consumer's pre-test finds goes into the same release, whether the candidate caused it or not.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 20 | Request 12: the documents git tracks | | 1.2 h |
+| | **Total** | | **1.2 h** |
 
 ## `1.0.0-preview.19`
 
@@ -1138,6 +1265,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   lock files the patch moves. [`actions/sdk-locks`](README.md#the-checks) stays as the check that holds a project's
   lock files in step on every branch, and finds the taker's current.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 19 | Request 11: a run cancels only its own event's run | *Unknown* | 6.3 h |
+| | **Total** | | **6.3 h** |
+
 ## `1.0.0-preview.18`
 
 *December 10, 2026*
@@ -1187,6 +1321,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   it needs it, and the release's notice names the consumers it concerns, as
   [Requests](docs/requesting.md#taking-a-release) sets out. A new feature is used for real by a consumer on the
   candidate before it's released. The `dev-workflows-requesting` skill says how.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 18 | Weekly releases | | 2.7 h |
+| | **Total** | | **2.7 h** |
 
 ## `1.0.0-preview.17`
 
@@ -1243,6 +1384,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   fixed patch, since its commit would leave that pin behind. Such a file takes the image's tag as a build argument read
   from `global.json`.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 17 | Request 8: the SDK's image in container files | | 2.8 h |
+| | **Total** | | **2.8 h** |
+
 ## `1.0.0-preview.16`
 
 *December 9, 2026*
@@ -1256,6 +1404,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The [SDK taker](README.md#the-sdk-taker)'s example reads the SDK pin into a variable of its own,** so a pin `jq` can't
   read fails the step. A workflow that took the example from `1.0.0-preview.15`, which wrote `version=null` and went
   on, moves the read out of `echo`'s arguments, as the README shows.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 16 | Request 7: SDK locks below the workspace's root | | 0.3 h |
+| | **Total** | | **0.3 h** |
 
 ## `1.0.0-preview.15`
 
@@ -1278,6 +1433,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   fails the run on the taker's branch, and the [SDK taker](README.md#the-sdk-taker) makes its commit again with them.
   A project that keeps lock files adds the action to one job of its full workflow, before its locked restore.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 15 | Request 6: every `global.json` taken | | 1.0 h |
+| | **Total** | | **1.0 h** |
+
 ## `1.0.0-preview.14`
 
 *December 9, 2026*
@@ -1292,6 +1454,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   asks `dev` for a pull request.
 - **The [rulesets command](README.md#the-rulesets-command) takes the SDK taker's App as `-TakerApp`,** which then bypasses
   Pull requests.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 14 | Request 5: the SDK taker | | 0.8 h |
+| | **Total** | | **0.8 h** |
 
 ## `1.0.0-preview.13`
 
@@ -1313,6 +1482,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   its latest run that passed on an earlier day, rather than only in its run of the hour after midnight UTC, which
   GitHub can skip.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 13 | A late schedule the CI watcher reports as overdue | | 0.4 h |
+| | **Total** | | **0.4 h** |
+
 ## `1.0.0-preview.12`
 
 *December 8, 2026*
@@ -1323,6 +1499,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   the one it exits with, otherwise the code of the last native command or script it ran where that isn't 0, inside
   `Invoke-HeavyRun` too, and otherwise 1 where its last statement failed. A failed build or test held in a run slot
   read as passed before. A command that ended with `; exit $LASTEXITCODE` to get its code can keep it or drop it.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 12 | Request 4: a visible run's own exit code | | 0.3 h |
+| | **Total** | | **0.3 h** |
 
 ## `1.0.0-preview.11`
 
@@ -1351,6 +1534,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   newest one the workflow passed on, as [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved)
   runs. A run that skips a commit records it as skipped, with the newest commit the workflow passed on for a later run
   to count from. A project takes it by moving its pin of the action, with nothing else to change.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 11 | Resource efficiency | | 0.8 h |
+| | **Total** | | **0.8 h** |
 
 ## `1.0.0-preview.10`
 
@@ -1405,6 +1595,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The [candidate command](README.md#the-candidate-command) makes a project's first candidate,** creating `candidate` at
   `dev`'s tip where the remote has none yet, where it stopped before.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 10 | The kinds of release, and long-term lines | | 1.6 h |
+| | **Total** | | **1.6 h** |
+
 ## `1.0.0-preview.9`
 
 *December 5, 2026*
@@ -1446,6 +1643,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   that shows the bug, the fix proven by it, only the checks the change reaches, one broad run in CI for a batch of
   fixes, a time budget in each brief, and a failure CI finds reproduced in a local probe.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 9 | Rulesets that name their branches | | 1.4 h |
+| | **Total** | | **1.4 h** |
+
 ## `1.0.0-preview.8`
 
 *December 5, 2026*
@@ -1475,6 +1679,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   ref that cancels the run in progress, and each dispatch a required reason; drops repetition from its schedules; and,
   where it's private, states its budget in the CI watcher's watch list.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 8 | The shared API limits | | 1.5 h |
+| | **Total** | | **1.5 h** |
+
 ## `1.0.0-preview.7`
 
 *December 4, 2026*
@@ -1484,6 +1695,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The [CI watcher](README.md#the-ci-watcher) watches the owners the variable `WATCHED_OWNERS` lists,** as a JSON list,
   each in a job of its own with one token from the App's installation there. Its setup adds `WATCHED_OWNERS`, and the
   watcher does nothing until it's set.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 7 | The CI watcher across several owners | | 0.6 h |
+| | **Total** | | **0.6 h** |
 
 ## `1.0.0-preview.6`
 
@@ -1567,6 +1785,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **`commands/New-Release.ps1` writes the candidate's files it reads to the checkout's `.sandbox`,** where it wrote them
   to the system's temporary folder.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 6 | Dev-Workflows: the rules, the instructions and the tooling | | 1.7 h |
+| | **Total** | | **1.7 h** |
+
 ## `1.0.0-preview.5`
 
 *November 8, 2026*
@@ -1576,6 +1801,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **`commands/New-Release.ps1` releases a project's candidate:** it holds the release to the rules, signs the tag in the
   project's clone and pushes `main` and the tag in one atomic push, and resumes a release that stopped partway.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 5 | The release command | | 0.6 h |
+| | **Total** | | **0.6 h** |
+
 ## `1.0.0-preview.4`
 
 *November 5, 2026*
@@ -1584,6 +1816,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 
 - **The promotion check tells a pull request into `main` from `dev` to fast-forward `candidate` to its commit and
   promote it from there,** in place of opening it against `dev`.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 4 | A promotion from `candidate` | | 0.3 h |
+| | **Total** | | **0.3 h** |
 
 ## `1.0.0-preview.3`
 
@@ -1595,6 +1834,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   their GitHub account holds. It refuses a tag whose tagger email the signing account hasn't verified, so a
   release is tagged under an email that account has verified.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 3 | A release tag signed with any key the maintainer's account holds | | 0.3 h |
+| | **Total** | | **0.3 h** |
+
 ## `1.0.0-preview.2`
 
 *November 5, 2026*
@@ -1605,6 +1851,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   already holds.
 - **The promotion check tells a pull request into `main` from anywhere but `candidate` to target `dev`.**
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 2 | A release's packages published in dependency order | | 0.3 h |
+| | **Total** | | **0.3 h** |
+
 ## `1.0.0-preview.1`
 
 *November 5, 2026*
@@ -1614,3 +1867,10 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The rules every FormaUI project follows** for its versions, its branches, its commits, its releases and its packages.
 - **The promotion check, the release check and the step that attaches a release's packages,** as GitHub Actions a
   project's workflows call.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 1 | The versioning rules, and the promotion and release checks | | 1.0 h |
+| | **Total** | | **1.0 h** |

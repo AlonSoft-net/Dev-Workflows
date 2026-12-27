@@ -1,6 +1,6 @@
 # Decisions
 
-[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)
+[Roadmap](roadmap.md)
 
 The decisions a later session must keep for Dev-Workflows, newest first, as
 [What outlives a session](records.md#what-outlives-a-session) sets out: each with what was decided, who decided
