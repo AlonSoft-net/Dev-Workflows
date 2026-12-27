@@ -270,6 +270,9 @@ function Start-GateShare {
     foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $command) { $info.ArgumentList.Add($argument) }
     $info.WorkingDirectory = $root
     $info.UseShellExecute = $false
+    # A console of its own, without a window, holds the code page its cases set: one console's code page is every
+    # process's on it, and a .NET command writes in the one it reads as it starts, so a share beside it can't change it.
+    $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $Share.Result = $result
@@ -467,8 +470,9 @@ finally {
     $started = @(foreach ($partList in $shares.Values) { foreach ($share in $partList) { if ($share.Process) { $share } } })
     $unfinished = @(foreach ($share in $started) { if (-not $share.Ended) { $share } })
     $unstopped = [System.Collections.Generic.List[string]]::new()
-    # A share still running, as when the gate is interrupted, has a moment to end on its own, since an interruption
-    # reaches it too, and is then stopped with every process it started. Its output then has a moment to close.
+    # A share still running, as when the gate is interrupted, has a moment to end on its own, and is then stopped with
+    # every process it started. An interruption doesn't reach it, since its console is its own. Its output then has a
+    # moment to close.
     $graceClock = [System.Diagnostics.Stopwatch]::StartNew()
 
     while ($unfinished.Where({ -not $_.Process.HasExited }).Count -gt 0 -and $graceClock.Elapsed -lt $stopGrace) {

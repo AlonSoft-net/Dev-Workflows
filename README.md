@@ -1250,7 +1250,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   nightly run runs only where `dev` moved since the workflow last passed on it, and with `dev`'s own `checks.yml`.
 - **The gate runs its parts side by side, as one heavy run.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
-  parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part
+  parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. On
+  Windows, each of these PowerShells has a console of its own, without a window, so a code page one part's cases set
+  reaches no other part's native commands. A part
   whose cases would be the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the
   cases of each share by patterns of their names, and one more share runs the part's other cases. `build.ps1` names
   each group of the full tier, a set of its cases that read the same inputs, with its part and its shares by the same

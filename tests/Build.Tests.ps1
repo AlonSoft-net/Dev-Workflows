@@ -433,6 +433,50 @@ if (-not (Test-Path -LiteralPath $release)) { "$Part held two minutes, and the c
         elseif ($gate.ExitCode -ne 0 -or $ran.Count -ne $bound + 1 + $parts.Count - 1) { "the gate ran $($ran.Count) shares and ended $($gate.ExitCode): $text" }
     }
 
+    'each share of the parts'' cases runs on a console of its own, so a code page one share''s cases set never reaches another share' = {
+        # A console's code page is a Windows console's alone.
+        if (-not $IsWindows) { return }
+
+        $path = New-BuildRepository -Name 'own-console'
+        # Watcher's share sets its console's code page to UTF-8 and holds until Taker's, beside it, has set its own to
+        # Latin-1, then reads its console's again, as a native command it starts would read it.
+        $standIn = @'
+param([string] $Part, [ValidateSet('Reader', 'Changer', '')] [string] $Role = '')
+Add-Type -Namespace OwnConsole -Name Kernel -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetConsoleOutputCP(uint codePage); [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();'
+$signals = Join-Path $PSScriptRoot '..' '.sandbox' 'signals'
+$null = New-Item -ItemType Directory -Force -Path $signals
+$switched = Join-Path $signals 'switched'
+$changed = Join-Path $signals 'changed'
+$deadline = [datetime]::UtcNow.AddMinutes(1)
+Write-Host "ran $Part"
+
+if ($Role -ceq 'Reader') {
+    if (-not [OwnConsole.Kernel]::SetConsoleOutputCP(65001)) { "$Part couldn't set its console's code page: error $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+    [System.IO.File]::WriteAllText($switched, '')
+    while (-not (Test-Path -LiteralPath $changed) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    if (-not (Test-Path -LiteralPath $changed)) { "$Part held a minute, and Taker didn't set its console's code page beside it" }
+    $read = [OwnConsole.Kernel]::GetConsoleOutputCP()
+    if ($read -ne 65001) { "$Part's console read code page $read once Taker had set its own" }
+}
+
+if ($Role -ceq 'Changer') {
+    while (-not (Test-Path -LiteralPath $switched) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    if (-not [OwnConsole.Kernel]::SetConsoleOutputCP(28591)) { "$Part couldn't set its console's code page: error $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+    [System.IO.File]::WriteAllText($changed, '')
+}
+'@
+        $files = @{ 'tests/standin.ps1' = $standIn }
+
+        foreach ($part in $parts) {
+            $role = switch ($part) { 'Watcher' { 'Reader' } 'Taker' { 'Changer' } default { '' } }
+            $files["tests/$part.Tests.ps1"] = "param([string[]] `$Case, [string[]] `$Except)`n& (Join-Path `$PSScriptRoot 'standin.ps1') -Part $part -Role '$role'`n"
+        }
+
+        $null = New-BuildCommit -Path $path -File $files
+        $run = Invoke-Build -Path $path -Arguments '-Part Watcher, Taker'
+        if ($run.Code -ne 0 -or (@($run.Ran) -join ',') -cne 'Watcher,Taker') { "the gate of Watcher and Taker ended $($run.Code): $($run.Text)" }
+    }
+
     'the full gate runs each case of a divided part in exactly one of its shares, and the fast gate each case but the full tier''s' = {
         $path = New-BuildRepository -Name 'shares'
         # Each stand-in lists the cases its part's script would run for its share, and runs none.
