@@ -26,7 +26,8 @@ the import or names another release, and leaves CLAUDE.md as it is.
 
 With -Project, it also writes the project's .github/workflows/release.yml: the release's release workflow template,
 rendered from the release values of the project's dev-workflows.json, its actions called at the release's tag, or,
-with a warning, at the checkout's HEAD where the checkout holds no tag of its release, as a candidate's doesn't. It
+with a warning, at the checkout's HEAD where the checkout holds no tag of its release, as a candidate's doesn't. A
+checkout that isn't a repository of its own, or holds no commit, is refused. It
 writes the file where the release has the template and the project has a dev-workflows.json or a release workflow, and
 warns, writing nothing there, where the project's origin isn't a GitHub repository or its dev-workflows.json gives no
 release. The file's outcome is Added, Updated or Unchanged.
@@ -240,15 +241,21 @@ if ($inProject -and (Test-Path -LiteralPath $templatePath -PathType Leaf) -and (
         Write-Warning "$projectRoot's dev-workflows.json gives no release, the values its release workflow is rendered with, so .github/workflows/release.yml isn't written. Add them, and install again."
     }
     else {
-        $tagged = Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', '--quiet', "refs/tags/$tag^{commit}"
-        $actionCommit = if ($tagged.Code -eq 0) { $tagged.Text } elseif ($repository -ceq 'AlonSoft-net/Dev-Workflows') { '' } else {
-            # A candidate's checkout holds no tag until its release, which tags the commit the checkout holds.
-            $head = Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', 'HEAD^{commit}'
+        # The tag and the HEAD are read only where the checkout is a repository of its own, never of one around it.
+        $prefix = Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--show-prefix'
+        $own = $prefix.Code -eq 0 -and -not "$($prefix.Text)".Trim()
+        $tagged = if ($own) { Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', '--quiet', "refs/tags/$tag^{commit}" }
+        $head = if ($own) { Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}' }
 
-            if ($head.Code -ne 0) { throw "$source holds no tag $tag and no commit, so its release workflow has no commit to call Dev-Workflows' actions at: $($head.Text)" }
-
-            Write-Warning "$source holds no tag $tag, so the release workflow calls Dev-Workflows' actions at its HEAD, $($head.Text), as a pre-test of a candidate takes them."
+        $actionCommit = if ($tagged -and $tagged.Code -eq 0) { $tagged.Text }
+        elseif ($repository -ceq 'AlonSoft-net/Dev-Workflows') { '' }
+        elseif ($head -and $head.Code -eq 0) {
+            # A candidate's checkout holds no tag until its release.
+            Write-Warning "$source holds no tag $tag, so the release workflow calls Dev-Workflows' actions at its HEAD, $($head.Text), as a pre-test of a candidate takes them. A take installs from the release's tagged checkout, since the project's release command refuses a pin at any other commit."
             $head.Text
+        }
+        else {
+            throw "$source holds no tag $tag, and isn't a repository of its own with a commit, so its release workflow has no commit to call Dev-Workflows' actions at."
         }
 
         $workflowText = Get-ReleaseWorkflowText -Template ([System.IO.File]::ReadAllText($templatePath)) -Project $settings -Version $version -Commit $actionCommit

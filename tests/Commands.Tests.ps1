@@ -899,31 +899,72 @@ function global:Invoke-RestMethod {
         }
     }
 
-    'a project install from a checkout that holds no tag of its release, as a candidate''s, calls the actions at its HEAD and warns' = {
+    'a project install calls the actions at its checkout''s tag, or, warning, at the HEAD of one that holds none, as a candidate''s, and refuses a checkout that isn''t a repository of its own or holds no commit' = {
         $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
-        $candidateHome = Join-Path $scratch 'candidate-home'
-        $checkout = Join-Path $candidateHome "v$version"
-        $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'templates'), (Join-Path $checkout 'instructions')
-        $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet'
-        [System.IO.File]::WriteAllText((Join-Path $checkout 'VERSION'), "$version`n")
-        Copy-Item -LiteralPath (Join-Path $root 'templates' 'release.yml') -Destination (Join-Path $checkout 'templates')
-        [System.IO.File]::WriteAllText((Join-Path $checkout 'instructions' 'project.md'), "# Project rules`n")
-        $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--all'
-        $null = Invoke-TestGit -Path $checkout -Arguments 'commit', '--quiet', '-m', "chore: release $version"
-        $head = Invoke-TestGit -Path $checkout -Arguments 'rev-parse', 'HEAD'
         $project = Join-Path $scratch 'instructions-project-candidate'
+        $workflowPath = Join-Path $project '.github' 'workflows' 'release.yml'
         $null = New-Item -ItemType Directory -Path $project
         $null = Invoke-TestGit -Path $project -Arguments 'init', '--quiet'
         $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://github.com/sample-org/sample.git'
         [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }')
 
-        $output = @(& $installer -Project $project -Release "v$version" -DevWorkflowsHome $candidateHome 3>&1 6>$null)
-        $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -like '*release workflow*' } | ForEach-Object Message)
-        $workflow = [System.IO.File]::ReadAllText((Join-Path $project '.github' 'workflows' 'release.yml'))
-        $warning = "holds no tag v$version, so the release workflow calls Dev-Workflows' actions at its HEAD, $head, as a pre-test of a candidate takes them."
+        # A checkout of the release in a home of its own, a repository where -Repository is given, which commits it.
+        $newCheckout = {
+            param([string] $ReleaseHome, [switch] $Repository, [switch] $Commit)
+            $checkout = Join-Path $ReleaseHome "v$version"
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'templates'), (Join-Path $checkout 'instructions')
+            [System.IO.File]::WriteAllText((Join-Path $checkout 'VERSION'), "$version`n")
+            Copy-Item -LiteralPath (Join-Path $root 'templates' 'release.yml') -Destination (Join-Path $checkout 'templates')
+            [System.IO.File]::WriteAllText((Join-Path $checkout 'instructions' 'project.md'), "# Project rules`n")
+            if ($Repository) { $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet' }
+            if ($Commit) {
+                $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--all'
+                $null = Invoke-TestGit -Path $checkout -Arguments 'commit', '--quiet', '-m', "chore: release $version"
+            }
+            $checkout
+        }
+        $install = {
+            param([string] $ReleaseHome)
+            $output = @(& $installer -Project $project -Release "v$version" -DevWorkflowsHome $ReleaseHome 3>&1 6>$null)
+            @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -like '*release workflow*' } | ForEach-Object Message)
+        }
 
-        if (-not $workflow.Contains("/release-check@$head # v$version")) { "the workflow doesn't call the actions at the checkout's HEAD, $head" }
-        if ($warnings.Count -ne 1 -or -not $warnings[0].EndsWith($warning)) { "the install warned: $($warnings -join ' | ')" }
+        # A checkout that holds no tag of its release, as a candidate's: the actions at its HEAD, with a warning.
+        $candidateHome = Join-Path $scratch 'candidate-home'
+        $checkout = & $newCheckout -ReleaseHome $candidateHome -Repository -Commit
+        $head = Invoke-TestGit -Path $checkout -Arguments 'rev-parse', 'HEAD'
+        $warnings = @(& $install -ReleaseHome $candidateHome)
+        $warning = "holds no tag v$version, so the release workflow calls Dev-Workflows' actions at its HEAD, $head, as a pre-test of a candidate takes them. A take installs from the release's tagged checkout, since the project's release command refuses a pin at any other commit."
+
+        if (-not [System.IO.File]::ReadAllText($workflowPath).Contains("/release-check@$head # v$version")) { "the workflow doesn't call the actions at the checkout's HEAD, $head" }
+        if ($warnings.Count -ne 1 -or -not $warnings[0].EndsWith($warning)) { "the untagged checkout's install warned: $($warnings -join ' | ')" }
+
+        # Once the checkout holds its tag, the actions are called at the tag's commit, though HEAD moved past it.
+        $null = Invoke-TestGit -Path $checkout -Arguments 'tag', '-a', "v$version", '-m', "Dev-Workflows $version"
+        $later = New-TestCommit -Path $checkout -Name 'later'
+        $warnings = @(& $install -ReleaseHome $candidateHome)
+
+        if (-not [System.IO.File]::ReadAllText($workflowPath).Contains("/release-check@$head # v$version")) { "the tagged checkout's workflow doesn't call the actions at the tag's commit, $head, rather than HEAD, $later" }
+        if ($warnings) { "the tagged checkout's install warned: $($warnings -join ' | ')" }
+
+        # A checkout that isn't a repository of its own, though one holds it, and one that holds no commit are refused,
+        # and the workflow isn't written.
+        $outer = Join-Path $scratch 'candidate-outer'
+        $null = New-Item -ItemType Directory -Path $outer
+        $null = Invoke-TestGit -Path $outer -Arguments 'init', '--quiet'
+        $null = New-TestCommit -Path $outer -Name 'outer'
+        $refusals = [ordered]@{
+            'a checkout inside another repository' = & $newCheckout -ReleaseHome (Join-Path $outer 'home')
+            'a checkout that holds no commit' = & $newCheckout -ReleaseHome (Join-Path $scratch 'candidate-empty') -Repository
+        }
+
+        foreach ($what in $refusals.Keys) {
+            Remove-Item -LiteralPath $workflowPath -ErrorAction Ignore
+            $refused = try { $null = & $install -ReleaseHome (Split-Path $refusals[$what] -Parent); 'installed' } catch { $_.Exception.Message }
+
+            if ($refused -cne "$($refusals[$what]) holds no tag v$version, and isn't a repository of its own with a commit, so its release workflow has no commit to call Dev-Workflows' actions at.") { "$what gave: $refused" }
+            if (Test-Path -LiteralPath $workflowPath) { "$what wrote the workflow" }
+        }
     }
 
     'an install refuses a release older than the one installed, unless -Force' = {

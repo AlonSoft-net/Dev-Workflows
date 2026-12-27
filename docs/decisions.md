@@ -31,13 +31,15 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** where the Dev-Workflows checkout a project install reads holds no tag of its release, as a
   candidate's checkout doesn't until its release, `Install-Instructions -Project` calls the release workflow's actions
-  at the checkout's `HEAD`, and warns that it does, as [the install command](../README.md#installing-them)
+  at the checkout's `HEAD`. It warns that a take installs from the release's tagged checkout, and refuses a checkout
+  that isn't a repository of its own or holds no commit, as [the install command](../README.md#installing-them)
   sets out.
-- **Why:** a consumer pre-tests an Action by pinning the candidate's commit, and the release tags the commit the
-  candidate's checkout holds, so the workflow rendered there is the one the release renders. The refusal stopped the
-  take the pre-test makes.
+- **Why:** a consumer pre-tests an Action by pinning the candidate's commit, which the candidate's checkout holds.
+  The refusal stopped the take the pre-test makes. A take from an untagged checkout is still held to the tag: the
+  warning names it, and the project's release command refuses a pin at any commit but its release's tag.
 - **Alternatives:**
-  - a `-Commit` parameter, an argument each pre-test would give for the commit the checkout already holds;
+  - a `-Commit` parameter or a switch that states a pre-test, an argument each pre-test would give, where the
+    warning and the release command already hold a take to the tag;
   - the refusal, with each pre-test tagging a clone of the candidate by hand.
 
 ## The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`
