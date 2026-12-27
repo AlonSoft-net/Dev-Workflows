@@ -4345,7 +4345,7 @@ function ConvertTo-ChangelogForm {
             while ($end -gt $unitStart + 1 -and -not $output[$end - 1].Trim()) { $end-- }
             $table = [System.Collections.Generic.List[string]]::new([string[]] @(@('') + @($release.Lines)))
             if (-not $release.HasTotal) {
-                $table[1] = Add-RecordNote -Context $Context -Line $table[1] -Note "CHANGELOG.md:{line}'s Work table of $version gives no total row, since a row of it gives no measured time to sum: the session gives the release's total"
+                $table[1] = Add-RecordNote -Context $Context -Line $table[1] -Note "CHANGELOG.md:{line}'s Work table of $version gives no total row, $($release.NoTotal): the session gives the release's total"
             }
             if ($end -eq $output.Count -and $unit -ne $units[-1]) { $table.Add('') }
             $output.InsertRange($end, $table)
@@ -4571,7 +4571,7 @@ function Format-InlineLink {
 # a reference link's from the roadmap's definitions, written inline and pointed from the root, and each link to the
 # changelog alone or to one of the anchors given, its entry's, its text alone. A relative link whose path leaves the
 # repository can't be pointed, and stays as it is, and so does the cell where a link's "](" is one the pattern can't
-# read, as a label nested deeper gives.
+# read, as a label nested deeper gives. A link inside a comment renders nothing, and stays as it is.
 function ConvertTo-RootLink {
     param(
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
@@ -4581,8 +4581,11 @@ function ConvertTo-RootLink {
 
     $unpointed = [System.Collections.Generic.List[string]]::new()
     $read = [System.Collections.Generic.List[object]]::new()
+    $comments = @([regex]::Matches($Text, '<!--.*?-->'))
     $converted = $Text -replace $script:RoadmapLinkPattern, {
         $read.Add($_)
+        $at = $_.Index
+        if (@($comments | Where-Object { $at -ge $_.Index -and $at -lt $_.Index + $_.Length }).Count -gt 0) { return $_.Value }
         $link = Resolve-LinkMatch -Match $_ -Definition $Definition
         if (-not $link -or -not $link.Target) { return $_.Value }
 
@@ -4689,7 +4692,8 @@ function Read-ChangelogWorkSection {
 # they stay in the roadmap for the session. A release's rows move together, so its total stays whole: they stay where
 # the changelog has no entry for the release, where its entry has a Work table already, where it has two total rows,
 # where a row's number is in a Work table already, or where a row's link can't be pointed from the root. A row that
-# stands for the whole release moves as one row, its link to the entry its text alone.
+# stands for the whole release moves as one row, its link to the entry its text alone, and where it sits beside other
+# rows of its release, whose time it may count, the table takes the total its total row gives, or none.
 function Get-ReleasedWork {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Roadmap,
@@ -4709,7 +4713,7 @@ function Get-ReleasedWork {
 
     foreach ($row in $tableRows | Where-Object { $_.Kind -ceq 'item' -and $_.State -and $_.State.State -ceq 'Released' }) {
         $version = ConvertTo-PlainText -Text $row.Release
-        if (-not $releases.Contains($version)) { $releases[$version] = [pscustomobject]@{ Version = $version; Rows = [System.Collections.Generic.List[object]]::new(); Totals = [System.Collections.Generic.List[object]]::new(); Reason = ''; Lines = @(); HasTotal = $false; Offset = $progress[0].Index } }
+        if (-not $releases.Contains($version)) { $releases[$version] = [pscustomobject]@{ Version = $version; Rows = [System.Collections.Generic.List[object]]::new(); Totals = [System.Collections.Generic.List[object]]::new(); Reason = ''; Lines = @(); HasTotal = $false; NoTotal = ''; Offset = $progress[0].Index } }
         $releases[$version].Rows.Add($row)
     }
 
@@ -4757,13 +4761,21 @@ function Get-ReleasedWork {
         }
 
         # The total is the one the release's total row gives, as it's written, or the sum of its rows' measured times.
+        # A row that stands for the whole release beside its other rows may count their time too, so nothing is summed.
         $given = if ($release.Totals.Count -eq 1) { $release.Totals[0].Time } else { '' }
-        $sum = Get-ModelTimeSum -Time ([string[]] @($release.Rows | ForEach-Object { $_.ModelTime }))
+        $whole = @($release.Rows | Where-Object { (ConvertTo-PlainText -Text $_.Work) -cmatch "(?<![\w.-])$([regex]::Escape($version))(?![\w-]|\.\w)" } | Select-Object -First 1)
+        $sum = if ($whole.Count -gt 0 -and $release.Rows.Count -gt 1) { $null } else { Get-ModelTimeSum -Time ([string[]] @($release.Rows | ForEach-Object { $_.ModelTime })) }
         $total = if ($given) { $given } elseif ($sum) { $sum.Text } else { '' }
 
         if ($total) {
             $lines.Add((Join-TableRow -Cell @('', '**Total**', '', "**$total**")))
             $release.HasTotal = $true
+        }
+        elseif ($whole.Count -gt 0 -and $release.Rows.Count -gt 1) {
+            $release.NoTotal = "since row $($whole[0].Number) stands for the whole release beside its other rows, whose time it may count too"
+        }
+        else {
+            $release.NoTotal = 'since a row of it gives no measured time to sum'
         }
 
         $release.Lines = @($lines)
@@ -6143,7 +6155,9 @@ function Convert-RecordForm {
       rows' measured times. A release's rows move together, or stay in the progress table for the session, on the
       worklist: where the changelog has no entry for it, where the entry has its Work table already, where the
       release has two total rows, or where a row's number is in a Work table already. A row that stands for the whole
-      release moves as its Work table's one row. A row with no place in the form stays too, such as a total of
+      release moves as one of its Work table's rows; where other rows of the release sit beside it, whose time it may
+      count, the table takes the total row the roadmap gives, or none, on the worklist. A row with no place in the
+      form stays too, such as a total of
       several releases or a later row whose release the form has no place for. The roadmap and the changelog its rows
       move to are confirmed together, as at -Confirm, and where that is declined neither is written.
 
@@ -6160,8 +6174,9 @@ function Convert-RecordForm {
     It returns the worklist: each departure from the record form the converted records still hold, by record and
     line, in the documents check's own words, and each note on what the conversion did that the session reviews.
     Once the roadmap or the changelog is written, the documents check's problems and findings in each join it, those
-    that name no line at the row or the Work details block of the item they name; under -WhatIf they're left out,
-    since the check reads the records as written.
+    that name no line at the row or the Work details block of the item they name. Under -WhatIf they're left out,
+    since the check reads the records as written, and the worklist says so for each record, to be listed by a run
+    without -WhatIf or on a copy.
     Under -ErrorAction Stop, or an error preference of Stop, that error ends the command before an assignment takes
     the worklist, which comes through -OutVariable or the pipeline instead.
 
@@ -6177,7 +6192,8 @@ function Convert-RecordForm {
     .EXAMPLE
     Convert-RecordForm -Path . -WhatIf
 
-    Lists each change, writes nothing, and returns the worklist as it would be.
+    Lists each change, writes nothing, and returns the worklist as it would be, but for the documents check's
+    problems in the roadmap and the changelog.
 
     .EXAMPLE
     $worklist = Convert-RecordForm -Path .
@@ -6577,13 +6593,19 @@ function Convert-RecordForm {
 
     # The documents check's problems and findings in the roadmap and the changelog as written, where each is converted,
     # since the session settles each. One that names no line is named at its item's row, or its Work details block.
-    $checked = @('CHANGELOG.md', 'docs/roadmap.md' | Where-Object { $files.Contains($_) -and -not $refusedRecord.Contains($_) -and -not $declinedWrite.Contains($_) })
-    if ($checked.Count -gt 0 -and -not $WhatIfPreference) {
+    # Under -WhatIf the records aren't written, so the worklist says the check's problems aren't listed.
+    $checked = @('CHANGELOG.md', 'docs/roadmap.md' | Where-Object { $files.Contains($_) -and -not $refusedRecord.Contains($_) -and ($WhatIfPreference -or -not $declinedWrite.Contains($_)) })
+    if ($checked.Count -gt 0 -and $WhatIfPreference) {
+        foreach ($name in $checked) {
+            $items.Add([pscustomobject]@{ Record = $name; Line = 1; Kind = 'note'; Departure = "$name`:1's documents-check problems aren't listed under -WhatIf, since the check reads the records as written: run Convert-RecordForm without -WhatIf, or on a copy, to list them" })
+        }
+    }
+    elseif ($checked.Count -gt 0) {
         $standard = Test-DocumentStandard -Root $rootPath -Repository $Repository
         $given = [System.Collections.Generic.HashSet[string]]::new([string[]] @($items | ForEach-Object { $_.Departure }))
         $lineOf = {
             param([string] $name, [string] $text)
-            $pattern = if ($name -ceq 'docs/roadmap.md' -and $text -cmatch 'Work details block of item (?<number>\d+)') { "^###\s+$($Matches['number'])\.\s" }
+            $pattern = if ($name -ceq 'docs/roadmap.md' -and $text -cmatch 'Work details (?:block of item|give item) (?<number>\d+)') { "^###\s+$($Matches['number'])\.\s" }
             elseif ($text -cmatch '\b(?:item|row) (?<number>\d+)\b') { "^\|\s*$($Matches['number'])\s*\|" }
             else { return 0 }
             $lines = [System.IO.File]::ReadAllLines((Join-Path $rootPath $name))

@@ -10760,7 +10760,7 @@ Import-Module '$manifest' -Force
             '## Proposed', '', '| Proposal | Expected benefit |', '| --- | --- |', '| A theme | a darker page. |', '', '## Deferred', '', '| Work | Why it waits | Revisit when |', '| --- | --- | --- |', '| A chart | No data | Data |'
         }
         # The notes name the lines they're on in the converted records, and the problems the departures left.
-        $expectedDescribed = @(
+        $expectedCommon = @(
             'note CHANGELOG.md:7''s entry for 1.1.0 gives what its date line carried, language `1.0.0-preview.3` · definition format 38, in the paragraph after it, where a test that parses the old line reads it now'
             'problem CHANGELOG.md:22''s entry for 1.0.0 gives its changes in none of the standard''s categories, where every entry, a published one included, holds them'
             'problem docs/decisions.md:31''s entry ''Forms are typed'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
@@ -10772,8 +10772,10 @@ Import-Module '$manifest' -Force
             'problem docs/decisions.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date'
             'problem docs/requests.md:12''s request 2 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
         )
-        # The documents check's problems and findings in the roadmap come once it's written, so -WhatIf leaves them out.
-        $expectedWorklist = $expectedDescribed + @(
+        # The documents check's problems and findings in the roadmap come once it's written, so -WhatIf names them as left out.
+        $unlisted = { param($name) "note $name`:1's documents-check problems aren't listed under -WhatIf, since the check reads the records as written: run Convert-RecordForm without -WhatIf, or on a copy, to list them" }
+        $expectedDescribed = @(& $unlisted 'CHANGELOG.md') + $expectedCommon + @(& $unlisted 'docs/roadmap.md')
+        $expectedWorklist = $expectedCommon + @(
             'problem docs/roadmap.md:15''s In progress gives item 4 with no Next step, for the session to fill'
             'problem docs/roadmap.md:21''s Next gives item 5 with no Expected outcome, for the session to fill'
             'finding docs/roadmap.md:21''s item 5, A page, links no design, plan, decision or request'
@@ -11033,6 +11035,9 @@ Import-Module '$manifest' -Force
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if ($roadmap -cne ($expected -join "`n")) { "the roadmap was converted to: $($roadmap -replace "`n", ' | ')" }
         if (($notes -join ' | ') -cne 'docs/roadmap.md:58''s Work details block of item 2 gives its proposal as Unknown, for the session to settle') { "the notes were: $($notes -join ' | ')" }
+        $headingLine = [array]::IndexOf([string[]] ($roadmap -split "`n"), '### 6. An old idea') + 1
+        $unnumbered = @($worklist | Where-Object { $_.Departure -like '*Work details give item 6,*' } | ForEach-Object Departure)
+        if ($unnumbered.Count -ne 1 -or -not $unnumbered[0].StartsWith("docs/roadmap.md:$headingLine's ")) { "the block no row numbers was named as: $($unnumbered -join ' | ')" }
     }
 
     'Convert-RecordForm reads every progress table in Progress, moving a later table''s released rows with the first''s, and keeps for the session a release with two total rows and one whose row''s number is in a Work table already' = {
@@ -11094,7 +11099,7 @@ Import-Module '$manifest' -Force
         if (($notes -join ' | ') -cne 'docs/roadmap.md:9 keeps a rejected proposal that links no decision, for the session to record in the decision record | docs/roadmap.md:10 keeps a rejected proposal that links no decision, for the session to record in the decision record | docs/roadmap.md:11 keeps a rejected proposal that links no decision, for the session to record in the decision record') { "the notes were: $($notes -join ' | ')" }
     }
 
-    'Convert-RecordForm carries a row''s comments with it, to its section and to its release''s Work table, and titles a block by a reference link''s label' = {
+    'Convert-RecordForm carries a row''s comments with it, to its section and to its release''s Work table, a link in a comment unpointed, and titles a block by a reference link''s label' = {
         $directory = Join-Path $scratch 'record-convert-comments'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -11102,7 +11107,7 @@ Import-Module '$manifest' -Force
         '## `1.0.0`', '', '*November 1, 2026*', '', '### Added features', '', '- **A form** is new.'
         & $write 'docs/roadmap.md' '# Roadmap', '', 'Work goes on.', '', '## Progress', '',
         '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
-        '| 1 | A form <!-- the first --> | | `1.0.0` | 1.0 h | ☑ Released |',
+        '| 1 | A form <!-- the first, as [c](proposals/c.md) says --> | | `1.0.0` | 1.0 h | ☑ Released |',
         '| 2 | [A list][list] | [The list design](proposals/list-design.md) | `1.1.0` | ~1 h | ☐ Next |',
         '| 3 | A tab <!-- from the old list --> | | `1.1.0` | ~1 h | ☐ Next |',
         '| 4 | A menu | | — | ~1 h | ☐ Later <!-- once the tab lands --> |', '',
@@ -11113,7 +11118,7 @@ Import-Module '$manifest' -Force
         $changelog = [System.IO.File]::ReadAllText((Join-Path $directory 'CHANGELOG.md'))
         $roadmap = [System.IO.File]::ReadAllText((Join-Path $directory 'docs/roadmap.md'))
         $expectedChangelog = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', '### Added features', '', '- **A list** is new.', '', '## `1.0.0`', '', '*November 1, 2026*', '',
-        '### Added features', '', '- **A form** is new.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 1 | A form <!-- the first --> | | 1.0 h |', '| | **Total** | | **1.0 h** |'
+        '### Added features', '', '- **A form** is new.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 1 | A form <!-- the first, as [c](proposals/c.md) says --> | | 1.0 h |', '| | **Total** | | **1.0 h** |'
         $expectedRoadmap = '# Roadmap', '', '## Progress', '', '**Current focus** Work goes on.', '', '[list]: https://example.com/list', '', '### In progress', '', '*None.*', '', '### Next', '', '| # | Work | Target | Expected outcome |', '| ---: | --- | --- | --- |',
         '| 2 | [A list][list] | `1.1.0` | |', '| 3 | A tab <!-- from the old list --> | `1.1.0` | |', '', '### Blocked', '', '*None.*', '', '## On dev', '', '*None.*', '', '## Outstanding work', '', '| # | Work | Area | Expected outcome |',
         '| ---: | --- | --- | --- |', '| 4 | A menu <!-- once the tab lands --> | | |', '', '## Work details', '', '<a id="work-2"></a>', '', '### 2. A list', '', '**References** [The list design](proposals/list-design.md)'
@@ -11121,6 +11126,26 @@ Import-Module '$manifest' -Force
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if ($changelog -cne ($expectedChangelog -join "`n")) { "the changelog was converted to: $($changelog -replace "`n", ' | ')" }
         if ($roadmap -cne ($expectedRoadmap -join "`n")) { "the roadmap was converted to: $($roadmap -replace "`n", ' | ')" }
+    }
+
+    'Convert-RecordForm gives no total where a row that stands for its whole release sits beside the release''s other rows, whose time it may count, and names it' = {
+        $directory = Join-Path $scratch 'record-convert-whole-beside'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md)', '', '## `1.0.0`', '', '*November 1, 2026*', '', '### Added features', '', '- **A form** is new.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', 'Work goes on.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+        '| 20 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 31.5 h | ☑ Released |', '| 21 | A form | `1.0.0` | 1 h | ☑ Released |', '| 22 | A list | `1.0.0` | 0.3 h | ☑ Released |'
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $changelog = [System.IO.File]::ReadAllText((Join-Path $directory 'CHANGELOG.md'))
+        $expected = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.0.0`', '', '*November 1, 2026*', '', '### Added features', '', '- **A form** is new.', '',
+        '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 20 | The changes `1.0.0` released | | 31.5 h |', '| 21 | A form | | 1 h |', '| 22 | A list | | 0.3 h |'
+        $notes = @($worklist | Where-Object { $_.Kind -ceq 'note' -and $_.Record -ceq 'CHANGELOG.md' } | ForEach-Object Departure)
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if ($changelog -cne ($expected -join "`n")) { "the changelog was converted to: $($changelog -replace "`n", ' | ')" }
+        if (($notes -join ' | ') -cne 'CHANGELOG.md:13''s Work table of 1.0.0 gives no total row, since row 20 stands for the whole release beside its other rows, whose time it may count too: the session gives the release''s total') { "the notes were: $($notes -join ' | ')" }
     }
 
     'Convert-RecordForm keeps a Rejected proposals section whose text lists no proposal, and names it for the session' = {
