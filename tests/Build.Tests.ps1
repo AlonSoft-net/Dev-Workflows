@@ -831,6 +831,44 @@ Start-Sleep -Seconds 60
         if ($left.Count -gt 0) { "the gate left $($left.Name -join ', ')" }
     }
 
+    'a gate whose process ends without its cleanup, as when its window closes, leaves none of its shares running' = {
+        # A share's console is its own on Windows alone, so elsewhere the gate's terminal reaches it.
+        if (-not $IsWindows) { return }
+
+        $path = New-BuildRepository -Name 'gate-ended'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        $started = Join-Path $path '.sandbox' 'modules-started'
+        # Modules' stand-in, its part's one share, names its PowerShell once it runs, and would outlive the case.
+        $undivided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{}')
+        $standIn = @'
+$started = Join-Path $PSScriptRoot '..' '.sandbox' 'modules-started'
+[System.IO.File]::WriteAllText("$started.new", "$PID")
+[System.IO.File]::Move("$started.new", $started)
+Start-Sleep -Seconds 120
+'@
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $undivided; 'tests/Modules.Tests.ps1' = $standIn }
+        $gate = Start-Build -Path $path
+        $share = $null
+
+        try {
+            # The deadlines only end a run that stalled.
+            $deadline = [datetime]::UtcNow.AddSeconds(50)
+            while (-not (Test-Path -LiteralPath $started) -and -not $gate.Process.HasExited -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+            if (Test-Path -LiteralPath $started) { $share = Get-Process -Id ([int][System.IO.File]::ReadAllText($started)) -ErrorAction Ignore }
+            # The gate's process alone is stopped, so none of its cleanup runs.
+            if (-not $gate.Process.HasExited) { $gate.Process.Kill() }
+            $stopped = $gate.Process.WaitForExit(10000) -and (-not $share -or $share.WaitForExit(10000))
+        }
+        finally {
+            if (-not $gate.Process.HasExited) { $gate.Process.Kill($true) }
+            if ($share -and -not $share.HasExited) { $share.Kill($true) }
+        }
+
+        if ($undivided -ceq $build) { 'the gate names no share of a part''s cases, so the case divides none' }
+        if (-not $share) { "Modules' stand-in didn't start: $(Read-BuildText -Build $gate)" }
+        elseif (-not $stopped) { 'a share was still running once the gate''s process had ended' }
+    }
+
     'a share that can''t start fails the gate, naming each share that didn''t start, and the gate removes its folder' = {
         $path = New-BuildRepository -Name 'unstarted'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))

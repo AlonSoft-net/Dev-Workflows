@@ -57,6 +57,25 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Supersedes:** in part, [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row):
   where the total row goes, which is its release's Work table in the changelog, as `| | **Total** | | **<hours>** |`.
 
+## A gate's shares end with the gate's process, and a share the gate stops runs none of its own cleanup
+
+*December 27, 2026 · Decided by the session, on the review of the gate's shares · Accepted · In force*
+
+- **Decision:** on Windows, each share of the gate runs on a console of its own, without a window, and in a job the
+  gate's process holds, which the system stops with every process in it once the gate's process ends. A share still
+  running when the gate is stopped has three seconds to end, and is then stopped with every process it started,
+  running none of its own cleanup. The scratch its cases made stays in `.sandbox/tmp`, for the cleanup to remove.
+- **Why:** one console's code page is every process's on it, so a share whose cases set one changed what a share
+  beside it read, and a check failed for no bug. On a console of its own, a share gets neither the gate's
+  interruption nor its window's close, so the job binds it to the gate's process however that ends. An interruption
+  is rare, and what it leaves is what the cleanup removes.
+- **Alternatives:**
+  - one console for every share, with the cases leaving its code page alone, which the tooling's modules set too,
+    around their native commands;
+  - telling each share to stop through a file or an event it watches, so its cleanup runs, a mechanism of its own for
+    a rare case;
+  - a scratch folder for each share that the gate removes, which every test file would take from the gate.
+
 ## The roadmap's conversion reads each old row by the section its state gives, and leaves the rest to the session
 
 *December 27, 2026 · Decided by the session building the roadmap's form · Accepted · In force*
@@ -5489,6 +5508,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [A gate's shares end with the gate's process, and a share the gate stops runs none of its own cleanup](#a-gates-shares-end-with-the-gates-process-and-a-share-the-gate-stops-runs-none-of-its-own-cleanup)
 - [Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`](#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
 - [The gate within two minutes is reached by reducing the gate's total cost, in `1.0.0-rc.7`](#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
 - [Workflows are linted by actionlint, and a link's problem names its line, in `1.0.0-rc.7`](#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7)

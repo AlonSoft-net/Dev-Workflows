@@ -1252,7 +1252,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
   parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. On
   Windows, each of these PowerShells has a console of its own, without a window, so a code page one part's cases set
-  reaches no other part's native commands. A part
+  reaches no other part's native commands, and runs in a job the gate's process holds, so the system stops it, with
+  every process it started, once the gate's process ends, however it ends. A part
   whose cases would be the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the
   cases of each share by patterns of their names, and one more share runs the part's other cases. `build.ps1` names
   each group of the full tier, a set of its cases that read the same inputs, with its part and its shares by the same
@@ -1267,7 +1268,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     is a problem, in either gate, named once;
   - a gate stopped while its shares run, as by an interruption or a failure of its own, gives each share three seconds
     to end, stops the rest with every process they started, and writes what each part not yet written ran, naming
-    each share it stopped and each one it hadn't started;
+    each share it stopped and each one it hadn't started. On Windows an interruption reaches the gate's console alone,
+    so a share it stops runs none of its own cleanup, and the scratch its cases made stays in `.sandbox/tmp` for the
+    cleanup;
   - `-Part` works as it does with the parts run in turn. A part divided keeps its reach, since its cases stay in its
     one file, and the divided parts' files reach the gate's own cases too, which read them.
 - **Its affected set is its check map's,** [`.config/checks.json`](.config/checks.json), of one check. `Gate` is the

@@ -251,6 +251,58 @@ $stopGrace = [TimeSpan]::FromSeconds(3)
 $work = Join-Path $root '.sandbox' 'tmp' "gate-$([guid]::NewGuid().ToString('N'))"
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 
+# On Windows, makes the job each share's PowerShell runs in, which the gate's process alone holds, so the system stops
+# every process in it once the gate's process ends, however it ends: a share's console is its own, so the gate's
+# console closing doesn't reach it. Fails, naming why, where the system makes no such job. Elsewhere a share is on the
+# gate's terminal, and it makes none.
+function New-ShareJob {
+    if (-not $IsWindows) { return $null }
+
+    # The calls are defined through the runtime's own emitter, which compiles nothing.
+    $name = [System.Reflection.AssemblyName]::new("DevWorkflowsGate$([guid]::NewGuid().ToString('N'))")
+    $assembly = [System.Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly($name, [System.Reflection.Emit.AssemblyBuilderAccess]::Run)
+    $type = $assembly.DefineDynamicModule($name.Name).DefineType('DevWorkflows.GateJob', [System.Reflection.TypeAttributes]'Public, Class, Sealed, Abstract')
+    $import = [System.Runtime.InteropServices.DllImportAttribute]
+    $fields = [System.Reflection.FieldInfo[]] @($import.GetField('SetLastError'), $import.GetField('CharSet'), $import.GetField('EntryPoint'))
+    $calls = [ordered]@{
+        CreateJobObjectW         = [IntPtr], @([IntPtr], [string])
+        SetInformationJobObject  = [bool], @([IntPtr], [int], [byte[]], [uint32])
+        AssignProcessToJobObject = [bool], @([IntPtr], [IntPtr])
+        CloseHandle              = [bool], @([IntPtr])
+    }
+
+    foreach ($call in $calls.GetEnumerator()) {
+        $method = $type.DefineMethod($call.Key, [System.Reflection.MethodAttributes]'Public, Static, PinvokeImpl', $call.Value[0], [type[]] $call.Value[1])
+        $method.SetImplementationFlags([System.Reflection.MethodImplAttributes]::PreserveSig)
+        $method.SetCustomAttribute([System.Reflection.Emit.CustomAttributeBuilder]::new($import.GetConstructor(@([string])), @('kernel32.dll'), $fields, [object[]] @($true, [System.Runtime.InteropServices.CharSet]::Unicode, $call.Key)))
+    }
+
+    $native = $type.CreateType()
+    $handle = $native::CreateJobObjectW([IntPtr]::Zero, [NullString]::Value)
+
+    if ($handle -eq [IntPtr]::Zero) {
+        throw "The gate couldn't make the job its shares run in: $(Get-NativeError)"
+    }
+
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, whose limit flags, after its two time limits, are
+    # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
+    $limits = [byte[]]::new($(if ([IntPtr]::Size -eq 8) { 144 } else { 112 }))
+    [System.BitConverter]::GetBytes([uint32] 0x2000).CopyTo($limits, 16)
+
+    if (-not $native::SetInformationJobObject($handle, 9, $limits, [uint32] $limits.Length)) {
+        $reason = Get-NativeError
+        $null = $native::CloseHandle($handle)
+        throw "The gate couldn't have the job its shares run in stop them as the gate ends: $reason"
+    }
+
+    [pscustomobject]@{ Native = $native; Handle = $handle }
+}
+
+# The last error a native call gave, as the system names it.
+function Get-NativeError {
+    [System.ComponentModel.Win32Exception]::new([System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()).Message
+}
+
 # Starts a share of a part's cases in a PowerShell of its own, which writes their problems as JSON to a file. Its output
 # and errors are copied to files as they come, so what it wrote can be read however it ends.
 function Start-GateShare {
@@ -298,6 +350,15 @@ function Start-GateShare {
     $Share.Errors = $Share.Process.StandardError.BaseStream.CopyToAsync($Share.ErrorsStream)
     $Share.Exited = $Share.Process.WaitForExitAsync()
     $running.Add($Share)
+
+    # The share joins the gate's job, so it ends with the gate's process.
+    if ($shareJob) {
+        $native = $shareJob.Native
+
+        if (-not $native::AssignProcessToJobObject($shareJob.Handle, $Share.Process.Handle)) {
+            throw "The $($Share.Part) part's PowerShell$($Share.Label) couldn't join the job that stops it as the gate ends: $(Get-NativeError)"
+        }
+    }
 }
 
 # Reads what a share has written so far, its output and then its errors.
@@ -369,6 +430,7 @@ function Write-GatePart {
     $partProblems[$Name] = @($found)
 }
 
+$shareJob = New-ShareJob
 $null = New-Item -ItemType Directory -Force -Path $work
 $written = 0
 $completed = $false
@@ -471,8 +533,9 @@ finally {
     $unfinished = @(foreach ($share in $started) { if (-not $share.Ended) { $share } })
     $unstopped = [System.Collections.Generic.List[string]]::new()
     # A share still running, as when the gate is interrupted, has a moment to end on its own, and is then stopped with
-    # every process it started. An interruption doesn't reach it, since its console is its own. Its output then has a
-    # moment to close.
+    # every process it started. An interruption doesn't reach it, since its console is its own, so it runs none of its
+    # own cleanup, and the scratch its cases made stays in .sandbox/tmp for the cleanup. Its output then has a moment
+    # to close.
     $graceClock = [System.Diagnostics.Stopwatch]::StartNew()
 
     while ($unfinished.Where({ -not $_.Process.HasExited }).Count -gt 0 -and $graceClock.Elapsed -lt $stopGrace) {
@@ -535,6 +598,15 @@ finally {
 
     foreach ($share in $started) {
         $share.Process.Dispose()
+    }
+
+    # Closing the job stops every process left in it, as one a share's cases started that outlived the share.
+    if ($shareJob) {
+        $native = $shareJob.Native
+
+        if (-not $native::CloseHandle($shareJob.Handle)) {
+            $unstopped.Add("The gate couldn't close the job its shares ran in: $([System.ComponentModel.Win32Exception]::new([System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()).Message)")
+        }
     }
 
     try {
