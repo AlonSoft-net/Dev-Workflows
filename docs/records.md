@@ -160,19 +160,23 @@ project takes `1.0.0-rc.7`, in a commit of its own before its take. The tooling'
 mechanical part of the change, layout and labels alone, verifies that every entry's words stay and returns what's
 left for the session's hand.
 
-**Every proposal sits in `docs/proposals/` from `1.0.0-rc.7` on,** and the roadmap's progress table links each row's
-proposals. A project that keeps `docs/accepted/` or `docs/rejected/` moves them in the same commit before its take.
-`Convert-RecordForm` moves each file of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to
-`docs/proposals/rejected/`, with every link to them, and gives the progress table its Proposal column, each cell
-empty. The session then:
+**Every proposal sits in `docs/proposals/`, and the roadmap takes [its sections](#the-roadmap), from `1.0.0-rc.7`
+on.** A project makes both changes in the same commit before its take. `Convert-RecordForm` moves each proposal of
+`docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/`, with every link to them.
+It moves each roadmap row to the section its status gives, each released row to its changelog entry's Work table,
+and each explanation to Work details, as
+[the record form design](proposals/record-form-design.md#the-roadmap-of-100-rc7) sets out, and leaves each cell
+only the session can fill empty, on its worklist. The session then:
 
 1. resolves each proposal the converter left because its new path holds one already: a change proposed under the
    approved document's name takes the name `<subject>-<change>-proposal.md`, so the approved document keeps its
    name, and `Convert-RecordForm` runs again and moves it;
-2. links each row's proposals from the decisions that link them and the changelog items for its work, and links from
-   the roadmap each proposal no row builds, under Proposed, Needs a decision or Deferred;
-3. marks *Unknown* each cell the records don't settle, and puts the question under Needs a decision, linking the
-   proposal, for the maintainer. An approval or an implementation is never inferred.
+2. fills each cell the converter left empty from the records: each item's next step, expected outcome, area or what
+   unblocks it, its Work details' Goal, Scope, Done when and References, and each released item's proposal;
+3. settles each state its records give, and leaves *Unknown.* only what they don't, its question under Needs a
+   decision for the maintainer. An approval or an implementation is never inferred;
+4. groups the deferred work that shares its reason and its condition, and links from the roadmap each proposal no
+   item builds, under Proposed, Needs a decision or Deferred.
 
 ### Where each document lives
 
@@ -193,8 +197,8 @@ repeats it:
 | --- | --- |
 | The proposal | What's proposed: its design, its requirements and its constraints |
 | [The decision record](#what-outlives-a-session) | Whether it was approved or rejected, when, by whom and why |
-| [The roadmap](#the-roadmap) | Its implementation: each row that builds it, the row's status and the version it goes in |
-| [The changelog](#the-changelog) | What each release delivered |
+| [The roadmap](#the-roadmap) | Its implementation still to release: each item that builds it, its state and its target |
+| [The changelog](#the-changelog) | What each release delivered: each item it released, with its proposal and its model time |
 
 - **A directory is made only once a document needs it,** and no other sits under `docs/`. A document is a file
   directly in its directory. A proposal of several files keeps them in one folder named by its subject, in
@@ -237,10 +241,14 @@ Every proposal stays traceable through the records, so a reader finds what was a
 open and which versions delivered it:
 
 - **Each decision that approves or rejects a proposal links it,** where the proposal is kept.
-- **The roadmap links every proposal outside `docs/proposals/rejected/`,** from the change that writes it.
-- **Each progress row whose work a proposal sets out links it** in the row's Proposal cell, and keeps the link once the
-  work is released. A proposal built across several releases is linked from the row of each.
-- **Each released row's work links its changelog entry,** as [The roadmap](#the-roadmap) sets out.
+- **The roadmap or the changelog links every proposal outside `docs/proposals/rejected/`,** from the change that
+  writes it: the roadmap under Proposed, Needs a decision or Deferred, or from the Work details of the item that
+  builds it, and the changelog's Work table once its work is released.
+- **An item whose work a proposal sets out has Work details,** whose References link the proposal, and its row in the
+  changelog's Work table keeps the link once the work is released. A proposal built across several releases is
+  linked from the Work row of each.
+- **A released item keeps its number in its release's Work table,** which joins the item to the release that
+  delivered it.
 
 ### The README
 
@@ -260,59 +268,68 @@ Each fact has one home. A second document names the item and links to it.
 
 ### The roadmap
 
-The roadmap is the maintainer's starting point, and the one document that tracks progress. It opens with a header
-line, linking the latest published release, the current development entry, the changelog, the decision record and the
-requests, and an application's deployment record. One to three sentences follow: where the project stands, what's
-live and what's in focus. It then holds seven sections, at the second level, in this order and nothing else at that
-level. Each holds its table, its fields as columns in this order, or *None* where the project established there's
-nothing. During a migration, an unknown is marked *Unknown*, as a row's status or in place of a section's table, for
-the maintainer to settle. A row of unknown status is open, so The work explains it.
+The roadmap is the maintainer's starting point, and the one document that tracks the work still to release. Its first
+screen says where the project stands, what's being worked on, what's next and what's preventing progress, and it
+grows more detailed further down. It holds seven sections, at the second level, in this order and nothing else at that
+level, the same in every project:
 
-| Section | Holds | Fields |
+| Section | Holds | Columns |
 | --- | --- | --- |
-| Progress | Every piece of agreed work, done and open, the done work first | # · Work · Proposal · Release · Model time · Status |
-| Needs a decision | An open question the maintainer can answer | Question · Recommendation · What it affects |
-| The work | A heading for each open row of Progress, its number and its name, as `### 32. Records readable at size` | Two or three sentences: what it delivers, where it stands or what blocks it, and its links |
-| Outstanding work | A known gap the project agreed to close | Gap · What closes it · Dependency |
-| Proposed | An idea still being considered | The problem it would solve, and the question to settle |
-| Deferred | Work deliberately paused | Work · Why it waits · Reconsider when |
-| Rejected proposals | A short index of the proposals declined | A link to the decision that says why |
+| Progress | Where the project stands, and the open work in progress, next and blocked | Its two lines, then its three tables |
+| Needs a decision | An open question the maintainer can answer | Question · Recommendation · Affects |
+| On dev | Work done on `dev`, in no published release yet | # · Change · Target · Model time |
+| Outstanding work | Approved work that isn't selected for Next | # · Work · Area · Expected outcome |
+| Work details | A block for an item that needs more than its row | Goal, Scope, Done when and References |
+| Proposed | An idea awaiting approval | Proposal · Expected benefit |
+| Deferred | Work deliberately set aside | Work · Why it waits · Revisit when |
 
-A status is a mark and a word, or *Unknown* during a migration:
+Progress opens with two lines, *No release yet* in place of the latest release before a project's first:
 
-| Status | Means |
-| --- | --- |
-| ☑ Released | Done, in a published release |
-| ☑ On dev | Done on `dev`, in no published release yet |
-| ◐ Designing | The approach is being worked out, and the design still needs approval |
-| ◐ Awaiting approval | A proposal is ready for an answer, its question under Needs a decision |
-| ◐ Implementing | Work on the approved scope has started |
-| ◐ Verifying | The implementation is ready for its remaining checks, review or consumer testing |
-| ☐ Next | Agreed, and next in the queue |
-| ☐ Later | Agreed, with no immediate place in the queue |
-| *Unknown* | A migration found no record of the state, for the maintainer to settle |
+```markdown
+**Latest release** [`<version>`](../CHANGELOG.md#<anchor>) · **[On dev](#on-dev)** `<version>`
 
-- **A row's number is kept for good and never reused,** so a link to it stays valid. Its work links the changelog
-  entry once it's released.
-- **A row's Proposal links each proposal that sets out its work,** in `docs/proposals/`: the proposal its decision
-  approved, and each one the changelog's item for its work links. The link stays once the work is released. A row
-  whose work no proposal sets out leaves the cell empty, and a migration marks *Unknown* a cell the records don't
-  settle.
-- ***· Blocked* follows a status of work not done,** as *◐ Implementing · Blocked* does, never *Unknown*, and its
-  explanation names the condition that unblocks it. A decision that affects one piece of work blocks no other.
-- **Model time is measured once the work is done,** through the tooling's `Measure-WorkTime` over the work's commits,
-  and estimated before as a range from comparable rows, such as *~3–6 h*. A project may keep a *Person estimate*
-  column between Release and Model time, filled only where the estimate was made before the work started.
-- **A group's rows may close with a subtotal row,** its first cell in bold naming the group, such as a release, and
-  its time cell the group's total, with no number and no status. Work done before a project adopts the table may take
-  one row to a release.
-- **A row that's done loses its heading in The work** in the change that marks it done. The detail lives in the
-  documents its explanation links.
+**Current focus** <One sentence about the current goal.>
+```
+
+Its three tables follow, each under a third-level heading, in this order:
+
+| Table | Holds | Columns |
+| --- | --- | --- |
+| In progress | Work actively moving | # · Work · Target · Stage · Next step |
+| Next | Work selected to start next | # · Work · Target · Expected outcome |
+| Blocked | Work that can't move until something happens | # · Work · Target · Paused at · What unblocks it |
+
+Stage is Designing, Awaiting approval, Implementing or Verifying. Paused at is the stage the work resumes at: one of
+those, Next, or Outstanding.
+
+- **Each item has one row,** in the section that gives its state, and the row moves as its state changes. No column
+  repeats the state its section gives, and Stage refines it.
+- **An item's number is kept for good,** never reused or renumbered as its row moves or the work is reordered, and the
+  changelog keeps it once the work is released. New work takes the next number after the highest the roadmap and the
+  changelog give.
+- **Priority orders each table,** the next to start first. A number is for reference.
+- **Target is the release the work is meant for,** or — where none is assigned. **Model time** is measured once the
+  work is done, through the tooling's `Measure-WorkTime` over the work's commits, or — where no measurement is
+  available. A dash never means zero.
+- **A cell is short.** Simple work fits its row. An item that needs more links its title to its block in Work details,
+  `[<Title>](#work-<number>)`.
+- **A Work details block** opens with `<a id="work-<number>"></a>` and `### <number>. <Title>`, its row's number and
+  title. Its fields are among **Goal**, **Scope**, **Done when**, a list of observable results, and **References**, in
+  that order. An open item's block gives Goal, Scope and Done when, and an item on dev may give References alone. A
+  project's own subsections and tables may follow Scope. References link the proposal that sets out the work and its
+  decisions and requests. The row keeps the state and the target, and the block goes once the work is released.
+- **Work deferred for one reason is one row:** related work that shares its reason and its condition is grouped, the
+  identifiers of its parts kept with its title, so no reason is repeated.
+- **An empty table reads *None.*,** and *Unknown.* is kept for what's genuinely unconfirmed, as a migration leaves it for
+  the maintainer to settle. An item whose state a migration couldn't settle is under Blocked, paused at *Unknown.*,
+  until the maintainer settles it.
+- **Released work leaves the roadmap.** As a release is published, each of its rows in On dev moves to its changelog
+  entry's Work table, with its number, its outcome, its proposal and its model time, and its Work details go.
+- **A rejected proposal leaves the roadmap.** The decision record keeps the decision, linking the proposal where it's
+  kept in `docs/proposals/rejected/`.
 - **An open decision carries a recommendation,** and an approval is never inferred from a proposed target.
-- **Later means the project intends the work,** Deferred that something must change before it's revisited, and
-  Rejected closes the proposal. A new decision can reopen a rejected one, linking back to it. Only a declined proposal
-  a maintainer might look for is indexed: an alternative to an accepted feature stays in its decision's entry.
-- **A large product links its catalog from the header,** which keeps the detailed inventory of what's available.
+- **Outstanding work is approved work with no place in Next,** Deferred is work that waits for something to change, and
+  a rejection closes a proposal. A new decision can reopen a rejected one, linking back to it.
 - **`dev` shows each row's start and end as it happens,** while several agents' work waits on an integration branch:
   the primary session commits it to `dev`, and agents never change the roadmap, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
@@ -353,23 +370,31 @@ A change is a bullet of its own, the highest-impact fixes first, opening with a 
 `- **The affected usage** what changes`. A breaking change gives its migration as its sub-item,
 `  - **Migration** — the steps`.
 
+**A published entry ends with its Work,** a third-level section after its categories, which keeps each roadmap item
+the release delivered. Its table's columns are # · Work · Proposal · Model time, one row to an item, in the order of
+their numbers, and a total row closes it, `| | **Total** | | **<hours>** |`. Work is the item's outcome, Proposal links
+each proposal that set out the work, empty where none did, or reads *Unknown* where a migration's records don't settle
+it, and Model time is the measured time, or — where no measurement is available. The rows move from the roadmap's On
+dev as the release is published.
+
 ### How the records change together
 
 Each event changes the records it reaches in the same change:
 
 | Event | Changes |
 | --- | --- |
-| An idea is raised | Its outcome goes under Proposed, linking its proposal where one is written. A decision it needs now goes under Needs a decision, with its recommendation |
-| Work is agreed, before it starts | It takes a row in Progress, as ☐ Next or ☐ Later, linking its proposal where one sets out the work, with its explanation under The work, and a decision a later session must keep is recorded |
-| Design begins | Its row reads ◐ Designing, then ◐ Awaiting approval once its question is under Needs a decision |
-| A design is approved | The decision is recorded, linking the design, which stays in `docs/proposals/`, and the design and its plan are written before building. Its row's Proposal links them. Work scheduled for later reads ☐ Later, its explanation linking the design |
-| Work starts | Its row reads ◐ Implementing |
-| A step lands | The plan marks it, and a change a consumer can notice joins the unreleased entry. The row's status stays until the work ends |
-| Building and its checks finish | The row reads ☑ On dev, with its measured model time, and loses its explanation. A finished plan retires, its reasoning and its open gaps moved first |
+| An idea is raised | It goes under Proposed, linking its proposal where one is written. A decision it needs now goes under Needs a decision, with its recommendation |
+| Work is agreed, before it starts | It takes a row under Next or Outstanding work, with Work details where its row isn't enough, linking its proposal where one sets out the work, and a decision a later session must keep is recorded |
+| Design begins | Its row moves to In progress, at the stage Designing, then Awaiting approval once its question is under Needs a decision |
+| A design is approved | The decision is recorded, linking the design, which stays in `docs/proposals/`, and the design and its plan are written before building. The item's Work details link them. Work scheduled for later goes under Outstanding work |
+| Work starts | Its row is under In progress, at the stage Implementing, with its next step |
+| A step lands | The plan marks it, and a change a consumer can notice joins the unreleased entry. The row's next step moves on |
+| Work is blocked | Its row moves to Blocked, paused at its stage, naming what unblocks it, and moves back once it's unblocked |
+| Building and its checks finish | The row moves to On dev, with its measured model time. A finished plan retires, its reasoning and its open gaps moved first |
 | A candidate enters the release | The candidate command dates the changelog's entry as the release's first candidate is cut. A date alone doesn't prove publication |
-| A release is published | Its rows read ☑ Released, linking its changelog entry, the requests it answers are closed, and the header names it. An application's deployment is recorded when it happens |
-| Work is deferred | It moves to Deferred, with its reason and its trigger, linking its proposal, and a row it held leaves Progress, its number unused. What already shipped is kept |
-| A proposal is rejected | The decision is recorded, linking the proposal where it's kept in `docs/proposals/rejected/`, and the proposal leaves the planned work for Rejected proposals |
+| A release is published | Its rows leave On dev for the entry's Work table, with their proposals, and their Work details go. The requests it answers are closed, and Progress names it the latest release. An application's deployment is recorded when it happens |
+| Work is deferred | Its row moves to Deferred, grouped with work that waits for the same reason, keeping its number with its title and linking its proposal. What already shipped is kept |
+| A proposal is rejected | The decision is recorded, linking the proposal where it's kept in `docs/proposals/rejected/`, and the proposal leaves the roadmap |
 | A decision changes | The old entry's line reads superseded, the two entries link each other, and the document that states the rule changes |
 
 ### The other documents
@@ -401,16 +426,19 @@ code and comments, so a fenced example never counts:
 
 - each document's place and filename, and that a plan has a design of its subject;
 - the README's four links, and that `docs/features-status.md` is gone where the roadmap holds what it held;
-- the roadmap's sections, in order, the columns of each section's first table, the progress table's statuses and
-  numbers, each row's Proposal, which links proposals in `docs/proposals/`, reads *Unknown* or is empty, an
-  explanation under The work for each open row and none for another, and each deferral's reason and trigger;
+- the roadmap's sections, in order, Progress's two lines and its three tables, each table's columns or *None.* or
+  *Unknown.*, each item's number used once across the roadmap and the changelog's Work tables, each Stage and Paused
+  at from the list, each cell the session fills filled, each Work details block for an item that isn't released,
+  under its anchor and its row's number and title, with its Goal, Scope, Done when and References, an On dev row
+  for no published release, and each deferral's reason and condition;
 - the changelog's entries: at least one headed by its version, the unreleased entry, the one that reads
   *Unreleased*, written in categories, and each entry that uses a category holding the categories in order, none
-  empty, with each breaking change's migration;
+  empty, with each breaking change's migration, and each Work table's columns, its numbers, each Proposal, which links
+  proposals in `docs/proposals/`, reads *Unknown* or is empty, and its total row;
 - the five records' form, every entry included, each problem naming the record's line: each record's navigation
   line, the README's paragraph and its First use, Example and Project sections, each changelog entry's date line,
   categories, bold leads and migration sub-items, each decision's status line and fields, each request's heading,
-  status line and fields, and the roadmap's done rows first and each released version's total row, as
+  status line and fields, and the roadmap's form, as
   [the record form design](proposals/record-form-design.md#the-form-of-each-record) sets out;
 - the requests, `docs/requests.md`, and no `REQUESTS.md` at the root;
 - the decision record, `docs/decisions.md`, and no `DECISIONS.md` at the root, which holds each decided document's
@@ -419,7 +447,8 @@ code and comments, so a fenced example never counts:
   identifiers and headings unique, and appear once in its index where it has one;
 - the decision record's shape: no decision held as a table's row, and an index where it holds over 50 entries or
   64 KB;
-- no table cell in the decision record or the roadmap over 400 characters of plain text;
+- no table cell in the decision record, the roadmap or the changelog's Work tables over 400 characters of plain
+  text;
 - no template placeholder, text in double braces, left outside `docs/templates/`. A workflow's expression, `${{ }}`,
   is none.
 
@@ -430,17 +459,17 @@ alone. It reads the Markdown documents alone, so it names a folder under `docs/`
 A proposal its records don't trace is named apart, as unrecorded, so the maintainer can decide it:
 
 - a rejected proposal that no decision links;
-- the proposal of a row that reads ◐ Implementing, ◐ Verifying, ☑ On dev or ☑ Released, where no decision links it;
-- a proposal outside `docs/proposals/rejected/` that nothing in the roadmap links.
+- a proposal of an item at the stage Implementing or Verifying, on dev or released, where no decision links it;
+- a proposal outside `docs/proposals/rejected/` that neither the roadmap nor a changelog's Work table links.
 
 A link to any file of a proposal's own folder counts for the folder. A problem or an unrecorded proposal fails the
 check. A pass says the records have their shape. Whether a migration is
 right, a recommendation useful or a trigger real is a review's question.
 
 The check also reports advisory findings, where a reader may struggle: a large document with few headings, finished
-work in an active section, an active item without a link, a long explanation, and in the roadmap an opening over
-three sentences, a row whose work names its release, a row or a row's proposal left *Unknown*, and done rows that all
-give one model time. A finding never fails the check, as
+work in an active section, an active item without a link, a long Work details block, and in the roadmap a current
+focus over one sentence, an item or a released item's proposal left *Unknown*, deferred rows that repeat another's
+reason and condition, and released items that all give one model time. A finding never fails the check, as
 [Advisory findings](proposals/readable-records-design.md#advisory-findings) sets out.
 
 ## The writing standard

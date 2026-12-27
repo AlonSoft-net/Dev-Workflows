@@ -1,58 +1,110 @@
 # Roadmap
 
-**Latest release** [{{published version}}]({{release link}}) · **On dev** [{{development version}}](../CHANGELOG.md) · [Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)
-
-<!-- For an application, link to the deployment record. For a new project use “No release yet”. Keep every heading, in order, and use “None.” for a known empty section. -->
-
-{{One to three sentences: where the project stands, what's live, and what's in focus, each linking the row it names.}}
-
 ## Progress
 
-<!-- A row for each piece of agreed work, done first. A number is kept for good. Proposal: a link to each proposal in docs/proposals that sets out the work, kept once the work is released, empty where none does, or *Unknown* where a migration's records don't settle it. Model time: measured with Measure-WorkTime once done, a range such as ~3–6 h before. Status: ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with “ · Blocked” after work not done, or *Unknown* where a migration finds no record of the state. A Person estimate column may follow Release, filled only where the estimate was made before the work started. -->
+**Latest release** [`{{latest release}}`](../CHANGELOG.md#{{release-anchor}}) · **[On dev](#on-dev)** `{{development version}}`
 
-| # | Work | Proposal | Release | Model time | Status |
-| --- | --- | --- | --- | --- | --- |
-| {{1}} | [{{Outcome}}](../CHANGELOG.md#{{release-anchor}}) | [{{Its design}}](proposals/{{subject}}-design.md) | {{Version}} | {{Measured hours}} | ☑ Released |
-| **{{Version}}** | | | | **{{Total hours}}** | |
-| {{2}} | {{Outcome}} | [{{Its design}}](proposals/{{subject}}-design.md) | {{Version}} | {{~Estimated range}} | ◐ Implementing |
-| {{3}} | {{Outcome}} | | {{Version}} | {{~Estimated range}} | ☐ Next |
+**Current focus** {{One sentence about the current goal.}}
+
+<!--
+Keep Progress first, and the same headings, in this order, in every project.
+Keep one row for each item, in the section that gives its state. Move it between sections without changing its number.
+A new item takes the next number after the highest the roadmap and the changelog give.
+Order each table by priority, the next to start first. A number is for reference.
+Target is the intended release. Use — for an unassigned target or a measurement that isn't available, never for zero.
+Replace an empty table with *None.* Use *Unknown.* only where the contents are unconfirmed.
+Link a title to Work details only where the reader needs more than its row. Simple work fits its row.
+For a new project, write “No release yet” in place of the latest release.
+-->
+
+### In progress
+
+<!-- Only work that is actively moving. Stage is Designing, Awaiting approval, Implementing or Verifying. -->
+
+| # | Work | Target | Stage | Next step |
+| ---: | --- | --- | --- | --- |
+| {{id}} | [{{Title}}](#work-{{id}}) | `{{version}}` | {{Stage}} | {{The next concrete action}} |
+
+### Next
+
+<!-- Work selected to start next, the first to start first. A target can be unassigned. -->
+
+| # | Work | Target | Expected outcome |
+| ---: | --- | --- | --- |
+| {{id}} | {{Title}} | — | {{What will change for the user or the project}} |
+
+### Blocked
+
+<!-- Move the row here from its section, and keep the stage it resumes at: Designing, Awaiting approval, Implementing,
+Verifying, Next or Outstanding. A row whose state a migration couldn't settle is paused at *Unknown.* -->
+
+| # | Work | Target | Paused at | What unblocks it |
+| ---: | --- | --- | --- | --- |
+| {{id}} | {{Title}} | `{{version}}` | {{Stage}} | {{The specific event, action or decision it needs}} |
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
+<!-- One row for each open question, with its recommendation. Refer to the items it affects by number, as #12. Keep
+ideas under Proposed. -->
+
+| Question | Recommendation | Affects |
 | --- | --- | --- |
-| {{Question the maintainer can answer}} | {{Recommended answer and brief reason}} | [{{Affected outcome}}]({{record link}}) |
+| {{What needs deciding?}} | {{The recommended answer and its reason}} | {{Item numbers, an area or a release}} |
 
-## The work
+## On dev
 
-<!-- A heading for each row that isn't done, its number and its name. Two or three sentences: what it delivers, where it stands or what blocks it, and its links. Remove the heading when the row is done. -->
+<!-- Work done on dev, in no published release yet, with its model time from Measure-WorkTime. As the release is
+published, move each of its rows to the changelog entry's Work table, with its number, its outcome, its proposal and its
+model time, and remove its Work details. -->
 
-### {{2}}. {{Outcome}}
-
-{{What it delivers. Where it stands, or the condition that unblocks it.}} [{{Design or plan}}]({{link}})
-
-### {{3}}. {{Outcome}}
-
-{{What it delivers, and what it waits for.}} [{{Decision or request}}]({{link}})
+| # | Change | Target | Model time |
+| ---: | --- | --- | ---: |
+| {{id}} | {{The completed change}} | `{{version}}` | {{hours}} h |
 
 ## Outstanding work
 
-| Gap | What closes it | Dependency |
-| --- | --- | --- |
-| {{Approved gap}} | {{Observable result that will close it}} | {{Prerequisite or None}} |
+<!-- Approved work that isn't selected for Next. No release is promised. -->
+
+| # | Work | Area | Expected outcome |
+| ---: | --- | --- | --- |
+| {{id}} | {{Title}} | {{Area}} | {{What completing it will achieve}} |
+
+## Work details
+
+<!-- A block only for an item that needs more than its row, numbered and named as its row. Keep the anchor when the
+title changes, and leave the state and the target to the row. An open item's block gives Goal, Scope and Done when,
+and an item on dev may give References alone. A project's own subsections or tables may follow Scope. References
+link the proposal that sets out the work, and its decisions and requests. -->
+
+<a id="work-{{id}}"></a>
+
+### {{id}}. {{Title}}
+
+**Goal** {{Why the work matters.}}
+
+**Scope** {{What changes, and its important limits.}}
+
+**Done when**
+
+- {{An observable result}}
+- {{Another result, or a specific verification}}
+
+**References** [{{The proposal}}](proposals/{{subject}}-design.md) · [{{A decision}}](decisions.md#{{decision-anchor}})
 
 ## Proposed
 
-- **{{Idea}}** — {{Problem it would solve.}} {{Question still to settle?}}
+<!-- Ideas awaiting approval. Link the title to the proposal where one is written. Move approved work to its section,
+and a rejected proposal out of the roadmap: the decision record keeps it. -->
+
+| Proposal | Expected benefit |
+| --- | --- |
+| [{{Proposal title}}](proposals/{{subject}}-proposal.md) | {{The problem it would solve, or the opportunity it would create}} |
 
 ## Deferred
 
-| Work | Why it waits | Reconsider when |
+<!-- Work deliberately set aside. Keep the identifiers of its parts with its title. Group related work that shares its
+reason and its condition in one row. -->
+
+| Work | Why it waits | Revisit when |
 | --- | --- | --- |
-| [{{Outcome}}]({{decision or request link}}) | {{Specific reason}} | {{Observable trigger}} |
-
-## Rejected proposals
-
-<!-- Links only. The full rationale belongs in the decision record. -->
-
-- [{{Declined proposal}}](decisions.md#{{decision-anchor}})
+| {{Title}} · {{identifiers}} | {{The reason it waits}} | {{A specific milestone, date or condition}} |

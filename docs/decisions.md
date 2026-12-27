@@ -25,6 +25,38 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`
+
+*December 27, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** every project's roadmap takes the maintainer's template, as [Records](records.md#the-roadmap) and
+  [the readable records design](proposals/readable-records-design.md#the-roadmap) set out:
+  - Progress comes first: the latest release, the version on `dev` and the current focus, then the work in
+    progress, next and blocked. Needs a decision, On dev, Outstanding work, Work details, Proposed and Deferred
+    follow, each more detailed than the one before.
+  - Each item has one row, in the section that gives its state, with no status column. Its number is kept for good,
+    priority orders each table, and Work details are optional, simple work fitting its row.
+  - Related deferred work that shares its reason and its condition is one row. An empty section reads *None.*, and
+    *Unknown.* is kept for what's genuinely unconfirmed.
+  - Released work leaves the roadmap for its changelog entry, which keeps its number, its outcome and its model time.
+    A rejected proposal leaves it too, the decision record keeping it.
+  - Every project keeps the same structure, with no setting. It's a breaking change in `1.0.0-rc.7`, applied to every
+    project at once.
+- **Why:** someone opening the roadmap should understand at once where the project stands, what's being worked on,
+  what's next and what's preventing progress, and read on only for more detail. A table of every item, done and open,
+  with its state in a column, put the released work first, made the reader scan for each state, and grew with every
+  release.
+- **Alternatives:**
+  - the progress table of `1.0.0-rc.5`, done and open work in one table with a status column;
+  - a release history in the roadmap, which the changelog keeps.
+- **Supersedes:** in part, [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes):
+  the progress table of done and open work, and an explanation below it for each open item.
+- **Supersedes:** in part, [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records):
+  the roadmap's statuses, a deferred row's number left unused, and the advisory finding on an explanation over 100
+  words.
+- **Supersedes:** in part, [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row):
+  where the total row goes, which is its release's Work table in the changelog, as `| | **Total** | | **<hours>** |`.
+
 ## Every proposal sits in `docs/proposals/`, and the records trace it, from `1.0.0-rc.7`
 
 *December 27, 2026 · Decided by the maintainer · Accepted · In force*
@@ -39,9 +71,10 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     goes in, and the changelog what each release delivered. No status record, index or setting is added.
   - An approved proposal stays where it was proposed, and starting, finishing, deferring or releasing its work moves
     nothing. A change to it that needs approval keeps the approved version authoritative until it's approved.
-  - Every approval or rejection links its proposal where it's kept, and every roadmap row links its proposals for
-    good, a proposal built across several releases from each of their rows. The documents check enforces these
-    relationships wherever it can establish them reliably.
+  - Every approval or rejection links its proposal where it's kept, and every item links its proposal for good: the
+    roadmap while its work is open, and its release's changelog entry once it's released, a proposal built across
+    several releases from each. The documents check enforces these relationships wherever it can establish them
+    reliably.
   - It's a breaking change in `1.0.0-rc.7`, and every project Dev-Workflows manages migrates at once, Dev-Workflows
     included. A historical relationship the records don't settle goes to the maintainer, never inferred.
 - **Why:** a proposal's place stood in for its approval, so approving it moved it and broke every link to it, and its
@@ -53,42 +86,43 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Supersedes:** in part, [The development cycle's and package versions' designs are accepted](#the-development-cycles-and-package-versions-designs-are-accepted):
   where each goes once accepted, which is where it is.
 
-## The roadmap links each row's proposals in a column of its own, and an amendment is a document of its own
+## Each proposal is traced from its decision, its item and its release, and an amendment is a document of its own
 
 *December 27, 2026 · Decided by the session building the proposals' structure · Accepted · In force*
 
 - **Decision:** in the documentation structure's traceability, as
   [the documentation structure design](proposals/documentation-structure-design.md#traceability) sets out:
-  - the progress table links each row's proposals in a Proposal column after Work, empty where no proposal sets out
-    the work, and *Unknown* where a migration's records don't settle it, with its question under Needs a decision;
-  - a row links each proposal its decision approved and each one the changelog's item for its work links, so
-    Dev-Workflows' rows link the designs their decisions and changelog items name. A row the records don't settle reads
-    *Unknown*, its question under Needs a decision: the rows of the development cycle design, which no changelog item
-    links, and the row whose changelog section, rather than its item, links the readable records design;
-  - the roadmap links every proposal outside `docs/proposals/rejected/` from the moment it's written, under Proposed,
-    Needs a decision, Deferred or a row, so every proposal is traceable throughout its lifecycle;
-  - the documents check names as unrecorded a rejected proposal no decision links, the proposal of a row in work or
-    done that no decision links, and a proposal outside `docs/proposals/rejected/` the roadmap doesn't link, a link
-    into a proposal's own folder counting for the folder;
+  - an item whose work a proposal sets out links it from its Work details' References while it's on the roadmap, and
+    its row in its release's changelog Work table links it in a Proposal column once it's released, empty where no
+    proposal set out the work, and *Unknown* where a migration's records don't settle it, its question under Needs a
+    decision;
+  - an item links each proposal its decision approved and each one the changelog's item for its work links, so
+    Dev-Workflows' released items link the designs their decisions and changelog items name. An item the records
+    don't settle reads *Unknown*, its question under Needs a decision: the items of the development cycle design,
+    which no changelog item links, and the item whose changelog section, rather than its item, links the readable
+    records design;
+  - the roadmap or a changelog's Work table links every proposal outside `docs/proposals/rejected/` from the moment
+    it's written, so every proposal is traceable throughout its lifecycle;
+  - the documents check names as unrecorded a rejected proposal no decision links, a proposal of an item at the stage
+    Implementing or Verifying, on dev or released that no decision links, and a proposal outside
+    `docs/proposals/rejected/` neither the roadmap nor a changelog's Work table links, a link into a proposal's own
+    folder counting for the folder;
   - a change to an approved proposal that needs approval is proposed as `<subject>-<change>-proposal.md`, removed once
     the approved document takes the change;
   - `Convert-RecordForm` moves each proposal of the two retired folders whole, a file or its own folder, rewriting
-    every link to it, and adds the column to each progress table, each cell empty. A proposal whose new path holds a
-    file or a folder already, or that another moves to or into, stays with every file for the session, so it never
-    overwrites or splits one, and each link to or mention of a retired folder is on the worklist.
-- **Why:** a column of its own keeps every existing link from a row's work to its changelog entry. A decision's link
-  and the roadmap's link can be read reliably, and whether a row's work matches a proposal can't, so the check holds
-  the links alone. An amendment can no longer share the approved document's filename, since both sit in
-  `docs/proposals/`.
+    every link to it and to a path within its folder. A proposal whose new path holds a file or a folder already, or
+    that another moves to or into, stays with every file for the session, so it never overwrites or splits one, and
+    each link to or mention of a retired folder is on the worklist.
+- **Why:** an item's Work details and its release's Work table are where its proposal is read while the work is open
+  and once it's released. A decision's link, the roadmap's and the changelog's can be read reliably, and whether an
+  item's work matches a proposal can't, so the check holds the links alone. An amendment can no longer share the
+  approved document's filename, since both sit in `docs/proposals/`.
 - **Alternatives:**
-  - the proposal linked from the Work cell and the changelog entry from the Release cell, which moves every existing
-    link between the two records;
-  - the proposals listed under The work alone, where a released row has no heading;
+  - a Proposal column in the roadmap's progress table, which the maintainer's roadmap of `1.0.0-rc.7` has no place
+    for;
+  - the proposals listed under the open items' explanations alone, where a released item has none;
   - a check of the proposals a decision links alone, which leaves a proposal no decision has reached untraced;
   - the converter merging or renaming a file whose new path is taken.
-- **Supersedes:** in part, [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row):
-  the total row's cells, which follow the progress table's columns, `| **<release>** | | | | **<hours>** | |` with
-  the Proposal column.
 
 ## A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays
 
@@ -210,7 +244,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The converter adds each released version's missing total row
 
-*December 26, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 27, 2026, by [The roadmap links each row's proposals in a column of its own, and an amendment is a document of its own](#the-roadmap-links-each-rows-proposals-in-a-column-of-its-own-and-an-amendment-is-a-document-of-its-own): the total row's cells*
+*December 26, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 27, 2026, by [The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`](#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7): where the total row goes*
 
 - **Decision:** where a released version's rows in the roadmap's progress table end without its total row, the
   converter adds it, `| **<release>** | | | **<hours>** | |`, the sum of the rows' measured model times. A release with
@@ -1390,7 +1424,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The work goes faster: speed first, one review for each batch, and lighter records
 
-*December 24, 2026 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+*December 24, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 27, 2026, by [The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`](#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7): the roadmap's statuses, a deferred row's number and the advisory finding on an explanation*
 
 - **Decision:** in `1.0.0-rc.5`, and applied from now on:
   - **The work that makes the rest faster comes first:** heavy runs that wait only for room, the affected set and the
@@ -1601,7 +1635,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes
 
-*December 23, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 24, 2026, by [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records): each change of state committed to `dev`*
+*December 23, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 24, 2026, by [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records): each change of state committed to `dev` · Superseded in part on December 27, 2026, by [The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`](#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7): the progress table of done and open work, and an explanation for each open item*
 
 - **Decision:** for [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4), in `1.0.0-rc.5`:
   - **The features status and the roadmap become one document,** the roadmap, which opens with a progress table: a
@@ -5188,8 +5222,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`](#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7)
 - [Every proposal sits in `docs/proposals/`, and the records trace it, from `1.0.0-rc.7`](#every-proposal-sits-in-docsproposals-and-the-records-trace-it-from-100-rc7)
-- [The roadmap links each row's proposals in a column of its own, and an amendment is a document of its own](#the-roadmap-links-each-rows-proposals-in-a-column-of-its-own-and-an-amendment-is-a-document-of-its-own)
+- [Each proposal is traced from its decision, its item and its release, and an amendment is a document of its own](#each-proposal-is-traced-from-its-decision-its-item-and-its-release-and-an-amendment-is-a-document-of-its-own)
 - [The converter names old record paths in the run that moves the records, and never rewrites a link's text](#the-converter-names-old-record-paths-in-the-run-that-moves-the-records-and-never-rewrites-a-links-text)
 - [An unknown supersession date and an unknown reason are written in fixed words](#an-unknown-supersession-date-and-an-unknown-reason-are-written-in-fixed-words)
 - [Dev-Workflows' changelog keeps the leads a comma ended where they end at the change's subject](#dev-workflows-changelog-keeps-the-leads-a-comma-ended-where-they-end-at-the-changes-subject)

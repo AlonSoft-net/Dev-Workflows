@@ -42,3 +42,12 @@
 ### Performance improvements
 
 - **{{Operation}}** {{Observed improvement with the workload and comparison if measured.}}
+
+### Work
+
+<!-- Added as the release is published: each roadmap row of the release's work, moved from On dev, by number, with the proposal that set it out, empty where none did, and its model time from Measure-WorkTime, or — where no measurement is available. The total row closes the table. -->
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| {{id}} | {{The completed change}} | [{{Its design}}](docs/proposals/{{subject}}-design.md) | {{hours}} h |
+| | **Total** | | **{{total hours}} h** |

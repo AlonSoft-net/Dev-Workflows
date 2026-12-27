@@ -1,6 +1,6 @@
 # Changelog
 
-[Roadmap](roadmap.md) · [Decisions](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/DECISIONS.md) · [Earlier releases](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc2)
+[Roadmap](roadmap.md) · [Decisions](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/DECISIONS.md) · [Earlier releases](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc1)
 
 ## `1.0.0-rc.3`
 
@@ -49,3 +49,24 @@ Projects can opt into individual package versions. Check the command and publish
 - **Relative slot paths.** `Enter-RunSlot` and `Get-RunSlot` now resolve relative paths from PowerShell’s current location. This prevents indefinite waits and false reports that a free slot is occupied.
 - **Diagram checks.** `Test-DocumentDiagram` installs the Mermaid parser in place, one installation at a time. Concurrent checks share the installation, and a scanner or indexer holding a new file no longer breaks it.
 - **Visible runs.** `Start-VisibleRun` uses UTF-8 for input and output. Characters such as check marks survive in both the window and the log regardless of the console code page.
+
+## `1.0.0-rc.2`
+
+*December 16, 2026*
+
+### Security
+
+- **`SECURITY.md` says how to report a vulnerability privately,** through the repository's Security tab.
+
+### Added features
+
+- **Dev-Workflows is licensed under the Apache License 2.0,** and so is every earlier release.
+- **The candidate command and the release command run none of the git hooks the project's clone configures,** its
+  fsmonitor hook included.
+
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 2 | A license, a security policy and release commands without hooks | | 3.0 h |
+| | **Total** | | **3.0 h** |
