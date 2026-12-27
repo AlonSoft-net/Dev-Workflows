@@ -139,7 +139,7 @@ as [the standards design](documentation-standards-design.md#the-templates-and-th
 
 ## Adoption and migration
 
-A repository moves its proposals in the commit before it takes `1.0.0-rc.7`, with its records' conversion, as
+A repository moves its proposals in the commit that takes `1.0.0-rc.7`, with its records' conversion, as
 [Adopting it](../records.md#adopting-it) sets out. Dev-Workflows migrates first, in `1.0.0-rc.7`, and serves as the
 reference.
 
