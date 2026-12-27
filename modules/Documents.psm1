@@ -6293,8 +6293,8 @@ function Measure-WorkTime {
     otherwise. A single commit made from an older commit measures 15 minutes.
 
     The history holds only the commits' times, so time spent before a piece of work's first commit, beyond the commit it
-    was made from, makes the result a lower bound. It's the measure every row of the roadmap's progress table uses, so
-    rows compare with each other.
+    was made from, makes the result a lower bound. It's the measure every item's model time uses, on the roadmap's On
+    dev and in the changelog's Work tables, so items compare with each other.
 
     .PARAMETER Range
     The revision range, as git log reads one, such as v1.0.0-rc.3..v1.0.0-rc.4.

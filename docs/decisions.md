@@ -70,8 +70,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - a row's Proposal moves to its item's Work details References, in a block made for it where the item has none,
     and an item on dev may have a block of References alone;
   - a row's estimate of model time goes, since the form keeps the measured time alone;
-  - Rejected proposals go only where each item links its decision, which keeps the rejection, and the decision
-    record's navigation line links the roadmap alone;
+  - each item of Rejected proposals that links its decision goes, the decision keeping the rejection, and an item
+    that links none stays for the session. The decision record's navigation line links the roadmap alone;
   - each cell the form adds, such as a Next step, stays empty for the session, and the check names it.
 - **Why:** the maintainer's rules give each section the state it holds, and these readings follow from them without
   inferring anything the old records don't give. An item whose state no record settles waits on the maintainer,
