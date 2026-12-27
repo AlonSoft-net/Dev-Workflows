@@ -48,10 +48,10 @@ release.
 | 52 | [The gate within two minutes](#work-52) | `1.0.0-rc.7` | 3.0 h |
 | 64 | [Merged branches removed on a retention of their own](#work-64) | `1.0.0-rc.7` | 0.2 h |
 | 65 | [Every proposal in `docs/proposals/`, traced from its records](#work-65) | `1.0.0-rc.7` | 1.6 h |
-| 66 | [The roadmap by the work's state](#work-66) | `1.0.0-rc.7` | 4.8 h |
+| 66 | [The roadmap by the work's state](#work-66) | `1.0.0-rc.7` | 4.5 h |
 | 68 | Each gate share on a console of its own, ended with the gate | `1.0.0-rc.7` | 0.7 h |
 | 69 | A forced import that loads every component anew | `1.0.0-rc.7` | 0.6 h |
-| 70 | A candidate's checkout installed in a project | `1.0.0-rc.7` | 0.0 h |
+| 70 | A candidate's checkout installed in a project | `1.0.0-rc.7` | 0.5 h |
 
 ## Outstanding work
 
