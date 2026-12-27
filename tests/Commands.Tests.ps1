@@ -899,6 +899,33 @@ function global:Invoke-RestMethod {
         }
     }
 
+    'a project install from a checkout that holds no tag of its release, as a candidate''s, calls the actions at its HEAD and warns' = {
+        $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+        $candidateHome = Join-Path $scratch 'candidate-home'
+        $checkout = Join-Path $candidateHome "v$version"
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'templates'), (Join-Path $checkout 'instructions')
+        $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet'
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'VERSION'), "$version`n")
+        Copy-Item -LiteralPath (Join-Path $root 'templates' 'release.yml') -Destination (Join-Path $checkout 'templates')
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'instructions' 'project.md'), "# Project rules`n")
+        $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--all'
+        $null = Invoke-TestGit -Path $checkout -Arguments 'commit', '--quiet', '-m', "chore: release $version"
+        $head = Invoke-TestGit -Path $checkout -Arguments 'rev-parse', 'HEAD'
+        $project = Join-Path $scratch 'instructions-project-candidate'
+        $null = New-Item -ItemType Directory -Path $project
+        $null = Invoke-TestGit -Path $project -Arguments 'init', '--quiet'
+        $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://github.com/sample-org/sample.git'
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }')
+
+        $output = @(& $installer -Project $project -Release "v$version" -DevWorkflowsHome $candidateHome 3>&1 6>$null)
+        $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -like '*release workflow*' } | ForEach-Object Message)
+        $workflow = [System.IO.File]::ReadAllText((Join-Path $project '.github' 'workflows' 'release.yml'))
+        $warning = "holds no tag v$version, so the release workflow calls Dev-Workflows' actions at its HEAD, $head, as a pre-test of a candidate takes them."
+
+        if (-not $workflow.Contains("/release-check@$head # v$version")) { "the workflow doesn't call the actions at the checkout's HEAD, $head" }
+        if ($warnings.Count -ne 1 -or -not $warnings[0].EndsWith($warning)) { "the install warned: $($warnings -join ' | ')" }
+    }
+
     'an install refuses a release older than the one installed, unless -Force' = {
         $target = Join-Path $scratch 'instructions-newer'
         $null = New-Item -ItemType Directory -Path $target

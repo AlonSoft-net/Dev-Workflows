@@ -223,6 +223,9 @@
 
 ### Fixed issues
 
+- **A project pre-tests a Dev-Workflows candidate from the candidate's checkout:** `Install-Instructions -Project`
+  refused a checkout that holds no tag of its release, as a candidate's doesn't until its release. It now calls the
+  release workflow's actions at the checkout's `HEAD`, the commit the release tags, and warns that it does.
 - **A check map whose checks' scripts import the tooling again with `-Force` runs to its end:** `Invoke-AffectedSet`
   ended its PowerShell with a stack overflow at the second such check. Each script of the map now runs in a session
   state of its own, in strict mode, without `-WhatIf` and with the call's preferences, as it did before.

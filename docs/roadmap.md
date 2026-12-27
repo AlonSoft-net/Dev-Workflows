@@ -51,6 +51,7 @@ release.
 | 66 | [The roadmap by the work's state](#work-66) | `1.0.0-rc.7` | 3.7 h |
 | 68 | Each gate share on a console of its own, ended with the gate | `1.0.0-rc.7` | 0.7 h |
 | 69 | A forced import that loads every component anew | `1.0.0-rc.7` | 0.6 h |
+| 70 | A candidate's checkout installed in a project | `1.0.0-rc.7` | 0.2 h |
 
 ## Outstanding work
 

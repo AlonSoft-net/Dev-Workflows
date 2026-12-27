@@ -25,7 +25,8 @@ modules/Dev-Workflows.psd1, one from before 1.0.0-preview.19. The command warns 
 the import or names another release, and leaves CLAUDE.md as it is.
 
 With -Project, it also writes the project's .github/workflows/release.yml: the release's release workflow template,
-rendered from the release values of the project's dev-workflows.json, its actions called at the release's tag. It
+rendered from the release values of the project's dev-workflows.json, its actions called at the release's tag, or,
+with a warning, at the checkout's HEAD where the checkout holds no tag of its release, as a candidate's doesn't. It
 writes the file where the release has the template and the project has a dev-workflows.json or a release workflow, and
 warns, writing nothing there, where the project's origin isn't a GitHub repository or its dev-workflows.json gives no
 release. The file's outcome is Added, Updated or Unchanged.
@@ -240,12 +241,17 @@ if ($inProject -and (Test-Path -LiteralPath $templatePath -PathType Leaf) -and (
     }
     else {
         $tagged = Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', '--quiet', "refs/tags/$tag^{commit}"
+        $actionCommit = if ($tagged.Code -eq 0) { $tagged.Text } elseif ($repository -ceq 'AlonSoft-net/Dev-Workflows') { '' } else {
+            # A candidate's checkout holds no tag until its release, which tags the commit the checkout holds.
+            $head = Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', 'HEAD^{commit}'
 
-        if ($repository -cne 'AlonSoft-net/Dev-Workflows' -and $tagged.Code -ne 0) {
-            throw "$source holds no tag $tag, the commit the release workflow calls Dev-Workflows' actions at."
+            if ($head.Code -ne 0) { throw "$source holds no tag $tag and no commit, so its release workflow has no commit to call Dev-Workflows' actions at: $($head.Text)" }
+
+            Write-Warning "$source holds no tag $tag, so the release workflow calls Dev-Workflows' actions at its HEAD, $($head.Text), as a pre-test of a candidate takes them."
+            $head.Text
         }
 
-        $workflowText = Get-ReleaseWorkflowText -Template ([System.IO.File]::ReadAllText($templatePath)) -Project $settings -Version $version -Commit $(if ($tagged.Code -eq 0) { $tagged.Text } else { '' })
+        $workflowText = Get-ReleaseWorkflowText -Template ([System.IO.File]::ReadAllText($templatePath)) -Project $settings -Version $version -Commit $actionCommit
     }
 }
 

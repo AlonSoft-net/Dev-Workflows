@@ -25,6 +25,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A candidate's checkout renders a project's release workflow at its `HEAD`
+
+*December 27, 2026 · Decided by the session, on a consumer's pre-test · Accepted · In force*
+
+- **Decision:** where the Dev-Workflows checkout a project install reads holds no tag of its release, as a
+  candidate's checkout doesn't until its release, `Install-Instructions -Project` calls the release workflow's actions
+  at the checkout's `HEAD`, and warns that it does, as [the install command](../README.md#installing-them)
+  sets out.
+- **Why:** a consumer pre-tests an Action by pinning the candidate's commit, and the release tags the commit the
+  candidate's checkout holds, so the workflow rendered there is the one the release renders. The refusal stopped the
+  take the pre-test makes.
+- **Alternatives:**
+  - a `-Commit` parameter, an argument each pre-test would give for the commit the checkout already holds;
+  - the refusal, with each pre-test tagging a clone of the candidate by hand.
+
 ## The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`
 
 *December 27, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5382,6 +5397,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Packages and pre-tests
 
+- [A candidate's checkout renders a project's release workflow at its `HEAD`](#a-candidates-checkout-renders-a-projects-release-workflow-at-its-head)
 - [A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`](#a-dev-workflowsjson-that-sets-packageversioning-is-refused-in-100-rc7)
 - [A package's fingerprint reads its documentation's links at the release's own tag as version-neutral](#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral)
 - [The comparison pass builds beside the project's checkout](#the-comparison-pass-builds-beside-the-projects-checkout)

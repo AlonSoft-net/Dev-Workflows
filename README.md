@@ -258,7 +258,8 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.7/commands/Install-Instructions
 - **With `-Project`, it writes the project's [release workflow](#the-release-workflow),** `.github/workflows/release.yml`,
   rendered from the release values of its `dev-workflows.json` where the release has the template, and the project
   has a `dev-workflows.json` or a release workflow. It warns, and leaves the file, where the project's origin isn't a
-  GitHub repository or its `dev-workflows.json` gives no `release`.
+  GitHub repository or its `dev-workflows.json` gives no `release`. Its actions are called at the release's tag, or,
+  with a warning, at the checkout's `HEAD` where the checkout holds no tag of its release, as a candidate's doesn't.
 - **`-Path`** installs the machine rules in another folder, **`-DevWorkflowsHome`** reads the releases' checkouts from
   another home, and **`-WhatIf`** describes the install without making it.
 
