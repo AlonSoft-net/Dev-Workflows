@@ -1995,7 +1995,7 @@ function Read-ChangelogWork {
     }
 
     $isNoRelease = $null -ne $LatestRelease -and $LatestRelease -ceq ''
-    $versions = @($entries | ForEach-Object Version)
+    $versions = @($entries | ForEach-Object { $_.Version })
     $from = if ($null -ne $LatestRelease -and -not $isNoRelease) { [array]::IndexOf($versions, $LatestRelease) } else { -1 }
 
     for ($index = 0; $index -lt $entries.Count; $index++) {

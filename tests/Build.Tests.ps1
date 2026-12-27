@@ -67,15 +67,16 @@ function New-BuildChangelog {
     "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`n`n## ``$Version```n`n*Unreleased*`n"
 }
 
-# The roadmap the documentation standard asks of a repository, its navigation line linking the changelog's entry for
-# the version on dev, and each section a known empty one.
+# The roadmap the documentation standard asks of a repository: its Progress names the version on dev, its tables and
+# its other sections each a known empty one.
 function New-BuildRoadmap {
     param([Parameter(Mandatory)] [string] $Version)
 
-    $anchor = $Version.ToLowerInvariant() -replace '[^a-z0-9_ -]', ''
-    $sections = ('Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals' | ForEach-Object { "## $_`n`nNone.`n" }) -join "`n"
-    "# Roadmap`n`nNo release yet · **On dev** [``$Version``](../CHANGELOG.md#$anchor) · [Changelog](../CHANGELOG.md) · " +
-    "[Decisions](decisions.md) · [Requests](requests.md)`n`n" + $sections
+    $tables = ('In progress', 'Next', 'Blocked' | ForEach-Object { "### $_`n`n*None.*`n" }) -join "`n"
+    $names = 'Needs a decision', 'On dev', 'Outstanding work', 'Work details', 'Proposed', 'Deferred'
+    $sections = ($names | ForEach-Object { "## $_`n`n*None.*`n" }) -join "`n"
+    "# Roadmap`n`n## Progress`n`n**Latest release** No release yet · **[On dev](#on-dev)** ``$Version```n`n" +
+    "**Current focus** Nothing is open.`n`n" + $tables + "`n" + $sections
 }
 
 # A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it, a document and the
@@ -94,7 +95,7 @@ function New-BuildRepository {
     # The records the documentation standard asks of a repository, in their templates' form.
     $files['README.md'] = "# Sample`n`nSample is a project.`n`n## First use`n`nInstall it.`n`n## Example`n`nRun it.`n`n## Project`n`n" +
     "[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)`n"
-    $files['docs/decisions.md'] = "# Decisions`n`n[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)`n"
+    $files['docs/decisions.md'] = "# Decisions`n`n[Roadmap](roadmap.md)`n"
     $files['docs/requests.md'] = "# Requests`n`n[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)`n"
     $files['docs/roadmap.md'] = New-BuildRoadmap -Version $version
 
