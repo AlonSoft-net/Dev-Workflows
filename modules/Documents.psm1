@@ -3146,8 +3146,8 @@ function Test-DocumentStandard {
 
         if ($titles -ccontains 'Progress' -and ($roadmap.ProgressTitles -join "`n") -cne ($script:ProgressTable -join "`n")) {
             $found = if ($roadmap.ProgressTitles.Count -gt 0) { $roadmap.ProgressTitles -join ', ' } else { 'none' }
-            $problems.Add("docs/roadmap.md's Progress holds the tables $found, where the standard gives In progress, Next and " +
-                "Blocked, in that order, each under its third-level heading")
+            $problems.Add("docs/roadmap.md's Progress has the subsections $found, where the standard gives In progress, Next and " +
+                "Blocked, in that order, each holding its table")
         }
 
         # A table in Progress before its first third-level heading, as a progress table before 1.0.0-rc.7 is.

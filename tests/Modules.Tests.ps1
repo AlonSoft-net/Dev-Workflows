@@ -10155,6 +10155,7 @@ Import-Module '$manifest' -Force
         '### Next', '', '| # | Work | Target | Expected outcome |', '| ---: | --- | --- | --- |', '| 1 | A | — | |', '| x | B | — | B works. |', '',
         '### In progress', '', '| # | Work | Target | Stage | Next step |', '| ---: | --- | --- | --- | --- |', '| 9 | Z | — | Building | Build it. |', '',
         '### Blocked', '', '| # | Work | Target | Paused at | What unblocks it |', '| ---: | --- | --- | --- | --- |', '| 3 | C | — | Waiting | D lands. |', '| 4 | E | — | Verifying | D lands. |', '',
+        '### Later', '',
         '## On dev', '', '| # | Change | Target | Model time |', '| ---: | --- | --- | ---: |', '| 1 | A again | `1.2.0` | 1.0 h |', '| 6 | G | `1.1.0` | — |', '',
         '## Work details', '', '### Loose', '', '<a id="work-9"></a>', '', '### 9. Wrong', '', 'Text first.', '',
         '### 4. E', '', '**Goal** E.', '', '**Scope** E.', '', '**Done when**', '', 'Not a list.', '', '**References** [The lone plan](proposals/lone-implementation-plan.md)', '', '**Goal** Again.', '',
@@ -10187,7 +10188,7 @@ Import-Module '$manifest' -Force
             'README.md gives no link labeled Requests'
             'docs/features-status.md is still there, where the roadmap holds what it held: move its rows to docs/roadmap.md and remove it'
             'docs/roadmap.md''s sections are Needs a decision, Progress, On dev, Work details, Outstanding work, Proposed, Deferred, where the standard gives Progress, Needs a decision, On dev, Outstanding work, Work details, Proposed and Deferred, in that order'
-            'docs/roadmap.md''s Progress holds the tables Next, In progress, Blocked, where the standard gives In progress, Next and Blocked, in that order, each under its third-level heading'
+            'docs/roadmap.md''s Progress has the subsections Next, In progress, Blocked, Later, where the standard gives In progress, Next and Blocked, in that order, each holding its table'
             'docs/roadmap.md''s Needs a decision holds neither its table, with the columns Question, Recommendation, Affects, nor None or Unknown'
             'docs/roadmap.md''s Next gives item 1 with no Expected outcome, for the session to fill'
             'docs/roadmap.md''s Next has a row numbered ''x'', where an item''s number is a whole number'
@@ -11784,7 +11785,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         if (@($worklist | Where-Object Record -CEQ 'docs/decisions.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object Departure) -join ' | ')" }
         if (($roadmap -join "`n") -cne (('# Roadmap', '', '## Progress', '', '**Current focus** The project starts.', '', '*None.*') -join "`n")) { "the roadmap was converted to: $($roadmap -join ' | ')" }
         $expectedRoadmap = "docs/roadmap.md's sections are Progress, where the standard gives Progress, Needs a decision, On dev, Outstanding work, Work details, Proposed and Deferred, in that order | " +
-        "docs/roadmap.md's Progress holds the tables none, where the standard gives In progress, Next and Blocked, in that order, each under its third-level heading | " +
+        "docs/roadmap.md's Progress has the subsections none, where the standard gives In progress, Next and Blocked, in that order, each holding its table | " +
         "docs/roadmap.md:5 gives no navigation line in its Progress section, where the template gives **Latest release** <version or No release yet> · **[On dev](#on-dev)** <version> | docs/roadmap.md:7 gives no **Current focus** after Progress's navigation line, where it says the current goal in one sentence"
         if ((@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ') -cne $expectedRoadmap) { "the roadmap's worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ')" }
     }
