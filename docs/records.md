@@ -374,8 +374,9 @@ A change is a bullet of its own, the highest-impact fixes first, opening with a 
 the release delivered. Its table's columns are # · Work · Proposal · Model time, one row to an item, in the order of
 their numbers, and a total row closes it, `| | **Total** | | **<hours>** |`. Work is the item's outcome, Proposal links
 each proposal that set out the work, empty where none did, or reads *Unknown* where a migration's records don't settle
-it, and Model time is the measured time, or — where no measurement is available. The rows move from the roadmap's On
-dev as the release is published.
+it, and Model time is the measured time, or — where no measurement is available. A proposal the repository no longer
+holds is linked at the commit or the tag that holds it. The rows move from the roadmap's On dev as the release is
+published.
 
 ### How the records change together
 
