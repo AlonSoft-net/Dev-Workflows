@@ -45,17 +45,21 @@
   leave the structure, and the documents check fails either: an approved proposal stays where it was proposed, and a
   rejected one worth keeping moves to `docs/proposals/rejected/`. The roadmap's progress table gains a Proposal column
   after Work, `# · Work · Proposal · Release · Model time · Status`, whose cell links each proposal that sets out the
-  row's work, reads *Unknown*, or is empty. The check names as unrecorded a rejected proposal no decision links, the
-  proposal of a row in work or done that no decision links, and a proposal the roadmap doesn't link, a link to any
-  file of a proposal's own folder counting for the folder. A change to an approved proposal is proposed in a document
-  of its own, so the approved version stays.
+  row's work, reads *Unknown*, or is empty. The roadmap links every proposal outside `docs/proposals/rejected/` from
+  the change that writes it. The check names as unrecorded a rejected proposal no decision links, the proposal of a
+  row in work or done that no decision links, and a proposal outside `docs/proposals/rejected/` the roadmap doesn't
+  link, a link into a proposal's own folder counting for the folder. A change to an approved proposal is proposed in
+  a document of its own, so the approved version stays.
   - **Migration** — in the conversion's commit, `docs: take the records' template form`, `Convert-RecordForm` moves
-    each file of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/`, with
-    every link to them, and gives the progress table its Proposal column, each cell empty. Its worklist names a file
-    whose new path holds one already, which the session moves under a name of its own, so neither is lost, and each
-    link at a tag and each mention of an old path, as for the records. The session links each row's proposals from the
-    decisions that link them and the changelog entries that build on them, and marks *Unknown* a cell the records
-    don't settle, its question under Needs a decision for the maintainer.
+    each proposal of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/`
+    whole, a file or its own folder, with every link to them, and gives each progress table its Proposal column, each
+    cell empty. Its worklist names each link at a tag and each mention of an old path, as for the records, and each
+    link to or mention of a retired folder, such as a project rule that says where an approved design goes. A
+    proposal whose new path is taken stays where it is, on the worklist: a change proposed under the approved
+    document's name takes the name `<subject>-<change>-proposal.md`, and the converter runs again. The session links
+    each row's proposals from the decisions that link them and the changelog items for its work, links each proposal
+    no row builds from Proposed, Needs a decision or Deferred, and marks *Unknown* a cell the records don't settle,
+    its question under Needs a decision for the maintainer.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `docs/decisions.md` over 50 entries or 64 KB with no index, and a table cell over

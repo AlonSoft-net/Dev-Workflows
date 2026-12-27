@@ -58,8 +58,9 @@ another and none is added beside them:
 The decision record holds every approval and every rejection. A proposal moves only once it's rejected, and its place
 never stands in for a decision.
 
-- **Proposed:** a new proposal, design or plan goes to `docs/proposals/`. Its place there never implies approval, and
-  a proposal authorizes nothing until a decision approves it.
+- **Proposed:** a new proposal, design or plan goes to `docs/proposals/`, and the roadmap links it in the same change:
+  under Proposed, under Needs a decision while it waits for an answer, or from the row that builds it. Its place there
+  never implies approval, and a proposal authorizes nothing until a decision approves it.
 - **Approved:** an approved proposal stays where it is, and the decision that approves it links it.
   - Each document is approved on its own. A design can be approved while its plan still waits.
   - Starting, finishing, deferring or releasing the work moves nothing. The roadmap and the changelog record those.
@@ -72,8 +73,8 @@ never stands in for a decision.
   `docs/proposals/rejected/`, the decision that rejected it links it, and it's never current guidance. Otherwise it's
   removed, and the decision record keeps what was turned down.
 - **Deferred:** a deferred proposal stays where it is. The roadmap records the deferral, its reason and what would
-  bring it back. Deferring an approved proposal keeps its approval, and deferring a proposal neither approves nor
-  rejects it.
+  bring it back, its entry under Deferred linking the proposal. Deferring an approved proposal keeps its approval,
+  and deferring a proposal neither approves nor rejects it.
 - **Completed:** a plan retires once its last step has landed, as [Records](../records.md#the-documents) sets out:
   its reasoning moves into the design and the plan is removed. An approved design stays while the behavior it
   describes is current.
@@ -88,10 +89,13 @@ Every proposal stays traceable through the records, from its approval to each re
 finds what was approved, what was built, what's still open and which versions delivered it.
 
 - **Each decision that approves or rejects a proposal links it,** where the proposal is kept.
+- **The roadmap links every proposal outside `docs/proposals/rejected/`,** from the change that writes it: under
+  Proposed, Needs a decision or Deferred, or from a row.
 - **The roadmap's progress table links each row's proposals** in a Proposal column after Work: each proposal that sets
-  out the row's work, the one its decision approved and each one its changelog entry builds on. The link stays once
-  the work is released, and a proposal built across several releases is linked from the row of each. A row whose work
-  no proposal sets out leaves the cell empty, and a migration marks *Unknown* a cell the records don't settle.
+  out the row's work, the one its decision approved and each one the changelog's item for its work links. The link
+  stays once the work is released, and a proposal built across several releases is linked from the row of each. A row
+  whose work no proposal sets out leaves the cell empty, and a migration marks *Unknown* a cell the records don't
+  settle.
 - **Each released row's work links its changelog entry,** as before, so the row joins its proposal to its release.
 
 ## The Documents check
@@ -109,16 +113,17 @@ links, and never reads a directory as approval.
 - **Filenames:** each document's name follows its type's convention, and a plan has a design of the same subject.
 - **Links:** every relative link resolves, to the file and to the section its anchor names, wherever the format gives
   sections anchors.
-- **The Proposal column:** each row's cell links proposals in `docs/proposals/`, reads *Unknown* or is empty. A cell
-  left *Unknown* is an advisory finding.
+- **The Proposal column:** each row's cell links proposals in `docs/proposals/`, inline or by reference, reads
+  *Unknown* or is empty. A link to `docs/proposals/` or its rejected folder names no proposal, and fails. A cell left
+  *Unknown* is an advisory finding.
 - **Records, apart from the structure:** a separate result names each proposal its records don't trace, as unrecorded,
   so the maintainer can decide it:
   - a rejected proposal no decision links;
   - the proposal of a row that reads ◐ Implementing, ◐ Verifying, ☑ On dev or ☑ Released, where no decision links it;
   - a proposal outside `docs/proposals/rejected/` that nothing in the roadmap links.
 
-  A link to any file of a proposal's own folder counts for the folder. The check never infers approval, and a pass of
-  the structure says nothing about it.
+  A link to any file of a proposal's own folder, or to the folder, counts for the folder. The check never infers
+  approval, and a pass of the structure says nothing about it.
 
 ## Templates and examples
 
@@ -140,15 +145,19 @@ reference.
 
 ### The procedure
 
-1. **Run `Convert-RecordForm`.** It moves each file of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/`
-   to `docs/proposals/rejected/`, a proposal's own folder with all its files, rewriting every link to them and their
-   own links. It gives the progress table its Proposal column, each cell empty, and lists on its worklist each link
-   at a tag it keeps and each mention of an old path.
-2. **Resolve each collision:** a file whose new path holds one already stays where it is, on the worklist. The session
-   names it by its subject and the change it proposes, and moves it, so neither is lost.
-3. **Link each row's proposals** from the decisions that link them and the changelog entries that build on them. A
-   relationship the records don't settle is marked *Unknown*, and its question goes under Needs a decision, linking
-   the proposal, for the maintainer. An approval or an implementation is never inferred.
+1. **Run `Convert-RecordForm`.** It moves each proposal of `docs/accepted/` to `docs/proposals/` and of
+   `docs/rejected/` to `docs/proposals/rejected/`, whole: a file, or its own folder with every file in it. It rewrites
+   every link to them and their own links, and gives each progress table its Proposal column, each cell empty. Its
+   worklist names each link at a tag it keeps, each mention of an old path and each link to or mention of a retired
+   folder.
+2. **Resolve each collision:** a proposal whose new path holds a file or a folder already, or that another moves to,
+   stays where it is with every file, on the worklist, so nothing is overwritten or split. A change proposed under the
+   approved document's name takes the name `<subject>-<change>-proposal.md`, so the approved document keeps its name,
+   and the converter runs again and moves it.
+3. **Link each row's proposals** from the decisions that link them and the changelog items for its work, and each
+   proposal no row builds from Proposed, Needs a decision or Deferred. A relationship the records don't settle is
+   marked *Unknown*, and its question goes under Needs a decision, linking the proposal, for the maintainer. An
+   approval or an implementation is never inferred.
 4. **Update every mention** of an old path the worklist names: in documents, instructions, skills, scripts, workflows
    and checks.
 5. **Run the Documents check,** and fix what it names until it passes.

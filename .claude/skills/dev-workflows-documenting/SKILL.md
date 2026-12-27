@@ -226,7 +226,9 @@ sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev
   links it, and the roadmap's Proposal column links it from each row that builds it, once released too.
 - **The README's four links:** Roadmap, Changelog, Decisions and Requests.
 - **The roadmap:** Progress, Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals,
-  each its table or *None*. Progress is a table of # · Work · Release · Model time · Status. A status is ☑ Released,
+  each its table or *None*. Progress is a table of # · Work · Proposal · Release · Model time · Status, its Proposal
+  linking each proposal that sets out the row's work, and the roadmap links every proposal that isn't rejected. A
+  status is ☑ Released,
   ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with *· Blocked* and
   its condition after work not done. A migration marks a state or a section no record settles *Unknown*. A deferral
   gives its reason and the trigger that reopens it.

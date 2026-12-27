@@ -50,6 +50,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Alternatives:** keeping `docs/accepted/` and `docs/rejected/`, the structure of `1.0.0-rc.4`.
 - **Supersedes:** in part, [The documentation structure is proposed now and built in `1.1.0` with the documentation standards](#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards):
   `docs/accepted/` and `docs/rejected/` for a document's approval.
+- **Supersedes:** in part, [The development cycle's and package versions' designs are accepted](#the-development-cycles-and-package-versions-designs-are-accepted):
+  where each goes once accepted, which is where it is.
 
 ## The roadmap links each row's proposals in a column of its own, and an amendment is a document of its own
 
@@ -59,16 +61,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   [the documentation structure design](proposals/documentation-structure-design.md#traceability) sets out:
   - the progress table links each row's proposals in a Proposal column after Work, empty where no proposal sets out
     the work, and *Unknown* where a migration's records don't settle it, with its question under Needs a decision;
-  - a row links each proposal its decision approved and each one its changelog entry links, so Dev-Workflows' rows
-    link the designs their decisions and changelog entries name, and the rows of the development cycle design, which
-    no changelog entry links, go to the maintainer;
+  - a row links each proposal its decision approved and each one the changelog's item for its work links, so
+    Dev-Workflows' rows link the designs their decisions and changelog items name. A row the records don't settle reads
+    *Unknown*, its question under Needs a decision: the rows of the development cycle design, which no changelog item
+    links, and the row whose changelog section, rather than its item, links the readable records design;
+  - the roadmap links every proposal outside `docs/proposals/rejected/` from the moment it's written, under Proposed,
+    Needs a decision, Deferred or a row, so every proposal is traceable throughout its lifecycle;
   - the documents check names as unrecorded a rejected proposal no decision links, the proposal of a row in work or
-    done that no decision links, and a proposal the roadmap doesn't link, a link into a proposal's own folder counting
-    for the folder;
+    done that no decision links, and a proposal outside `docs/proposals/rejected/` the roadmap doesn't link, a link
+    into a proposal's own folder counting for the folder;
   - a change to an approved proposal that needs approval is proposed as `<subject>-<change>-proposal.md`, removed once
     the approved document takes the change;
-  - `Convert-RecordForm` moves each file of the two retired folders, rewriting every link to it, and adds the column,
-    each cell empty, and leaves a file whose new path holds one already for the session, so it never overwrites one.
+  - `Convert-RecordForm` moves each proposal of the two retired folders whole, a file or its own folder, rewriting
+    every link to it, and adds the column to each progress table, each cell empty. A proposal whose new path holds a
+    file or a folder already, or that another moves to or into, stays with every file for the session, so it never
+    overwrites or splits one, and each link to or mention of a retired folder is on the worklist.
 - **Why:** a column of its own keeps every existing link from a row's work to its changelog entry. A decision's link
   and the roadmap's link can be read reliably, and whether a row's work matches a proposal can't, so the check holds
   the links alone. An amendment can no longer share the approved document's filename, since both sit in
@@ -77,7 +84,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - the proposal linked from the Work cell and the changelog entry from the Release cell, which moves every existing
     link between the two records;
   - the proposals listed under The work alone, where a released row has no heading;
+  - a check of the proposals a decision links alone, which leaves a proposal no decision has reached untraced;
   - the converter merging or renaming a file whose new path is taken.
+- **Supersedes:** in part, [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row):
+  the total row's cells, which follow the progress table's columns, `| **<release>** | | | | **<hours>** | |` with
+  the Proposal column.
 
 ## A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays
 
@@ -199,7 +210,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The converter adds each released version's missing total row
 
-*December 26, 2026 · Decided by the maintainer · Accepted · In force*
+*December 26, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 27, 2026, by [The roadmap links each row's proposals in a column of its own, and an amendment is a document of its own](#the-roadmap-links-each-rows-proposals-in-a-column-of-its-own-and-an-amendment-is-a-document-of-its-own): the total row's cells*
 
 - **Decision:** where a released version's rows in the roadmap's progress table end without its total row, the
   converter adds it, `| **<release>** | | | **<hours>** | |`, the sum of the rows' measured model times. A release with
@@ -2434,7 +2445,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The development cycle's and package versions' designs are accepted
 
-*December 22, 2026 · Decided by the maintainer · Accepted · In force*
+*December 22, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 27, 2026, by [Every proposal sits in `docs/proposals/`, and the records trace it, from `1.0.0-rc.7`](#every-proposal-sits-in-docsproposals-and-the-records-trace-it-from-100-rc7): where each goes once accepted*
 
 - **Decision:** [the development cycle design](proposals/development-cycle-design.md) and
   [the package versions design](proposals/package-versions-design.md) are accepted. Each goes to `docs/accepted/` with the

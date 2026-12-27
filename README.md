@@ -353,9 +353,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 - **`Test-DocumentStandard` gives the problems, the unrecorded documents and the findings apart.** A proposal its
   records don't trace is unrecorded, for the maintainer to decide, since the check never reads a folder as an
   approval: a rejected proposal no decision in `docs/decisions.md` links, the proposal of a row in work or done that
-  no decision links, and a proposal the roadmap doesn't link. Either fails `actions/documents`. A finding marks where
-  a reader may struggle, such as a large document with few headings or a long explanation, and fails nothing, since
-  whether text reads well is a reviewer's judgment. A decision held as a table's row, a large record without an
+  no decision links, and a proposal outside `docs/proposals/rejected/` the roadmap doesn't link. Either fails
+  `actions/documents`. A finding marks where a reader may struggle, such as a large document with few headings or a
+  long explanation, and fails nothing, since whether text reads well is a reviewer's judgment. A decision held as a table's row, a large record without an
   index and a table cell over 400 characters are problems. `actions/documents` and the gate list each one.
 - **`Test-DocumentStandard` holds the five records to their templates' form,** every entry included, and names
   each departure by its record and line, as [the record form design](docs/proposals/record-form-design.md) sets out.

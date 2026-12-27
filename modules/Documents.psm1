@@ -2702,11 +2702,13 @@ function Test-DocumentStandard {
 
         # Each row's proposals: none, Unknown, or the links a relative one of which points into docs/proposals. A row
         # whose work is under way or done links proposals a decision approved, so a decision links each.
+        $definitions = @(& $linesOf 'docs/roadmap.md' | Where-Object { $_ -match '^ {0,3}\[[^\]]+\]:' })
+
         foreach ($row in $proposalCells) {
             $cell = $row.Cell.Trim()
             if (-not $cell -or $cell -cmatch '^\*?Unknown\*?$') { continue }
 
-            $links = @(Get-MarkdownLink -Line @($cell) | Where-Object { -not $_.Image })
+            $links = @(Get-MarkdownLink -Line (@($cell) + $definitions) | Where-Object { $_.Line -eq 0 -and -not $_.Image })
 
             if ($links.Count -eq 0) {
                 $problems.Add("docs/roadmap.md's row $($row.Number) gives '$cell' as its proposal, where the cell links its proposals, reads Unknown, or is empty")
@@ -2716,16 +2718,24 @@ function Test-DocumentStandard {
             foreach ($link in $links) {
                 $path = & $targetOf $link.Target
                 if (-not $path) { continue }
+                $path = $path.TrimEnd('\', '/')
 
                 if (-not $path.StartsWith($proposalsPath + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
                     $problems.Add("docs/roadmap.md's row $($row.Number) links $($link.Target) as its proposal, where a proposal sits in docs/proposals")
                     continue
                 }
 
-                if ($row.Status -cnotmatch '^(?:◐ Implementing|◐ Verifying|☑ On dev|☑ Released)') { continue }
                 $linked = [System.Collections.Generic.HashSet[string]]::new([string[]] @($path), [System.StringComparer]::OrdinalIgnoreCase)
+                $named = @($proposals.Values | Where-Object { & $isLinked $_ $linked })
 
-                foreach ($proposal in $proposals.Values | Where-Object { & $isLinked $_ $linked }) {
+                if ($named.Count -eq 0 -and (Test-Path -LiteralPath $path -PathType Container)) {
+                    $problems.Add("docs/roadmap.md's row $($row.Number) links $($link.Target) as its proposal, a folder that holds proposals rather than one")
+                    continue
+                }
+
+                if ($row.Status -cnotmatch '^(?:◐ Implementing|◐ Verifying|☑ On dev|☑ Released)') { continue }
+
+                foreach ($proposal in $named) {
                     if (-not (& $isLinked $proposal $decided)) {
                         $unrecorded.Add("$($proposal.Name) is the proposal of docs/roadmap.md's row $($row.Number), which reads $($row.Status), and no decision in docs/decisions.md links it")
                     }
@@ -4078,6 +4088,7 @@ function Update-MovedRecordLink {
         [Parameter(Mandatory)] [string] $From,
         [Parameter(Mandatory)] [string] $To,
         [Parameter(Mandatory)] [System.Collections.IDictionary] $Move,
+        [AllowEmptyCollection()] [string[]] $Folder = @(),
         [AllowEmptyString()] [string] $Repository = '',
         [AllowEmptyString()] [string] $Release = ''
     )
@@ -4089,7 +4100,23 @@ function Update-MovedRecordLink {
     $mentions = [System.Collections.Generic.List[object]]::new()
     $kept = [System.Collections.Generic.List[object]]::new()
     $prose = [System.Collections.Generic.HashSet[int]]::new([int[]] @(Get-ProseLineIndex -Line $lines))
-    $mentionPattern = "(?<![\w.-])(?<path>$(@($Move.Keys | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
+    $mentionPattern = "(?<![\w.-])(?<path>$(@(@($Move.Keys) + @($Folder) | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
+
+    # The folder of those given a relative link points at or into, where the link's target doesn't move, or nothing.
+    $folderOf = {
+        param([string] $target)
+
+        if ($Folder.Count -eq 0 -or $target -match '^[a-z][a-z0-9+.-]*:' -or $target.StartsWith('#') -or $target.StartsWith('//')) { return }
+        $path = ($target -split '[?#]', 2)[0]
+        if (-not $path) { return }
+
+        $resolved = Resolve-RepositoryPath -Folder $(if ($path.StartsWith('/')) { '' } else { $fromFolder }) -Path $path
+        if (-not $resolved) { return }
+
+        $decoded = [uri]::UnescapeDataString($resolved).TrimEnd('/')
+        if ($Move.Contains($decoded)) { return }
+        $Folder | Where-Object { $decoded -ceq $_ -or $decoded.StartsWith("$_/", [System.StringComparison]::Ordinal) } | Select-Object -First 1
+    }
 
     # A ref that holds the path it was given: a release's tag other than the one being made, or a commit.
     $isFixed = { param([string] $ref) ($ref -cmatch '^v\d' -and $ref -cne $Release) -or $ref -cmatch '^[0-9a-f]{7,40}$' }
@@ -4166,6 +4193,8 @@ function Update-MovedRecordLink {
             $new = & $rewrite $decodedOld
             $at = & $keptAt $decodedOld
             if ($at) { $kept.Add([pscustomobject]@{ Line = $index + 1; Path = $at.Path; Ref = $at.Ref }) }
+            $linkedFolder = & $folderOf $decodedOld
+            if ($linkedFolder) { $mentions.Add([pscustomobject]@{ Line = $index + 1; Path = $linkedFolder }) }
 
             if (-not [string]::Equals($new, $decodedOld, [System.StringComparison]::Ordinal)) {
                 $text = $text.Substring(0, $span.Index) + $new + $text.Substring($span.Index + $span.Length)
@@ -4361,33 +4390,66 @@ function Convert-RecordForm {
     $describe = @{}
     foreach ($old in $move.Keys) { $describe[$old] = $script:MovedRecord[$old].Record }
 
-    foreach ($folder in $script:RetiredFolder.Keys) {
+    # A proposal moves whole: a file directly in the folder, or a folder of its own with every file in it. One whose new
+    # path holds a file or a folder already, or that another proposal moves to or into, stays, with every file of it.
+    $retiredFound = @($script:RetiredFolder.Keys | Where-Object { Test-Path -LiteralPath (Join-Path $rootPath $_) -PathType Container })
+    $units = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($folder in $retiredFound) {
         $from = Join-Path $rootPath $folder
-        if (-not (Test-Path -LiteralPath $from -PathType Container)) { continue }
 
         foreach ($file in @(Get-ChildItem -LiteralPath $from -File -Recurse -Force | Sort-Object FullName)) {
             $relative = [System.IO.Path]::GetRelativePath($from, $file.FullName).Replace('\', '/')
-            $old = "$folder/$relative"
-            $new = "$($script:RetiredFolder[$folder])/$relative"
+            $unitName = ($relative -split '/', 2)[0]
+            $old = "$folder/$unitName"
+            $unit = $units | Where-Object { $_.Old -ceq $old } | Select-Object -First 1
 
-            if (Test-Path -LiteralPath (Join-Path $rootPath $new)) {
-                $notes.Add("$old`:1 stays where it is, since $new exists already: the session names the proposal there as a change of its own, and moves this one")
-                continue
+            if (-not $unit) {
+                $unit = [pscustomobject]@{ Folder = $folder; Old = $old; New = "$($script:RetiredFolder[$folder])/$unitName"; Files = [System.Collections.Generic.List[object]]::new() }
+                $units.Add($unit)
             }
 
-            if ($file.Extension -ieq '.md') {
-                $read = Read-StrictUtf8Document -Path $file.FullName
+            $unit.Files.Add([pscustomobject]@{ File = $file; Old = "$folder/$relative"; New = "$($script:RetiredFolder[$folder])/$relative" })
+        }
+    }
 
-                if ($read.BadLine) {
-                    $notes.Add("$old`:$($read.BadLine) stays where it is: the line isn't UTF-8")
-                    continue
-                }
+    $isWithin = { param([string] $path, [string] $other) $path -ieq $other -or $path.StartsWith("$other/", [System.StringComparison]::OrdinalIgnoreCase) }
 
-                $sources[$new] = $read
-            }
+    foreach ($unit in $units) {
+        $line = if ($unit.Files.Count -eq 1 -and $unit.Files[0].Old -ceq $unit.Old) { "$($unit.Old)`:1" } else { "$($unit.Old)/" }
+        $sharing = @($units | Where-Object { $_ -ne $unit -and ((& $isWithin $_.New $unit.New) -or (& $isWithin $unit.New $_.New)) })
 
-            $move[$old] = $new
-            $describe[$old] = 'the document'
+        if ($sharing.Count -gt 0) {
+            $notes.Add("$line stays where it is, since $($sharing[0].Old) moves to $($sharing[0].New) too: the session names one of the two apart, so neither is lost, and runs Convert-RecordForm again")
+            continue
+        }
+
+        if (Test-Path -LiteralPath (Join-Path $rootPath $unit.New)) {
+            $notes.Add($(if ($unit.Folder -ceq 'docs/accepted') {
+                        "$line stays where it is, since $($unit.New) exists already, as a change proposed to it under its name does: the session names that one <subject>-<change>-proposal.md, so the approved document keeps its name, and runs Convert-RecordForm again, which moves this one"
+                    }
+                    else {
+                        "$line stays where it is, since $($unit.New) exists already: the session names one of the two apart, so neither is lost, and runs Convert-RecordForm again, which moves this one"
+                    }))
+            continue
+        }
+
+        $unreadable = $null
+        foreach ($entry in $unit.Files | Where-Object { $_.File.Extension -ieq '.md' }) {
+            $read = Read-StrictUtf8Document -Path $entry.File.FullName
+            if ($read.BadLine) { $unreadable = "$($entry.Old)`:$($read.BadLine)"; break }
+            $sources[$entry.New] = $read
+        }
+
+        if ($unreadable) {
+            $notes.Add("$unreadable stays where it is, with every file of $($unit.Old): the line isn't UTF-8")
+            foreach ($entry in $unit.Files) { $null = $sources.Remove($entry.New) }
+            continue
+        }
+
+        foreach ($entry in $unit.Files) {
+            $move[$entry.Old] = $entry.New
+            $describe[$entry.Old] = 'the document'
         }
     }
 
@@ -4425,7 +4487,7 @@ function Convert-RecordForm {
                 continue
             }
 
-            $update = Update-MovedRecordLink -Line $read.Lines -From $name -To $to -Move $move -Repository $repositoryName -Release $release
+            $update = Update-MovedRecordLink -Line $read.Lines -From $name -To $to -Move $move -Folder $retiredFound -Repository $repositoryName -Release $release
             $relinked[$to] = [pscustomobject]@{ From = $name; Read = $read; Update = $update }
         }
     }
@@ -4529,18 +4591,18 @@ function Convert-RecordForm {
 
         if ($relinked.Contains($moved.To)) {
             Write-Utf8Document -Path $target -Line $relinked[$moved.To].Update.Lines -Newline $relinked[$moved.To].Read.Newline -HasMark $relinked[$moved.To].Read.HasMark
-            Remove-Item -LiteralPath (Join-Path $rootPath $moved.From)
+            Remove-Item -LiteralPath (Join-Path $rootPath $moved.From) -Confirm:$false
         }
         else {
-            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
-            Move-Item -LiteralPath (Join-Path $rootPath $moved.From) -Destination $target
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force -Confirm:$false
+            Move-Item -LiteralPath (Join-Path $rootPath $moved.From) -Destination $target -Confirm:$false
         }
     }
 
     # A folder of the structure before 1.0.0-rc.7 that the moves emptied goes too.
     foreach ($folder in $script:RetiredFolder.Keys) {
         $path = Join-Path $rootPath $folder
-        if ((Test-Path -LiteralPath $path -PathType Container) -and @(Get-ChildItem -LiteralPath $path -File -Recurse -Force).Count -eq 0) { Remove-Item -LiteralPath $path -Recurse -Force }
+        if ((Test-Path -LiteralPath $path -PathType Container) -and @(Get-ChildItem -LiteralPath $path -File -Recurse -Force).Count -eq 0) { Remove-Item -LiteralPath $path -Recurse -Force -Confirm:$false }
     }
 
     foreach ($write in $writes) {
@@ -4553,9 +4615,14 @@ function Convert-RecordForm {
     # other document.
     if ($move.Count -gt 0) {
         foreach ($to in $relinked.Keys) {
-            $update = if ($converted.Contains($to)) { Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move -Repository $repositoryName -Release $release } else { $relinked[$to].Update }
+            $update = if ($converted.Contains($to)) { Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move -Folder $retiredFound -Repository $repositoryName -Release $release } else { $relinked[$to].Update }
 
             foreach ($mention in $update.Mentions) {
+                if ($script:RetiredFolder.Contains($mention.Path)) {
+                    $notes.Add("$to`:$($mention.Line) names $($mention.Path), a folder the structure no longer has, where its documents are now in $($script:RetiredFolder[$mention.Path]), for its session to point there")
+                    continue
+                }
+
                 $notes.Add("$to`:$($mention.Line) names $($mention.Path) outside a link's target, where $($describe[$mention.Path]) is now $($move[$mention.Path])")
             }
 
@@ -4566,7 +4633,7 @@ function Convert-RecordForm {
 
         # Each other text file that names an old path, a file holding a NUL read as binary and left out. Only a session
         # can tell what such a mention means, so it's named and never rewritten.
-        $mentionPattern = "(?<![\w.-])(?<path>$(@($move.Keys | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
+        $mentionPattern = "(?<![\w.-])(?<path>$(@(@($move.Keys) + $retiredFound | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
 
         foreach ($file in Get-RepositoryDocument -RootPath $rootPath -Exclude @('.git', '.sandbox', 'node_modules') -AnyFile | Where-Object Extension -NE '.md') {
             $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
@@ -4578,7 +4645,12 @@ function Convert-RecordForm {
             for ($index = 0; $index -lt $fileLines.Count; $index++) {
                 foreach ($match in [regex]::Matches($fileLines[$index], $mentionPattern)) {
                     $path = $match.Groups['path'].Value
-                    $notes.Add("$name`:$($index + 1) names $path, where $($describe[$path]) is now $($move[$path]), for its session to point there or keep")
+                    $notes.Add($(if ($move.Contains($path)) {
+                                "$name`:$($index + 1) names $path, where $($describe[$path]) is now $($move[$path]), for its session to point there or keep"
+                            }
+                            else {
+                                "$name`:$($index + 1) names $path, a folder the structure no longer has, where its documents are now in $($script:RetiredFolder[$path]), for its session to point there"
+                            }))
                 }
             }
         }

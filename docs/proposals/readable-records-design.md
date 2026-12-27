@@ -70,6 +70,7 @@ The progress table holds a row for each piece of agreed work, in the order it's 
 | --- | --- |
 | # | The item's number, kept for good and never reused, so a link to it stays valid |
 | Work | The outcome, in a few words, linking its changelog entry once it's released |
+| Proposal | Each proposal in `docs/proposals/` that sets out the work, kept once it's released, empty where none does, as [the documentation structure](documentation-structure-design.md#traceability) sets out |
 | Release | The release that carries it, or will |
 | Person estimate | Optional: the time a person was estimated to take, where it was estimated before the work started |
 | Model time | The time a model took, once done, or the time it's estimated to take |

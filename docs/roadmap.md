@@ -64,9 +64,9 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | **`1.0.0-preview.24`** | | | | **0.3 h** | |
 | 25 | [The decision record](../CHANGELOG.md#100-preview25) | | `1.0.0-preview.25` | 0.8 h | ☑ Released |
 | **`1.0.0-preview.25`** | | | | **0.8 h** | |
-| 26 | [When CI runs each gate, and the fast gate on every commit](../CHANGELOG.md#100-preview26) | | `1.0.0-preview.26` | 8.3 h | ☑ Released |
+| 26 | [When CI runs each gate, and the fast gate on every commit](../CHANGELOG.md#100-preview26) | *Unknown* | `1.0.0-preview.26` | 8.3 h | ☑ Released |
 | **`1.0.0-preview.26`** | | | | **8.3 h** | |
-| 27 | [A release taken whole](../CHANGELOG.md#100-preview27) | | `1.0.0-preview.27` | 3.8 h | ☑ Released |
+| 27 | [A release taken whole](../CHANGELOG.md#100-preview27) | *Unknown* | `1.0.0-preview.27` | 3.8 h | ☑ Released |
 | **`1.0.0-preview.27`** | | | | **3.8 h** | |
 | **The previews** | | | | **43.1 h** | |
 | 28 | [The first release candidate](../CHANGELOG.md#100-rc1) | | `1.0.0-rc.1` | 0.3 h | ☑ Released |
@@ -78,7 +78,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | [The standards proposal](proposals/documentation-and-agent-work-proposal.md), [the documentation standards](proposals/documentation-standards-design.md), [the documentation structure](proposals/documentation-structure-design.md), [agent work](proposals/agent-work-design.md) and [the cleanup](proposals/cleanup-design.md) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
 | **`1.0.0-rc.4`** | | | | **20.7 h** | |
 | **`1.0.0-rc.1` to `1.0.0-rc.4`** | | | | **49.1 h** | |
-| 45 | [Heavy runs that wait only for room](../CHANGELOG.md#100-rc5) | | `1.0.0-rc.5` | 1.3 h | ☑ Released |
+| 45 | [Heavy runs that wait only for room](../CHANGELOG.md#100-rc5) | *Unknown* | `1.0.0-rc.5` | 1.3 h | ☑ Released |
 | 33 | [The affected set](../CHANGELOG.md#100-rc5) | [The affected set](proposals/affected-set-design.md) | `1.0.0-rc.5` | 1.1 h | ☑ Released |
 | 32 | [Records readable at size, with this roadmap](../CHANGELOG.md#100-rc5) | [Readable records](proposals/readable-records-design.md) | `1.0.0-rc.5` | 3.5 h | ☑ Released |
 | 34 | [Requests 26 and 28](../CHANGELOG.md#100-rc5) | | `1.0.0-rc.5` | 0.6 h | ☑ Released |
@@ -92,7 +92,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 48 | [A candidate's reach after a rebased landing](../CHANGELOG.md#100-rc5) | [A candidate's reach](proposals/candidate-reach-design.md) | `1.0.0-rc.5` | 1.1 h | ☑ Released |
 | 49 | [A time limit on every CI job](../CHANGELOG.md#100-rc5) | | `1.0.0-rc.5` | 1.1 h | ☑ Released |
 | 35 | [The gate's shares balanced, and a Dev Drive measured](../CHANGELOG.md#100-rc5) | | `1.0.0-rc.5` | 1.5 h | ☑ Released |
-| 53 | [Every project held to the documentation standard](../CHANGELOG.md#100-rc5) | | `1.0.0-rc.5` | 3.0 h | ☑ Released |
+| 53 | [Every project held to the documentation standard](../CHANGELOG.md#100-rc5) | *Unknown* | `1.0.0-rc.5` | 3.0 h | ☑ Released |
 | **`1.0.0-rc.5`** | | | | **20.7 h** | |
 | 55 | [The documents action loads in a GitHub run](../CHANGELOG.md#100-rc6) | | `1.0.0-rc.6` | 0.3 h | ☑ Released |
 | **`1.0.0-rc.6`** | | | | **0.3 h** | |
@@ -113,14 +113,15 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 63 | Every project's records in their templates' form | [The record form](proposals/record-form-design.md) | `1.0.0-rc.7` | 6.0 h | ☑ On dev |
 | 52 | The gate within two minutes | [Fast and full gates](proposals/fast-and-full-gates-design.md) | `1.0.0-rc.7` | 3.0 h | ☑ On dev |
 | 64 | Merged branches removed on a retention of their own | [The cleanup](proposals/cleanup-design.md) | `1.0.0-rc.7` | ~1.0 h | ☑ On dev |
-| 65 | Every proposal in `docs/proposals/`, traced from the roadmap | [The documentation structure](proposals/documentation-structure-design.md) | `1.0.0-rc.7` | ~1.5 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | | **~20.7–21.7 h** | |
+| 65 | Every proposal in `docs/proposals/`, traced from the roadmap | [The documentation structure](proposals/documentation-structure-design.md) | `1.0.0-rc.7` | ~3.0 h | ☑ On dev |
+| **`1.0.0-rc.7`** | | | | **~22.2–23.2 h** | |
 
 ## Needs a decision
 
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
-| Which rows built [the development cycle design](proposals/development-cycle-design.md)? The decisions that link it record work four releases carried, and no changelog entry links it. | Link rows 19, 21, 23 and 29, whose releases carried those decisions: the automation in a repository of its own, releasing the commit the consumers tested, one cycle for every project, and the SDK taker's run for each owner. Leave rows 26, 27, 31 and 45 without it, since their commits brought the design up to date with work of their own. | Rows 19, 21, 23 and 29's Proposal cells |
+| Which rows built [the development cycle design](proposals/development-cycle-design.md)? The decisions that link it record work four releases carried, and no changelog entry links it. | Link rows 19, 21, 23 and 29, whose releases carried those decisions: the automation in a repository of its own, releasing the commit the consumers tested, one cycle for every project, and the SDK taker's run for each owner. Leave rows 26, 27, 31 and 45 without it, since their commits brought the design up to date with work of their own. | The Proposal cells of rows 19, 21, 23, 26, 27, 29 and 45, and whether row 31's links it too |
+| Does row 53, every project held to the documentation standard, build [the readable records design](proposals/readable-records-design.md)? The changelog's section for its release links the design's compatibility, and the item for its work links the documentation standard alone. | Link it, since the design's compatibility sets out how every project meets the standard in its readable form, which is the row's work. | Row 53's Proposal cell |
 
 ## The work
 

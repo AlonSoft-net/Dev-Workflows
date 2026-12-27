@@ -166,9 +166,11 @@ proposals. A project that keeps `docs/accepted/` or `docs/rejected/` moves them 
 `docs/proposals/rejected/`, with every link to them, and gives the progress table its Proposal column, each cell
 empty. The session then:
 
-1. moves each document the converter left because its new path holds one already, naming it by the subject and the
-   change it proposes, so neither is lost;
-2. links each row's proposals from the decisions that link them and the changelog entries that build on them;
+1. resolves each proposal the converter left because its new path holds one already: a change proposed under the
+   approved document's name takes the name `<subject>-<change>-proposal.md`, so the approved document keeps its
+   name, and `Convert-RecordForm` runs again and moves it;
+2. links each row's proposals from the decisions that link them and the changelog items for its work, and links from
+   the roadmap each proposal no row builds, under Proposed, Needs a decision or Deferred;
 3. marks *Unknown* each cell the records don't settle, and puts the question under Needs a decision, linking the
    proposal, for the maintainer. An approval or an implementation is never inferred.
 
@@ -209,8 +211,9 @@ repeats it:
 
 The decision record holds every approval and every rejection, and a proposal moves only once it's rejected:
 
-- **Proposed:** a new proposal, design or plan goes to `docs/proposals/`. Its place there never implies approval, and
-  a proposal authorizes nothing until a decision approves it.
+- **Proposed:** a new proposal, design or plan goes to `docs/proposals/`, and the roadmap links it in the same change:
+  under Proposed, under Needs a decision while it waits for an answer, or from the row that builds it. Its place there
+  never implies approval, and a proposal authorizes nothing until a decision approves it.
 - **Approved:** an approved proposal stays where it is, and the decision that approves it links it. Each document is
   approved on its own. Starting, finishing, deferring or releasing the work moves nothing: the roadmap and the
   changelog record those.
@@ -222,8 +225,9 @@ The decision record holds every approval and every rejection, and a proposal mov
 - **Rejected:** a rejected proposal is kept only where it adds history the decision record lacks. It moves to
   `docs/proposals/rejected/`, the decision that rejected it links it, and it's never current guidance. Otherwise it's
   removed.
-- **Deferred:** a deferred proposal stays where it is, and the roadmap records the deferral. Deferring an approved
-  proposal keeps its approval, and deferring a proposal neither approves nor rejects it.
+- **Deferred:** a deferred proposal stays where it is, and the roadmap records the deferral, its entry under
+  Deferred linking the proposal. Deferring an approved proposal keeps its approval, and deferring a proposal neither
+  approves nor rejects it.
 - **Completed:** a plan retires once its last step has landed, as [The documents](#the-documents) sets out. An
   approved design stays while the behavior it describes is current.
 - **Superseded:** a superseded document says so at its top, links its replacement and the decision that replaced it,
@@ -233,6 +237,7 @@ Every proposal stays traceable through the records, so a reader finds what was a
 open and which versions delivered it:
 
 - **Each decision that approves or rejects a proposal links it,** where the proposal is kept.
+- **The roadmap links every proposal outside `docs/proposals/rejected/`,** from the change that writes it.
 - **Each progress row whose work a proposal sets out links it** in the row's Proposal cell, and keeps the link once the
   work is released. A proposal built across several releases is linked from the row of each.
 - **Each released row's work links its changelog entry,** as [The roadmap](#the-roadmap) sets out.
@@ -290,8 +295,9 @@ A status is a mark and a word, or *Unknown* during a migration:
 - **A row's number is kept for good and never reused,** so a link to it stays valid. Its work links the changelog
   entry once it's released.
 - **A row's Proposal links each proposal that sets out its work,** in `docs/proposals/`: the proposal its decision
-  approved, and each one its changelog entry builds on. The link stays once the work is released. A row whose work no
-  proposal sets out leaves the cell empty, and a migration marks *Unknown* a cell the records don't settle.
+  approved, and each one the changelog's item for its work links. The link stays once the work is released. A row
+  whose work no proposal sets out leaves the cell empty, and a migration marks *Unknown* a cell the records don't
+  settle.
 - ***· Blocked* follows a status of work not done,** as *◐ Implementing · Blocked* does, never *Unknown*, and its
   explanation names the condition that unblocks it. A decision that affects one piece of work blocks no other.
 - **Model time is measured once the work is done,** through the tooling's `Measure-WorkTime` over the work's commits,
@@ -353,7 +359,7 @@ Each event changes the records it reaches in the same change:
 
 | Event | Changes |
 | --- | --- |
-| An idea is raised | Its outcome goes under Proposed. A decision it needs now goes under Needs a decision, with its recommendation |
+| An idea is raised | Its outcome goes under Proposed, linking its proposal where one is written. A decision it needs now goes under Needs a decision, with its recommendation |
 | Work is agreed, before it starts | It takes a row in Progress, as ☐ Next or ☐ Later, linking its proposal where one sets out the work, with its explanation under The work, and a decision a later session must keep is recorded |
 | Design begins | Its row reads ◐ Designing, then ◐ Awaiting approval once its question is under Needs a decision |
 | A design is approved | The decision is recorded, linking the design, which stays in `docs/proposals/`, and the design and its plan are written before building. Its row's Proposal links them. Work scheduled for later reads ☐ Later, its explanation linking the design |
@@ -362,7 +368,7 @@ Each event changes the records it reaches in the same change:
 | Building and its checks finish | The row reads ☑ On dev, with its measured model time, and loses its explanation. A finished plan retires, its reasoning and its open gaps moved first |
 | A candidate enters the release | The candidate command dates the changelog's entry as the release's first candidate is cut. A date alone doesn't prove publication |
 | A release is published | Its rows read ☑ Released, linking its changelog entry, the requests it answers are closed, and the header names it. An application's deployment is recorded when it happens |
-| Work is deferred | It moves to Deferred, with its reason and its trigger, and a row it held leaves Progress, its number unused. What already shipped is kept |
+| Work is deferred | It moves to Deferred, with its reason and its trigger, linking its proposal, and a row it held leaves Progress, its number unused. What already shipped is kept |
 | A proposal is rejected | The decision is recorded, linking the proposal where it's kept in `docs/proposals/rejected/`, and the proposal leaves the planned work for Rejected proposals |
 | A decision changes | The old entry's line reads superseded, the two entries link each other, and the document that states the rule changes |
 

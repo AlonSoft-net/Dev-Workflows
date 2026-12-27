@@ -10082,9 +10082,9 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'docs/templates/roadmap.md' '# {{Project}} roadmap'
         & $write 'node_modules/package/notes.md' '{{Elsewhere}}'
         & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '### 1.0', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
-        '| 1 | A | [The area design](proposals/area-design.md) | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | | **2.0 h** | |', '', '### 1.1', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 2 | B | | 1.1 | 1.0 h | ☑ On dev |',
+        '| 1 | A | [The area design](proposals/area-design.md) | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | | **2.0 h** | |', '', '### 1.1', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 2 | B | [The area plan][plan] | 1.1 | 1.0 h | ☑ On dev |',
         '| 3 | C | [The area design](proposals/area-design.md) and [its plan](proposals/area-implementation-plan.md) | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
-        '| 4 | D | [The big idea](proposals/big-idea/Notes.md) | 1.1 | ~2–4 h | ☐ Next |', '| 5 | E | *Unknown* | 1.1 | ~1 h | *Unknown* |', '| 6 | F | Unknown | 1.1 | ~1 h | Unknown |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
+        '| 4 | D | [The big idea](proposals/big-idea/Notes.md) | 1.1 | ~2–4 h | ☐ Next |', '| 5 | E | *Unknown* | 1.1 | ~1 h | *Unknown* |', '| 6 | F | Unknown | 1.1 | ~1 h | Unknown |', '', '[plan]: proposals/area-implementation-plan.md', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
         '### 5. E', '', 'No record says whether E started.', '', '### 6. F', '', 'No record says whether F started.', '', '## Outstanding work', '', '*Unknown*', '', '## Proposed', '', 'None.', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.1.0`', '', '*Unreleased*', '', '### Breaking changes', '', '- **A** changed.', '  - **Migration** — do B.', '',
@@ -10116,8 +10116,8 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'docs/features-status.md' '# Features status'
         & $write 'docs/roadmap.md' '# Roadmap', '', '## Needs a decision', '', 'Some text on [the area](proposals/area-design.md), [its plan](proposals/area-implementation-plan.md) and [the big idea](proposals/big-idea/Notes.md).', '',
         '## Progress', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
-        '| 1 | A | the design | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | [A note](misc/note.md) | 1.1 | ~1 h | Pending |', '| x | C | | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | | 2 h | ☐ Next |', '| 3 | D | | 1.1 | ~1 h | ☐ Next |',
-        '| 4 | E | [The lone plan](proposals/lone-implementation-plan.md) | 1.1 | ~1 h | ◐ Verifying |', '| 5 | F | | 1.1 | ~1 h | *Unknown* · Blocked |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
+        '| 1 | A | the design | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | [A note](misc/note.md) | 1.1 | ~1 h | Pending |', '| x | C | | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | | 2 h | ☐ Next |', '| 3 | D | [All proposals](proposals/) | 1.1 | ~1 h | ☐ Next |',
+        '| 4 | E | [The lone plan](proposals/lone-implementation-plan.md) | 1.1 | ~1 h | ◐ Verifying |', '| 5 | F | [The rejected ones](proposals/rejected/) | 1.1 | ~1 h | *Unknown* · Blocked |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X |  |  |', '', '## Rejected proposals'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed issues', '', '- **C** works.', '',
         '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added features', ''
@@ -10160,6 +10160,8 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'docs/roadmap.md''s row 3, D, is open and has no explanation in The work'
             'docs/roadmap.md''s row 1 gives ''the design'' as its proposal, where the cell links its proposals, reads Unknown, or is empty'
             'docs/roadmap.md''s row 1 links misc/note.md as its proposal, where a proposal sits in docs/proposals'
+            'docs/roadmap.md''s row 3 links proposals/ as its proposal, where a proposal sits in docs/proposals'
+            'docs/roadmap.md''s row 5 links proposals/rejected/ as its proposal, a folder that holds proposals rather than one'
             'CHANGELOG.md''s unreleased entry, 1.2.0, gives its changes outside the standard''s categories'
             'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
             'CHANGELOG.md''s entry for 1.1.0 gives a breaking change without its migration: **A** changed.'
@@ -10784,7 +10786,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
         $expectedNotes = @(
             'docs/decisions.md:9 links to docs/accepted/area-design.md at v1.0.0, which stays, since v1.0.0 holds it there, where the document is now docs/proposals/area-design.md, for its session to point there or keep'
-            'docs/accepted/collide-design.md:1 stays where it is, since docs/proposals/collide-design.md exists already: the session names the proposal there as a change of its own, and moves this one'
+            'docs/accepted/collide-design.md:1 stays where it is, since docs/proposals/collide-design.md exists already, as a change proposed to it under its name does: the session names that one <subject>-<change>-proposal.md, so the approved document keeps its name, and runs Convert-RecordForm again, which moves this one'
             'docs/guide.md:5 names docs/accepted/area-design.md outside a link''s target, where the document is now docs/proposals/area-design.md'
             'notes/plain.txt:1 names docs/accepted/area-design.md, where the document is now docs/proposals/area-design.md, for its session to point there or keep'
         )
@@ -10812,6 +10814,49 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (((& $notesOf $worklist) -join "`n") -cne ($expectedNotes -join "`n")) { "the notes were: $((& $notesOf $worklist) -join ' | ')" }
         if ((& $snapshot) -cne $converted) { 'a second conversion changed the repository' }
         if (((& $notesOf $again) -join "`n") -cne ($expectedNotes[1])) { "a second conversion's notes were: $((& $notesOf $again) -join ' | ')" }
+    }
+
+    'Convert-RecordForm moves a proposal whole or not at all: a folder whose new folder exists stays with every file, two that move to one path both stay, and each link to or mention of a retired folder is named' = {
+        $directory = Join-Path $scratch 'proposal-units'
+        foreach ($folder in (Join-Path 'docs' 'accepted' 'big'), (Join-Path 'docs' 'accepted' 'rejected'), (Join-Path 'docs' 'rejected'), (Join-Path 'docs' 'proposals' 'big')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'docs/accepted/big/a.md' '# A, approved'
+        & $write 'docs/accepted/big/b.md' '# B, approved'
+        & $write 'docs/proposals/big/b.md' '# B, proposed'
+        & $write 'docs/proposals/big/c.md' '# C, proposed'
+        & $write 'docs/accepted/rejected/x-design.md' '# X from accepted/rejected'
+        & $write 'docs/rejected/x-design.md' '# X from rejected'
+        & $write 'docs/accepted/moved-design.md' '# Moved'
+        & $write 'docs/guide.md' '# Guide', '', 'See [the big idea](accepted/big/), [the folder](accepted/) and the notes in docs/accepted/.'
+        & $write 'CLAUDE.md' '# Rules', '', 'Move an approved design to docs/accepted/, beside [the moved one](docs/accepted/moved-design.md).'
+        & $write 'notes.txt' 'Designs live in docs/rejected.'
+
+        $snapshot = { param([string] $folder) @(Get-ChildItem -LiteralPath (Join-Path $directory $folder) -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($directory.Length + 1).Replace('\', '/')): $([System.IO.File]::ReadAllText($_.FullName))" }) -join ' | ' }
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $notes = @($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure | Where-Object { $_ -notmatch 'navigation line|Proposal column' })
+        $folderNote = 'names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there'
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if ((& $snapshot 'docs/accepted') -cne 'docs/accepted/big/a.md: # A, approved | docs/accepted/big/b.md: # B, approved | docs/accepted/rejected/x-design.md: # X from accepted/rejected') { "docs/accepted kept: $(& $snapshot 'docs/accepted')" }
+        if ((& $snapshot 'docs/rejected') -cne 'docs/rejected/x-design.md: # X from rejected') { "docs/rejected kept: $(& $snapshot 'docs/rejected')" }
+        if ((& $snapshot 'docs/proposals') -cne 'docs/proposals/big/b.md: # B, proposed | docs/proposals/big/c.md: # C, proposed | docs/proposals/moved-design.md: # Moved') { "docs/proposals holds: $(& $snapshot 'docs/proposals')" }
+
+        foreach ($expected in @(
+                'docs/accepted/big/ stays where it is, since docs/proposals/big exists already, as a change proposed to it under its name does: the session names that one <subject>-<change>-proposal.md, so the approved document keeps its name, and runs Convert-RecordForm again, which moves this one'
+                'docs/accepted/rejected/ stays where it is, since docs/rejected/x-design.md moves to docs/proposals/rejected/x-design.md too: the session names one of the two apart, so neither is lost, and runs Convert-RecordForm again'
+                'docs/rejected/x-design.md:1 stays where it is, since docs/accepted/rejected moves to docs/proposals/rejected too: the session names one of the two apart, so neither is lost, and runs Convert-RecordForm again'
+                "CLAUDE.md:3 $folderNote"
+                'notes.txt:1 names docs/rejected, a folder the structure no longer has, where its documents are now in docs/proposals/rejected, for its session to point there'
+            )) {
+            if ($notes -cnotcontains $expected) { "the worklist didn't name: $expected, in: $($notes -join ' | ')" }
+        }
+
+        if (@($notes | Where-Object { $_ -ceq "docs/guide.md:3 $folderNote" }).Count -ne 3) { "the guide's two links to a retired folder and its mention of one were named as: $(@($notes | Where-Object { $_ -clike 'docs/guide.md*' }) -join ' | ')" }
+        if (-not ([System.IO.File]::ReadAllText((Join-Path $directory 'CLAUDE.md'))).Contains('[the moved one](docs/proposals/moved-design.md)')) { 'the link to the document that moved wasn''t rewritten beside the folder''s mention' }
     }
 
     'Convert-RecordForm warns that it rewrites and names no link into the repository on GitHub where a record moves and nothing names the repository' = {
