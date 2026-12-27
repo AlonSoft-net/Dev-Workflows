@@ -23,8 +23,9 @@
   `- **Why:** Not recorded.`, as [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
   - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
     pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
-    project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template
-    form`, made with the released command: `Convert-RecordForm -Path . -WhatIf` lists each change,
+    project's line. The take makes the conversion in a commit of its own, `docs: take the records' template form`,
+    with the released command, and lands it with the take's commit through an integration branch, since neither
+    passes the documents check without the other: `Convert-RecordForm -Path . -WhatIf` lists each change,
     `Convert-RecordForm -Path .` makes them, and the session does each item of the worklist it returns by hand. A
     project whose root keeps no `VERSION` gives `-Release`, the release its documents check is given, so a link at
     that release's tag takes a moved record's or proposal's new path. A

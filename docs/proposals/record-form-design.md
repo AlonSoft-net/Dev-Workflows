@@ -224,9 +224,10 @@ needs the maintainer's. Each project's session decides what needs knowledge of i
    `Convert-RecordForm` from the candidate's checkout, does its worklist and runs the candidate's documents check,
    committing none of it to its own line, as [Pre-testing a candidate](../requesting.md#pre-testing-a-candidate) sets
    out.
-3. **Each project's take of `1.0.0-rc.7`** lands the conversion first, as the release's migration, in a commit of its
-   own, `docs: take the records' template form`, made with the released command. The take then passes the check, and
-   no later change can drift from the form.
+3. **Each project's take of `1.0.0-rc.7`** makes the conversion, as the release's migration, in a commit of its own,
+   `docs: take the records' template form`, with the released command, and lands it with the take's commit through
+   an integration branch, since neither passes the documents check without the other. The take then passes the
+   check, and no later change can drift from the form.
 
 ## Compatibility and migration
 
