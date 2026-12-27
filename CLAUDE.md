@@ -21,3 +21,7 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
 
 - **The candidate, release, install and cleanup commands run from a released checkout** in the machine's
   Dev-Workflows home, so what's being changed can't change what they do.
+- **A candidate is released on Dev-Workflows' own gate.** Dev-Workflows takes other projects' requests, and builds and
+  verifies each one itself: no other project or its session pre-tests a candidate, and no release waits on one. The
+  gate holds a test of each way a project uses Dev-Workflows, and a defect a project meets after a release becomes
+  such a test in the fix that answers it.

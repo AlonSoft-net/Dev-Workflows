@@ -25,6 +25,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Dev-Workflows verifies its own changes, and a candidate is released on its own gate
+
+*December 27, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** Dev-Workflows takes other projects' requests, and builds and verifies each one itself. No other
+  project or its session pre-tests a Dev-Workflows candidate, and no release waits on one. The gate holds a test of
+  each way a project uses Dev-Workflows, and a defect a project meets after a release becomes such a test in the fix
+  that answers it, as [the project's instructions](../CLAUDE.md) set out.
+- **Why:** a change Dev-Workflows makes is its own to prove, and waiting on other projects' sessions held each release
+  for hours. Each defect the `1.0.0-rc.7` pre-tests found was a shape of project Dev-Workflows' own tests didn't
+  model.
+- **Alternatives:**
+  - the same rule for every producer, whose gate can't model a consumer's own screens;
+  - each known consumer pre-testing the candidate that changes what it uses, as before.
+
 ## The manifest runs the script that removes an earlier import's components as its first nested module
 
 *December 27, 2026 · Decided by the session, on a consumer's finding · Accepted · In force*
@@ -5465,6 +5480,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Releases and versions
 
+- [Dev-Workflows verifies its own changes, and a candidate is released on its own gate](#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate)
 - [A setting a release adds reaches every reader before a project gives it](#a-setting-a-release-adds-reaches-every-reader-before-a-project-gives-it)
 - [Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
 - [Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7)
