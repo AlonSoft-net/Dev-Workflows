@@ -10261,7 +10261,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         )
 
         if ((@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
-        if (@($result.Unrecorded).Count -ne 2) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where a rejected proposal and a row's proposal are decided and docs/decisions.md is gone: $(@($result.Unrecorded) -join ' | ')" }
+        if (@($result.Unrecorded).Count -ne 1) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where a rejected proposal is decided, docs/decisions.md is gone, and References at a commit name no proposal: $(@($result.Unrecorded) -join ' | ')" }
 
         & $write 'CHANGELOG.md' '# Changelog', '', 'Nothing is released yet.'
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
@@ -10272,6 +10272,137 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
 
         if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -cnotcontains 'CHANGELOG.md''s unreleased entry, 4.0.0, gives its changes outside the standard''s categories') { "an unreleased entry that names its language gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
+    }
+
+    'the standard reads an item''s proposals from its row and its whole References, the items a Deferred row groups, a block''s title from its row''s link, and a number of any size, and names each departure of a block''s fields and a row''s cells' = {
+        $formProblem = '^\S+\.md:\d+'
+        $directory = Join-Path $scratch 'standard-items'
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'proposals')
+
+        & $write 'README.md' '# Sample', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)'
+        & $write 'docs/decisions.md' '# Decisions', '', '[Roadmap](roadmap.md)'
+        & $write 'docs/requests.md' '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)'
+
+        foreach ($subject in 'first', 'second', 'third', 'fourth', 'fifth', 'row', 'dev') {
+            & $write "docs/proposals/$subject-design.md" "# $subject"
+        }
+
+        # A roadmap of the rows and the blocks given, under Progress's lines, its other tables None.
+        $roadmapOf = {
+            param([string] $Latest = '[`1.0.0`](../CHANGELOG.md#100)', [string[]] $InProgress = @(), [string[]] $Next = @(), [string[]] $Blocked = @(), [string[]] $OnDev = @(), [string[]] $Deferred = @(), [string[]] $Details = @())
+
+            $tableOf = { param([string] $Header, [string[]] $Rows) if ($Rows.Count -eq 0) { '*None.*' } else { $Header; ($Header -replace '[^|]+', ' --- ').Trim(); $Rows } }
+            @('# Roadmap', '', '## Progress', '', "**Latest release** $Latest · **[On dev](#on-dev)** ``1.1.0``", '', '**Current focus** C lands.', '',
+                '### In progress', '') + @(& $tableOf '| # | Work | Target | Stage | Next step |' $InProgress) + @('', '### Next', '') +
+            @(& $tableOf '| # | Work | Target | Expected outcome |' $Next) + @('', '### Blocked', '') + @(& $tableOf '| # | Work | Target | Paused at | What unblocks it |' $Blocked) +
+            @('', '## Needs a decision', '', '*None.*', '', '## On dev', '') +
+            @(& $tableOf '| # | Change | Target | Model time |' $OnDev) + @('', '## Outstanding work', '', '*None.*', '', '## Work details', '') + $Details +
+            @('', '## Proposed', '', '*None.*', '', '## Deferred', '') + @(& $tableOf '| Work | Why it waits | Revisit when |' $Deferred)
+        }
+        $changelogOf = {
+            param([string[]] $Rows = @('| 1 | A | | 2.0 h |'), [string] $Total = '| | **Total** | | **2.0 h** |')
+            @('# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '', '- **C** works.', '',
+                '## `1.0.0`', '', '*December 1, 2026*', '', '### Added features', '', '- **A** is new.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |') + $Rows + @($Total)
+        }
+        $block = { param([string] $Number, [string] $Title, [string[]] $Fields) @("<a id=`"work-$Number`"></a>", '', "### $Number. $Title", '') + $Fields + @('') }
+        $open = { param([string] $Number, [string] $Title, [string[]] $References = @()) & $block $Number $Title (@('**Goal** It works.', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.', '') + $References) }
+        $check = { Test-DocumentStandard -Root $directory -Repository 'sample-org/sample' }
+        $problemsOf = { param($result) @($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) }
+
+        # A wrapped References, a listed one, a reference definition that's no link, a row's own link, and an item on dev.
+        & $write 'CHANGELOG.md' (& $changelogOf)
+        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Implementing | Land it. |', '| 4 | [D](#work-4) | `1.1.0` | Implementing | Land it. |', '| 5 | [E](proposals/row-design.md) | `1.1.0` | Implementing | Land it. |' -OnDev '| 2 | [B](proposals/dev-design.md) | `1.1.0` | 1.0 h |' -Details (
+                @(& $open 3 'C' '**References** [The first design](proposals/first-design.md) and', '[the second design](proposals/second-design.md)') +
+                @(& $open 4 'D' '**References**', '', '- [The third design](proposals/third-design.md)', '- [The fourth design][fourth]', '', '[fifth]: proposals/fifth-design.md') + @('[fourth]: proposals/fourth-design.md')))
+        $result = & $check
+        $unrecorded = @(
+            'docs/proposals/first-design.md is the proposal of docs/roadmap.md''s item 3, at the stage Implementing, and no decision in docs/decisions.md links it'
+            'docs/proposals/second-design.md is the proposal of docs/roadmap.md''s item 3, at the stage Implementing, and no decision in docs/decisions.md links it'
+            'docs/proposals/third-design.md is the proposal of docs/roadmap.md''s item 4, at the stage Implementing, and no decision in docs/decisions.md links it'
+            'docs/proposals/fourth-design.md is the proposal of docs/roadmap.md''s item 4, at the stage Implementing, and no decision in docs/decisions.md links it'
+            'docs/proposals/fifth-design.md is a proposal neither docs/roadmap.md nor a Work table of CHANGELOG.md links'
+            'docs/proposals/row-design.md is the proposal of docs/roadmap.md''s item 5, at the stage Implementing, and no decision in docs/decisions.md links it'
+            'docs/proposals/dev-design.md is the proposal of docs/roadmap.md''s item 2, on dev, and no decision in docs/decisions.md links it'
+        )
+
+        if (@(& $problemsOf $result).Count -gt 0) { "the roadmap whose items link their proposals gave: $(@(& $problemsOf $result) -join ' | ')" }
+        if ((@($result.Unrecorded | Sort-Object) -join "`n") -cne (@($unrecorded | Sort-Object) -join "`n")) { "the proposals named unrecorded were: $(@($result.Unrecorded) -join ' | ')" }
+
+        # A Deferred row's numbers, counted with the changelog's, a deferred item's block, and a number in one form. A row
+        # that names no numbers groups none.
+        & $write 'CHANGELOG.md' (& $changelogOf -Rows '| 1 | A | | 1.0 h |', '| 12 | L | | 0.5 h |')
+        & $write 'docs/roadmap.md' (& $roadmapOf -Next '| 012 | L again | — | It works. |' -Deferred '| X · 9–11 | Because | Y happens |', '| Z · 1, 3 | Other | W happens |', '| Q · later | Third | V happens |' -Details (& $open 10 'Ten'))
+        $result = & $check
+        $expected = @(
+            'the number 12 is given to 2 items, in docs/roadmap.md''s Next and CHANGELOG.md''s Work of 1.0.0, where each item''s number is used once across the roadmap''s tables and the changelog''s Work tables'
+            'the number 1 is given to 2 items, in docs/roadmap.md''s Deferred and CHANGELOG.md''s Work of 1.0.0, where each item''s number is used once across the roadmap''s tables and the changelog''s Work tables'
+        )
+
+        if ((@(& $problemsOf $result) | Sort-Object) -join "`n" -cne (($expected | Sort-Object) -join "`n")) { "the roadmap with deferred items gave: $(@(& $problemsOf $result) -join ' | ')" }
+
+        # A block's title from its row's link: a sentence with its period, an escaped pipe, and a code span and text after
+        # the link.
+        & $write 'CHANGELOG.md' (& $changelogOf)
+        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C \| D](#work-3) | `1.1.0` | Verifying | Land it. |', '| 4 | [D `x`](#work-4), with more | `1.1.0` | Verifying | Land it. |' -OnDev '| 2 | [B lands.](#work-2) | `1.1.0` | 1.0 h |' -Details (
+                @(& $open 3 'C | D') + @(& $open 4 'D `x`') + @(& $block 2 'B lands' '**References** —')))
+        $result = & $check
+
+        if (@(& $problemsOf $result).Count -gt 0) { "the blocks titled by their rows' links gave: $(@(& $problemsOf $result) -join ' | ')" }
+
+        # A latest release no entry heads leaves which entries are published unknown.
+        & $write 'docs/roadmap.md' (& $roadmapOf -Latest '`2.0.0`' -OnDev '| 2 | B | `1.0.0` | 1.0 h |')
+        $result = & $check
+        $expected = 'docs/roadmap.md''s Progress gives the latest release 2.0.0, which no entry of CHANGELOG.md heads, so which entries are published isn''t known'
+
+        if ((@(& $problemsOf $result) -join "`n") -cne $expected) { "the latest release no entry heads gave: $(@(& $problemsOf $result) -join ' | ')" }
+
+        # Each departure of a block's fields and of a row's cells, and a wrong-form total row.
+        & $write 'CHANGELOG.md' (& $changelogOf -Total '| | **Total** | | 2.0 h |')
+        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Designing | Design it. |', '| 6 | F | — | Designing | Go. | Extra |', '| | G | — | Designing | Go. |', '| 7 | [H](#work-9) | — | Designing | Go. |' -Next '| 8 | [I](#work-8) | — | It works. |', '| 9 | [J](#work-9) | — | It works. |' -Details (
+                @(& $block 3 'C' '**Goal:** It works.', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
+                @('<a name="work-8"></a>', '', '### 8. I', '', '**Goal** It works.', '', '#### Notes', '', 'A note.', '', '**Scope** It changes.', '', '**Done when** it passes.', '', '- It passes.', '') +
+                @(& $open 9 'J')))
+        $result = & $check
+        $expected = @(
+            'docs/roadmap.md''s In progress gives item 6 a row of 6 cells, where its table has 5 columns'
+            'docs/roadmap.md''s In progress has a row with no number, ''G | — | Designing | Go.'', where each row gives its item''s number'
+            'docs/roadmap.md''s In progress gives item 7 a link to #work-9, where an item''s title links its own block, #work-7'
+            'docs/roadmap.md''s Work details block of item 3 writes the label of Goal as ''**Goal:**'', where it''s **Goal**, without a colon'
+            'docs/roadmap.md''s Work details block of item 8 opens with the anchor ''<a name="work-8"></a>'', where it opens with <a id="work-8"></a>'
+            'docs/roadmap.md''s Work details block of item 8 gives the subsection ''#### Notes'' before Scope, where a project''s own subsections and tables follow Scope'
+            'docs/roadmap.md''s Work details block of item 8 gives text after Done when, where a list of observable results follows it: Done when it passes.'
+        )
+
+        if (@(& $problemsOf $result) -join "`n" -cne ($expected -join "`n")) { "the departures named were: $(@(& $problemsOf $result) -join ' | ')" }
+        $wrongTotal = 'CHANGELOG.md:26''s entry for 1.0.0 gives the total row ''| | **Total** | | 2.0 h |'', where it reads | | **Total** | | **<hours>** |'
+
+        if (@($result.Problems) -cnotcontains $wrongTotal) { "the wrong-form total row gave: $(@($result.Problems) -join ' | ')" }
+
+        # A row and References at a fixed ref link wherever the ref held the proposal, and an item paused at Designing
+        # needs no link.
+        & $write 'CHANGELOG.md' (& $changelogOf -Rows '| 1 | A | [The old design](https://github.com/sample-org/sample/blob/v1.0.0-rc.6/docs/accepted/old-design.md) | 2.0 h |')
+        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Implementing | Land it. |' -Blocked '| 6 | F | — | Designing | Its design is approved. |' -Details (
+                & $open 3 'C' '**References** [The first design](https://github.com/sample-org/sample/blob/0123abc/docs/proposals/first-design.md)'))
+        $result = & $check
+
+        if (@(& $problemsOf $result).Count -gt 0) { "the links at a fixed ref gave: $(@(& $problemsOf $result) -join ' | ')" }
+        if (@($result.Unrecorded | Where-Object { $_ -clike '*first-design.md is the proposal*' }).Count -gt 0) { "a References link at a commit named a proposal of docs/proposals: $(@($result.Unrecorded) -join ' | ')" }
+        if (@($result.Findings | Where-Object { $_ -clike '*item 6, F, links no design*' }).Count -gt 0) { "an item paused at Designing gave: $(@($result.Findings) -join ' | ')" }
+
+        # A number of any size, in the order of the numbers.
+        & $write 'CHANGELOG.md' (& $changelogOf -Rows '| 99999999999999999999 | M | | 0.5 h |', '| 5 | N | | 0.5 h |')
+        $result = & $check
+        $outOfOrder = 'CHANGELOG.md:26''s entry for 1.0.0 gives item 5 after item 99999999999999999999, where the rows come in the order of their numbers'
+
+        if (@($result.Problems) -cnotcontains $outOfOrder) { "the Work out of order gave: $(@($result.Problems) -join ' | ')" }
+
+        # An empty roadmap and an empty decision record are departures, never a failure of the check.
+        & $write 'docs/roadmap.md' ''
+        & $write 'docs/decisions.md' ''
+        $result = & $check
+
+        if (@($result.Problems) -cnotcontains 'docs/roadmap.md''s sections are none, where the standard gives Progress, Needs a decision, On dev, Outstanding work, Work details, Proposed and Deferred, in that order') { "the empty roadmap gave: $(@($result.Problems) -join ' | ')" }
     }
 
     'the documentation standard''s examples, laid out as a repository, keep the standard' = {

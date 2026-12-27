@@ -1502,7 +1502,7 @@ function Get-RecordShapeProblem {
 
     # Decisions held as a table's rows, where each is an entry of its own.
     if ($Name -ccontains $decisions) {
-        foreach ($table in Get-MarkdownTable -Line (& $linesOf $decisions)) {
+        foreach ($table in Get-MarkdownTable -Line @(& $linesOf $decisions)) {
             if (@($table.Header | Where-Object { (ConvertTo-PlainText -Text $_) -ieq 'Decision' }).Count -gt 0) {
                 "$decisions holds decisions as the $(@($table.Rows).Count) rows of the table under $($table.Heading), where each decision is an entry of its own"
             }
@@ -1511,7 +1511,7 @@ function Get-RecordShapeProblem {
 
     # A long cell, in the roadmap's tables and the decision record's.
     foreach ($document in $roadmap, $decisions | Where-Object { $Name -ccontains $_ }) {
-        foreach ($table in Get-MarkdownTable -Line (& $linesOf $document)) {
+        foreach ($table in Get-MarkdownTable -Line @(& $linesOf $document)) {
             foreach ($row in $table.Rows) {
                 foreach ($cell in $row) {
                     $length = (ConvertTo-PlainText -Text $cell).Length
@@ -1549,7 +1549,7 @@ function Get-RecordShapeProblem {
 
     # A large decision record without an index.
     if ($Name -ccontains $decisions) {
-        $headings = (Read-DecisionRecord -Line (& $linesOf $decisions)).Headings
+        $headings = (Read-DecisionRecord -Line @(& $linesOf $decisions)).Headings
         $entryCount = @($headings | Where-Object IsEntry).Count
         $size = [System.IO.FileInfo]::new((Join-Path $RootPath $decisions)).Length
         $hasIndex = @($headings | Where-Object { -not $_.IsEntry -and $_.Title -cin 'Index', 'Decisions by area' }).Count -gt 0
@@ -1870,11 +1870,46 @@ $script:PausedAt = @($script:WorkStage) + @('Next', 'Outstanding')
 $script:WorkDetailField = @('Goal', 'Scope', 'Done when', 'References')
 $script:WorkColumn = @('#', 'Work', 'Proposal', 'Model time')
 $script:UnknownCellPattern = '^\*?Unknown\.?\*?$'
+$script:ItemNumberPattern = '^[0-9]+$'
+
+# An item's number as one form, so 012 and 12 are one number, of any size; null where the text isn't a whole number.
+function ConvertTo-ItemNumber {
+    param([AllowEmptyString()] [string] $Text)
+
+    if ($Text -cmatch $script:ItemNumberPattern) { [System.Numerics.BigInteger]::Parse($Text).ToString() }
+}
+
+# The numbers of the items a Deferred row groups, from its Work cell: the whole numbers and ranges, as 9–11 or 1, 3,
+# after the cell's last middle dot, each range of at most 1,000 numbers. None where that part gives anything else.
+function Read-DeferredNumber {
+    param([AllowEmptyString()] [string] $Work)
+
+    $plain = ConvertTo-PlainText -Text $Work
+    $at = $plain.LastIndexOf(' · ')
+    if ($at -lt 0) { return }
+
+    $part = $plain.Substring($at + 3).Trim()
+    $range = '[0-9]+(?:\s*[–-]\s*[0-9]+)?'
+    if ($part -cnotmatch "^$range(?:\s*,\s*$range)*$") { return }
+
+    $numbers = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($piece in $part -split '\s*,\s*') {
+        $ends = @($piece -split '\s*[–-]\s*' | ForEach-Object { [System.Numerics.BigInteger]::Parse($_) })
+        $last = $ends[-1]
+        if ($last -lt $ends[0] -or $last - $ends[0] -ge 1000) { return }
+
+        for ($number = $ends[0]; $number -le $last; $number = $number + 1) { $numbers.Add($number.ToString()) }
+    }
+
+    @($numbers)
+}
 
 # A roadmap, from its lines: its second-level sections, the third-level headings under Progress, each table the form
-# gives it by its title, each item, a row of a table that numbers its rows under the table's columns, and each Work
-# details block, with its heading, the explicit id on the line before it and its lines. Its latest release is the
-# version Progress's first line gives, empty for No release yet, or null where that line gives none.
+# gives it by its title, each item, a row of a table that numbers its rows under the table's columns, each item a
+# Deferred row groups, and each Work details block, with its heading, its number, the explicit id on the line before it,
+# that line where it opens an anchor, and its lines. Its latest release is the version Progress's first line gives,
+# empty for No release yet, or null where that line gives none.
 function Read-RoadmapRecord {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -1918,7 +1953,20 @@ function Read-RoadmapRecord {
             }
 
             $work = ConvertTo-PlainText -Text $cells[$columns[1]]
-            $items.Add([pscustomobject]@{ Number = $cells['#']; Title = $work; Table = $title; Cells = $cells; Row = $row })
+            $key = ConvertTo-ItemNumber -Text $cells['#']
+            $items.Add([pscustomobject]@{ Number = $cells['#']; Key = $key; Title = $work; Table = $title; Cells = $cells; Row = $row })
+        }
+    }
+
+    # The items each Deferred row groups, by the identifiers after its Work cell's last middle dot.
+    $deferred = [System.Collections.Generic.List[object]]::new()
+    $deferredTable = if ($tables.Contains('Deferred')) { $tables['Deferred'] } else { $null }
+
+    if ($deferredTable -and ($deferredTable.Header -join "`n") -ceq ($script:RoadmapTable['Deferred'] -join "`n")) {
+        foreach ($row in $deferredTable.Rows) {
+            foreach ($key in @(Read-DeferredNumber -Work $row[0])) {
+                $deferred.Add([pscustomobject]@{ Key = $key; Work = ConvertTo-PlainText -Text $row[0]; Row = $row })
+            }
         }
     }
 
@@ -1932,7 +1980,12 @@ function Read-RoadmapRecord {
         if ($text -match '^###\s+(.+?)\s*#*\s*$') {
             $heading = $Matches[1]
             $anchor = if ($previous -match '^\s*<a\s+id="(?<id>[^"]+)"\s*>\s*</a>\s*$') { $Matches['id'] } else { '' }
-            $current = [pscustomobject]@{ Heading = $heading; Anchor = $anchor; Lines = [System.Collections.Generic.List[string]]::new() }
+            $anchorText = if ($previous -match '^\s*<a\b') { $previous.Trim() } else { '' }
+            $key = if ($heading -cmatch '^(?<number>[0-9]+)\.\s') { ConvertTo-ItemNumber -Text $Matches['number'] } else { $null }
+            $current = [pscustomobject]@{
+                Heading = $heading; Key = $key; Anchor = $anchor; AnchorText = $anchorText
+                Lines = [System.Collections.Generic.List[string]]::new()
+            }
             $blocks.Add($current)
         }
         elseif ($current) {
@@ -1960,6 +2013,7 @@ function Read-RoadmapRecord {
         ProgressTitles = @($progressTitles)
         Tables         = $tables
         Items          = @($items)
+        Deferred       = @($deferred)
         Blocks         = @($blocks)
         LatestRelease  = $latest
     }
@@ -1967,8 +2021,8 @@ function Read-RoadmapRecord {
 
 # A changelog's entries, from its lines: each headed by its version, with its date line, whether it's published, and
 # its Work table, as Get-SectionTable reads it, or null where it gives none. An entry is published from the one the
-# roadmap's latest release names down, none where the roadmap gives No release yet, and each dated entry where the
-# roadmap names none or a release the changelog doesn't hold, since a dated entry alone doesn't prove publication.
+# roadmap's latest release names down, and each dated entry where the roadmap names none. None is where the roadmap
+# gives No release yet or a release no entry heads, which leaves what's published unknown.
 function Read-ChangelogWork {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
@@ -2000,15 +2054,16 @@ function Read-ChangelogWork {
 
     for ($index = 0; $index -lt $entries.Count; $index++) {
         $isDated = $entries[$index].DateLine -cmatch "^\*$script:RecordDatePattern\*$"
-        $entries[$index].IsPublished = if ($isNoRelease) { $false } elseif ($from -ge 0) { $index -ge $from } else { $isDated }
+        $entries[$index].IsPublished = if ($null -eq $LatestRelease) { $isDated } elseif ($from -ge 0) { $index -ge $from } else { $false }
     }
 
     @($entries)
 }
 
 # What's wrong with a Work details block's fields, from its lines, as the label given names it, and the lines of its
-# References: each field among Goal, Scope, Done when and References, in that order, each once, Done when over its list
-# of observable results, no text before the first field, and each field required given.
+# References, from its label to the block's end: each field among Goal, Scope, Done when and References, in that order,
+# each once and its label without a colon, Done when over its list of observable results, no text before the first
+# field, a project's own subsection only after Scope, and each field required given.
 function Read-WorkDetailField {
     param(
         [Parameter(Mandatory)] [string] $Label,
@@ -2027,18 +2082,35 @@ function Read-WorkDetailField {
 
     foreach ($text in $Line) {
         if (-not $text.Trim() -or $text -match $script:IdsAlonePattern) {
+            if ($current -ceq 'References') { $references.Add('') }
             $previousBlank = $true
             continue
         }
 
         $isStart = $previousBlank
         $previousBlank = $false
+        $field = ''
+        $after = ''
 
-        $isField = $isStart -and $text -cmatch '^\*\*(?<field>[^*]+)\*\*(?<after>|\s.*)$' -and
-            $script:WorkDetailField -ccontains $Matches['field']
+        # A field's label, bold at the start of its paragraph, and one written with a colon, inside the bold or after it.
+        if ($isStart -and $text -cmatch '^\*\*(?<label>[^*]+)\*\*(?<after>|[\s:].*)$') {
+            $written = $Matches['label']
+            $after = $Matches['after']
+            $bare = $written.TrimEnd(':').TrimEnd()
 
-        if ($isField) {
-            $current = $Matches['field']
+            if ($script:WorkDetailField -ccontains $bare) {
+                $field = $bare
+
+                if ($written -cne $bare -or $after.StartsWith(':')) {
+                    $problems.Add("$Label writes the label of $bare as '**$written**$(if ($after.StartsWith(':')) { ':' })', where it's " +
+                        "**$bare**, without a colon")
+                    $after = $after.TrimStart(':')
+                }
+            }
+        }
+
+        if ($field) {
+            $current = $field
             $position = [array]::IndexOf($script:WorkDetailField, $current)
 
             if ($position -le $last) {
@@ -2048,7 +2120,7 @@ function Read-WorkDetailField {
             $last = [Math]::Max($last, $position)
             $given.Add($current)
             $isListWanted = $current -ceq 'Done when'
-            if ($isListWanted -and $Matches['after'].Trim()) {
+            if ($isListWanted -and $after.Trim()) {
                 $problems.Add("$Label gives text after Done when, where a list of observable results follows it: " +
                     "$(Get-LineQuote -Text $text)")
             }
@@ -2065,8 +2137,12 @@ function Read-WorkDetailField {
         if (-not $current -and $isStart) {
             $problems.Add("$Label gives text before its fields: $(Get-LineQuote -Text $text)")
         }
+        elseif ($isStart -and $text -match '^#{4,6}\s' -and $given -cnotcontains 'Scope') {
+            $problems.Add("$Label gives the subsection '$(Get-LineQuote -Text $text.Trim())' before Scope, where a project's own " +
+                "subsections and tables follow Scope")
+        }
 
-        if ($current -ceq 'References' -and $references.Count -gt 0 -and -not $isStart) {
+        if ($current -ceq 'References') {
             $references.Add($text)
         }
     }
@@ -2116,7 +2192,7 @@ function Get-ChangelogWorkProblem {
             $lines[$row]
         })
     $total = '| | **Total** | | **<hours>** |'
-    $previous = -1
+    $previous = $null
     $isClosed = $false
 
     for ($index = 0; $index -lt $rows.Count; $index++) {
@@ -2135,17 +2211,19 @@ function Get-ChangelogWorkProblem {
             continue
         }
 
-        if ($row[0] -cnotmatch '^\d+$') {
+        if ($row[0] -cnotmatch $script:ItemNumberPattern) {
             $where = "where each row gives an item's number, and the total row none"
             "$(& $Label $rows[$index].Index) gives a Work row numbered '$($row[0])', $where"
             continue
         }
 
-        if ([long] $row[0] -le $previous) {
+        $number = [System.Numerics.BigInteger]::Parse($row[0])
+
+        if ($null -ne $previous -and $number -le $previous) {
             "$(& $Label $rows[$index].Index) gives item $($row[0]) after item $previous, where the rows come in the order of their numbers"
         }
 
-        $previous = [Math]::Max($previous, [long] $row[0])
+        if ($null -eq $previous -or $number -gt $previous) { $previous = $number }
     }
 
     if (-not $isClosed) {
@@ -2542,16 +2620,19 @@ function Get-DocumentFinding {
             }
         }
 
-        # An active item without a link to its design, plan, decision or request. An item at the stage Designing is
-        # exempt.
+        # An active item without a link to its design, plan, decision or request. An item at the stage Designing, or
+        # paused at it, is exempt.
         $detailPattern = '(?i)(-design|-implementation-plan|-plan)\.md(#|$)|(^|/)(DECISIONS|REQUESTS)\.md(#|$)|(^|/)proposals/'
 
         foreach ($item in $record.Items | Where-Object { $_.Table -cin 'In progress', 'Next', 'Blocked', 'Outstanding work' }) {
-            if ($item.Number -notmatch '^\d+$' -or ($item.Table -ceq 'In progress' -and $item.Cells['Stage'] -ceq 'Designing')) {
+            $isDesigning = ($item.Table -ceq 'In progress' -and $item.Cells['Stage'] -ceq 'Designing') -or
+                ($item.Table -ceq 'Blocked' -and $item.Cells['Paused at'] -ceq 'Designing')
+
+            if (-not $item.Key -or $isDesigning) {
                 continue
             }
 
-            $block = @($record.Blocks | Where-Object { $_.Heading -match "^$($item.Number)\.\s" })
+            $block = @($record.Blocks | Where-Object Key -CEQ $item.Key)
             $text = @($item.Row) + @($block | ForEach-Object { $_.Heading; $_.Lines })
 
             if (@(Get-MarkdownLink -Line $text | Where-Object { $_.Target -match $detailPattern }).Count -eq 0) {
@@ -2654,21 +2735,30 @@ function Test-DocumentStandard {
         #, Work, Target and Expected outcome; Blocked #, Work, Target, Paused at and What unblocks it; Needs a decision
         Question, Recommendation and Affects; On dev #, Change, Target and Model time; Outstanding work #, Work, Area
         and Expected outcome; Proposed Proposal and Expected benefit; Deferred Work, Why it waits and Revisit when.
-      - Each item's number is a whole number, used once across the roadmap's tables and every changelog entry's Work
-        table. Stage is Designing, Awaiting approval, Implementing or Verifying, and Paused at one of those, Next,
-        Outstanding or *Unknown.*. Each cell holds text, a dash where a target or a measurement is unassigned, and
-        each deferral gives its reason and the condition that reopens it. No On dev row targets a published release.
-      - Each Work details block belongs to an item still on the roadmap, once: it opens with <a id="work-<number>"></a>
-        and "### <number>. <title>", its row's number and title, and gives its fields among Goal, Scope, Done when,
-        over its list of observable results, and References, in that order, each once, with no text before them. An
-        open item's block gives Goal, Scope and Done when.
-      - A link of a block's References into docs/proposals names a proposal, never a folder that holds them.
+      - Each item's number is a whole number, used once across the roadmap's tables, the items each Deferred row
+        groups and every changelog entry's Work table, 012 and 12 being one number. A Deferred row groups the items
+        whose whole numbers and ranges, as 9–11 or 1, 3, follow its Work cell's last " · ". Stage is Designing,
+        Awaiting approval, Implementing or Verifying, and Paused at one of those, Next, Outstanding or *Unknown.*.
+        Each row gives its columns' cells and no more, each cell holds text, a dash where a target or a measurement is
+        unassigned, and each deferral gives its reason and the condition that reopens it. An item's title links no
+        block but its own. No On dev row targets a published release, and the latest release Progress names heads an
+        entry of the changelog.
+      - Each Work details block belongs to an item still on the roadmap, deferred ones included, once: it opens with
+        <a id="work-<number>"></a> and "### <number>. <title>", its row's number and title, the text of the title's
+        link to the block where it gives one. It gives its fields among Goal, Scope, Done when, over its list of
+        observable results, and References, in that order, each once and its label without a colon, with no text
+        before them and a project's own subsection only after Scope. An open item's block gives Goal, Scope and Done
+        when.
+      - A link of an active item's row or of its block's References, from the References label to the block's end,
+        into docs/proposals names a proposal, never a folder that holds them. A link into the repository at a commit
+        or a release's tag holds the proposal as it was there, and is valid wherever it points.
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change. An entry's Work is no category. Each Work table's
       Proposal is empty, Unknown, or links its proposals, each relative link, from the root, into docs/proposals.
       An entry is published from the one the roadmap's latest release names down, every dated one where the roadmap
-      names none the changelog holds, and none where it reads No release yet.
+      names none, and none where it reads No release yet. Where it names a release no entry heads, which entries are
+      published isn't known, and the checks that read it are left out.
     - docs/requests.md exists, and no REQUESTS.md at the root.
     - docs/decisions.md exists, and no DECISIONS.md at the root, and its entries keep the decision record's form.
       Every second-level heading but Index and Decisions by area is an entry, and gives its line: its first
@@ -2727,9 +2817,10 @@ function Test-DocumentStandard {
 
     Apart from those, each proposal is held to the records that trace it, and one they don't is named as unrecorded:
     a proposal in docs/proposals/rejected to a decision in docs/decisions.md that links it; every other proposal to a
-    link of docs/roadmap.md or of a changelog entry's Work table; and the proposal an item's Work details References
-    link, where its item is in progress at the stage Implementing or Verifying, blocked paused at either, or on dev,
-    and the proposal a released item's Proposal links, to a decision that links it. A proposal is a document directly
+    link of docs/roadmap.md or of a changelog entry's Work table; and the proposal an item's row or its Work details
+    References link, where its item is in progress at the stage Implementing or Verifying, blocked paused at either,
+    or on dev, and the proposal a released item's Proposal links, to a decision that links it. A link at a commit or a
+    release's tag names no proposal of docs/proposals. A proposal is a document directly
     in docs/proposals or its rejected folder, or a folder of several files there, which a link to any of them counts
     for. A document's folder is never read as its approval.
 
@@ -2738,8 +2829,8 @@ function Test-DocumentStandard {
     - a document over 32 KB, and over 16 KB to each heading;
     - a row of the roadmap's Needs a decision or Outstanding work, or a Work details block, that reads done: one that
       holds ☑ or struck-through text, or opens with a word such as Done or Released;
-    - an item of In progress, Next, Blocked or Outstanding work, but one at the stage Designing, that links no design,
-      plan, decision or request in its row or its Work details block;
+    - an item of In progress, Next, Blocked or Outstanding work, but one at the stage Designing or paused at it, that
+      links no design, plan, decision or request in its row or its Work details block;
     - a Work details block over 250 words;
     - the roadmap's current focus over one sentence, an item paused at Unknown, a released item whose proposal reads
       Unknown, a deferral whose reason and condition another repeats, and released items that all give one model
@@ -2942,15 +3033,28 @@ function Test-DocumentStandard {
     $numbered = [ordered]@{}
     $addNumber = {
         param([string] $Number, [string] $Place)
-        if (-not $numbered.Contains($Number)) { $numbered[$Number] = [System.Collections.Generic.List[string]]::new() }
-        $numbered[$Number].Add($Place)
+        $key = ConvertTo-ItemNumber -Text $Number
+        if (-not $numbered.Contains($key)) { $numbered[$key] = [System.Collections.Generic.List[string]]::new() }
+        $numbered[$key].Add($Place)
     }
-    # The proposals each link of a cell or a field names, where each link a relative one of which points into
+    # A link into the repository at a commit or a release's tag, which holds what it links as it was there.
+    $isAtFixedRef = {
+        param([string] $Target)
+        $own = [regex]::Match($Target, $script:RepositoryLinkPattern, 'IgnoreCase')
+        $Repository -and $own.Success -and $own.Groups['repository'].Value -ieq $Repository -and
+        $own.Groups['ref'].Value -cmatch '^(?:v\d.*|[0-9a-f]{7,40})$'
+    }
+    # The proposals the links of the lines given name, where each link a relative one of which points into
     # docs/proposals, its target resolved from the folder of the document given, and the problems of a link elsewhere.
+    # A reference definition given resolves a link and is no link of its own, and a link at a fixed ref is valid
+    # wherever it points.
     $proposalsOf = {
-        param([string[]] $Text, [string] $Folder, [string] $Owner, [switch] $AnyLink)
+        param([string[]] $Text, [string[]] $Definitions, [string] $Folder, [string] $Owner, [switch] $AnyLink)
 
-        foreach ($link in @(Get-MarkdownLink -Line $Text | Where-Object { $_.Line -eq 0 -and -not $_.Image })) {
+        $count = @($Text).Count
+
+        foreach ($link in @(Get-MarkdownLink -Line (@($Text) + @($Definitions)) | Where-Object { $_.Line -lt $count -and -not $_.Image })) {
+            if (& $isAtFixedRef $link.Target) { continue }
             $path = & $targetOf $link.Target $Folder
             if (-not $path) { continue }
             $path = $path.TrimEnd('\', '/')
@@ -2988,7 +3092,23 @@ function Test-DocumentStandard {
             $unrecorded.Add("$($proposal.Name) is the proposal of $Whose, and no decision in docs/decisions.md links it")
         }
     }
+    # An item's title as a block's heading gives it: the text of the link to its block where the cell links one, its
+    # escaped pipes read as pipes, and a closing period aside.
+    $titleOf = {
+        param([string] $Text)
+        $toBlock = [regex]::Match($Text, '\[(?<label>[^\[\]]*)\]\(#work-[0-9]+\)')
+        $title = if ($toBlock.Success) { $toBlock.Groups['label'].Value } else { $Text }
+        (ConvertTo-PlainText -Text $title).Replace('\|', '|').TrimEnd('.').TrimEnd()
+    }
     $workLinked = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $isPublishedKnown = $true
+
+    if ($roadmap -and $roadmap.LatestRelease -and $changelogLines.Count -gt 0 -and
+        @($released | Where-Object Version -CEQ $roadmap.LatestRelease).Count -eq 0) {
+        $isPublishedKnown = $false
+        $problems.Add("docs/roadmap.md's Progress gives the latest release $($roadmap.LatestRelease), which no entry of CHANGELOG.md " +
+            "heads, so which entries are published isn't known")
+    }
 
     if (-not $roadmap) {
         $problems.Add('docs/roadmap.md doesn''t exist')
@@ -3025,15 +3145,35 @@ function Test-DocumentStandard {
             foreach ($row in $table.Rows) {
                 $cellAt = { param([int] $Column) if ($row.Count -gt $Column) { $row[$Column] } else { '' } }
                 $first = & $cellAt 0
+                $rowText = ConvertTo-PlainText -Text (@($row | Where-Object { $_ }) -join ' | ')
                 $which = if ($columns[0] -ceq '#') { "item $first" } else { "row '$(ConvertTo-PlainText -Text $first)'" }
 
                 if ($columns[0] -ceq '#') {
-                    if ($first -cnotmatch '^\d+$') {
+                    if (-not $first) {
+                        $which = "the row '$rowText'"
+                        $problems.Add("docs/roadmap.md's $title has a row with no number, '$rowText', where each row gives its " +
+                            "item's number")
+                    }
+                    elseif ($first -cnotmatch $script:ItemNumberPattern) {
                         $problems.Add("docs/roadmap.md's $title has a row numbered '$first', where an item's number is a whole number")
                     }
                     else {
                         & $addNumber $first "docs/roadmap.md's $title"
+
+                        $toBlocks = @(Get-MarkdownLink -Line @(& $cellAt 1) | Where-Object { $_.Target -cmatch '^#work-[0-9]+$' })
+
+                        foreach ($link in $toBlocks) {
+                            if ((ConvertTo-ItemNumber -Text $link.Target.Substring(6)) -cne (ConvertTo-ItemNumber -Text $first)) {
+                                $problems.Add("docs/roadmap.md's $title gives $which a link to $($link.Target), where an item's " +
+                                    "title links its own block, #work-$first")
+                            }
+                        }
                     }
+                }
+
+                if ($row.Count -gt $columns.Count) {
+                    $problems.Add("docs/roadmap.md's $title gives $which a row of $($row.Count) cells, where its table has " +
+                        "$($columns.Count) columns")
                 }
 
                 for ($column = [int] ($columns[0] -ceq '#'); $column -lt $columns.Count; $column++) {
@@ -3062,7 +3202,7 @@ function Test-DocumentStandard {
                         "Awaiting approval, Implementing, Verifying, Next, Outstanding or *Unknown.*")
                 }
 
-                if ($title -ceq 'On dev' -and $first -cmatch '^\d+$') {
+                if ($title -ceq 'On dev' -and $isPublishedKnown -and $first -cmatch $script:ItemNumberPattern) {
                     $target = ConvertTo-PlainText -Text (& $cellAt 2)
 
                     if (@($released | Where-Object { $_.IsPublished -and $_.Version -ceq $target }).Count -gt 0) {
@@ -3073,64 +3213,84 @@ function Test-DocumentStandard {
             }
         }
 
+        # The items a Deferred row groups count among the roadmap's numbers.
+        foreach ($item in $roadmap.Deferred) {
+            & $addNumber $item.Key "docs/roadmap.md's Deferred"
+        }
+
         # Each Work details block, of an item still on the roadmap, under its anchor, its row's number and title, with
         # its fields, and the proposals its References link.
         $definitions = @(& $linesOf 'docs/roadmap.md' | Where-Object { $_ -match '^ {0,3}\[[^\]]+\]:' })
         $blocked = [System.Collections.Generic.HashSet[string]]::new()
+        $blockNamed = @{}
 
         foreach ($block in $roadmap.Blocks) {
-            if ($block.Heading -cnotmatch '^(?<number>\d+)\.\s+(?<title>\S.*)$') {
+            if ($block.Heading -cnotmatch '^(?<number>[0-9]+)\.\s+(?<title>\S.*)$') {
                 $problems.Add("docs/roadmap.md's Work details give the heading '$($block.Heading)', where a block's heading gives its " +
                     "row's number and title, as '12. The outcome'")
                 continue
             }
 
             $number = $Matches['number']
-            $heading = ConvertTo-PlainText -Text $Matches['title']
+            $heading = (ConvertTo-PlainText -Text $Matches['title']).Replace('\|', '|').TrimEnd('.').TrimEnd()
             $owner = "docs/roadmap.md's Work details block of item $number"
-            $item = @($roadmap.Items | Where-Object Number -CEQ $number | Select-Object -First 1)
+            $item = @($roadmap.Items | Where-Object Key -CEQ $block.Key | Select-Object -First 1)
+            $isDeferred = @($roadmap.Deferred | Where-Object Key -CEQ $block.Key).Count -gt 0
 
             if ($block.Anchor -cne "work-$number") {
-                $problems.Add("$owner " +
-                    "$(if ($block.Anchor) { "opens with the anchor '$($block.Anchor)'" } else { 'opens with no anchor' }), where it " +
-                    "opens with <a id=`"work-$number`"></a>")
+                $opens = if ($block.Anchor) { "opens with the anchor '$($block.Anchor)'" }
+                elseif ($block.AnchorText) { "opens with the anchor '$($block.AnchorText)'" }
+                else { 'opens with no anchor' }
+                $problems.Add("$owner $opens, where it opens with <a id=`"work-$number`"></a>")
             }
 
-            if (-not $blocked.Add($number)) {
+            if (-not $blocked.Add($block.Key)) {
                 $problems.Add("docs/roadmap.md's Work details give item $number twice")
                 continue
             }
 
-            if ($item.Count -eq 0) {
+            if ($item.Count -eq 0 -and -not $isDeferred) {
                 $problems.Add("docs/roadmap.md's Work details give item $number, which no row of the roadmap numbers, where a block " +
                     "belongs to an item still on the roadmap")
                 continue
             }
 
-            if ($heading -cne $item[0].Title) {
-                $problems.Add("$owner is headed '$heading', where its row names it '$($item[0].Title)'")
+            if ($item.Count -eq 1) {
+                $rowTitle = & $titleOf $item[0].Cells[@($script:RoadmapTable[$item[0].Table])[1]]
+
+                if ($heading -cne $rowTitle) {
+                    $problems.Add("$owner is headed '$heading', where its row names it '$rowTitle'")
+                }
             }
 
-            $isOpen = $item[0].Table -cne 'On dev'
+            $isOpen = $item.Count -eq 0 -or $item[0].Table -cne 'On dev'
             $fields = Read-WorkDetailField -Label $owner -Line @($block.Lines) -Required @(if ($isOpen) { 'Goal', 'Scope', 'Done when' })
 
             foreach ($text in $fields.Problems) {
                 $problems.Add($text)
             }
 
-            $named = @(& $proposalsOf (@($fields.References) + $definitions) 'docs' $owner -AnyLink)
-            $stage = switch ($item[0].Table) {
-                'In progress' { $item[0].Cells['Stage'] }
-                'Blocked' { $item[0].Cells['Paused at'] }
+            $blockNamed[$block.Key] = @(& $proposalsOf @($fields.References) $definitions 'docs' $owner -AnyLink)
+        }
+
+        # Each active item's proposals, those its row links and those its block's References link, each of which a
+        # decision links once the item is at Implementing or Verifying, or on dev.
+        foreach ($item in $roadmap.Items | Where-Object { $_.Key -and $_.Table -cin 'In progress', 'Blocked', 'On dev' }) {
+            $stage = switch ($item.Table) {
+                'In progress' { $item.Cells['Stage'] }
+                'Blocked' { $item.Cells['Paused at'] }
                 default { '' }
             }
 
-            if ($item[0].Table -ceq 'On dev') {
-                & $notDecided $named "docs/roadmap.md's item $number, on dev"
-            }
-            elseif ($stage -cin 'Implementing', 'Verifying') {
-                & $notDecided $named "docs/roadmap.md's item $number, at the stage $stage"
-            }
+            if ($item.Table -cne 'On dev' -and $stage -cnotin 'Implementing', 'Verifying') { continue }
+
+            $fromRow = @(& $proposalsOf @($item.Row) $definitions 'docs' "docs/roadmap.md's item $($item.Number)" -AnyLink)
+            $fromBlock = if ($blockNamed.ContainsKey($item.Key)) { @($blockNamed[$item.Key]) } else { @() }
+            $named = @(@($fromRow) + @($fromBlock) | Group-Object -Property Name | ForEach-Object { $_.Group[0] })
+            $whose = if ($item.Table -ceq 'On dev') { "docs/roadmap.md's item $($item.Number), on dev" }
+            else { "docs/roadmap.md's item $($item.Number), at the stage $stage" }
+
+            & $notDecided $named $whose
         }
     }
 
@@ -3140,7 +3300,7 @@ function Test-DocumentStandard {
 
     foreach ($entry in $released | Where-Object Work) {
         foreach ($row in $entry.Work.Rows) {
-            if ($row.Count -eq 0 -or $row[0] -cnotmatch '^\d+$') { continue }
+            if ($row.Count -eq 0 -or $row[0] -cnotmatch $script:ItemNumberPattern) { continue }
 
             & $addNumber $row[0] "CHANGELOG.md's Work of $($entry.Version)"
             $cell = if ($row.Count -gt 2) { $row[2].Trim() } else { '' }
@@ -3155,7 +3315,7 @@ function Test-DocumentStandard {
             }
 
             foreach ($link in $links) { foreach ($path in & $targetOf $link.Target '.') { $null = $workLinked.Add($path) } }
-            $named = @(& $proposalsOf (@($cell) + $changelogDefinitions) '.' $owner)
+            $named = @(& $proposalsOf @($cell) $changelogDefinitions '.' $owner)
             & $notDecided $named "CHANGELOG.md's item $($row[0]), released in $($entry.Version)"
         }
     }
