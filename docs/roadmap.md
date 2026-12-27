@@ -2,9 +2,9 @@
 
 ## Progress
 
-**Latest release** [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7) · **[On dev](#on-dev)** `1.0.0-rc.8`
+**Latest release** [`1.0.0-rc.8`](../CHANGELOG.md#100-rc8) · **[On dev](#on-dev)** —
 
-**Current focus** Release `1.0.0-rc.8`, so every project takes the import fix with its records' move to their templates' form.
+**Current focus** Move every project's records to their templates' form as it takes `1.0.0-rc.8`.
 
 ### In progress
 
@@ -27,9 +27,7 @@
 
 ## On dev
 
-| # | Change | Target | Model time |
-| ---: | --- | --- | ---: |
-| 71 | An import of the tooling that returns its module alone | `1.0.0-rc.8` | 0.7 h |
+*None.*
 
 ## Outstanding work
 

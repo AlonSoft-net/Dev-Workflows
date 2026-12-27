@@ -13,6 +13,13 @@
   it, so a caller that read its commands from the result broke. The manifest now runs that script as its first nested
   module.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 71 | An import of the tooling that returns its module alone | | 0.7 h |
+| | **Total** | | **0.7 h** |
+
 ## `1.0.0-rc.7`
 
 *December 27, 2026*
