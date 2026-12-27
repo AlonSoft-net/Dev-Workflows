@@ -4499,9 +4499,11 @@ function Resolve-RoadmapTarget {
 
 # The pattern of a link or an image outside a code span, as the link check reads each form, and of a code span: an
 # inline link, its target in angle brackets or bare and an optional title, and a full, a collapsed or a shortcut
-# reference link, which a definition of its label makes a link.
-$script:RoadmapLinkPattern = "(?<code>$script:CodeSpanPattern)|" + '(?<image>!?)\[(?<label>[^\[\]]*)\](?:\((?:<(?<angle>[^<>\n]*)>|' +
-'(?<target>[^)\s<][^)\s]*))(?:\s+(?<title>"[^"]*"|''[^'']*''|\([^)]*\)))?\s*\)|\[(?<reference>[^\[\]]*)\]|(?<shortcut>(?![(\[:])))'
+# reference link, which a definition of its label makes a link. A label may hold code spans and brackets nested once.
+$script:LinkLabelPattern = '(?:`[^`\n]*`|\[(?:`[^`\n]*`|[^\[\]])*\]|[^\[\]])*'
+$script:RoadmapLinkPattern = "(?<code>$script:CodeSpanPattern)|" + "(?<image>!?)\[(?<label>$script:LinkLabelPattern)\]" +
+    '(?:\((?:<(?<angle>[^<>\n]*)>|' +
+    '(?<target>[^)\s<][^)\s]*))(?:\s+(?<title>"[^"]*"|''[^'']*''|\([^)]*\)))?\s*\)|\[(?<reference>[^\[\]]*)\]|(?<shortcut>(?![(\[:])))'
 
 # The reference definitions of a document's lines outside code and comments, by label as CommonMark matches it, its
 # case and its runs of white space aside: each one's target and title, the first of a label winning.
@@ -4565,7 +4567,8 @@ function Format-InlineLink {
 # A roadmap cell's text as the changelog at the root gives it, and the links it can't point from there: each link,
 # a reference link's from the roadmap's definitions, written inline and pointed from the root, and each link to the
 # changelog alone or to one of the anchors given, its entry's, its text alone. A relative link whose path leaves the
-# repository can't be pointed, and stays as it is.
+# repository can't be pointed, and stays as it is, and so does the cell where a link's "](" is one the pattern can't
+# read, as a label nested deeper gives.
 function ConvertTo-RootLink {
     param(
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
@@ -4574,7 +4577,9 @@ function ConvertTo-RootLink {
     )
 
     $unpointed = [System.Collections.Generic.List[string]]::new()
+    $read = [System.Collections.Generic.List[object]]::new()
     $converted = $Text -replace $script:RoadmapLinkPattern, {
+        $read.Add($_)
         $link = Resolve-LinkMatch -Match $_ -Definition $Definition
         if (-not $link -or -not $link.Target) { return $_.Value }
 
@@ -4587,6 +4592,13 @@ function ConvertTo-RootLink {
         $file, $fragment = $path -split '#', 2
         if (-not $link.Image -and $file -ieq 'CHANGELOG.md' -and (-not $fragment -or $fragment -cin $EntryAnchor)) { return $link.Label }
         Format-InlineLink -Link $link -Target $path
+    }
+
+    foreach ($opening in [regex]::Matches($Text, '\]\(')) {
+        if (@($read | Where-Object { $opening.Index -ge $_.Index -and $opening.Index -lt $_.Index + $_.Length }).Count -eq 0) {
+            $unpointed.Add($Text)
+            break
+        }
     }
 
     [pscustomobject]@{ Text = $converted; Unpointed = @($unpointed) }
@@ -4890,6 +4902,7 @@ function Get-RoadmapWord {
     $masked = Get-MaskedProseLine -Line $Line
     $definitions = Read-LinkDefinition -Line $Line
     $made = [ordered]@{}
+    $stages = @{}
     $rowTitles = @{}
     $words = [System.Collections.Generic.List[string]]::new()
     $released = @{}
@@ -4999,7 +5012,7 @@ function Get-RoadmapWord {
                         elseif ($state.IsBlocked) { if ($state.State -ceq 'Later') { 'Outstanding' } else { $state.State } }
                         elseif ($state.State -cin $script:WorkStage) { $state.State }
                         else { '' }
-                        if ($stage) { $kept.Add($stage) }
+                        if ($stage) { $kept.Add($stage); $stages[(ConvertTo-ItemNumber -Text $cells[0])] = $stage }
                         continue
                     }
                     if ($name -ceq 'Release' -and $isReleased) { continue }
@@ -5019,6 +5032,8 @@ function Get-RoadmapWord {
                 }
 
                 if ($name -ceq 'Dependency' -and $cell -match $script:NonePattern) { continue }
+                $key = ConvertTo-ItemNumber -Text $cells[0]
+                if ($index -gt 0 -and $name -cin 'Stage', 'Paused at' -and $key) { $stages[$key] = $cell }
                 # A gap with a dependency is blocked by it, paused at Outstanding.
                 if ($name -ceq 'Dependency' -and $header -ccontains 'Gap' -and $cell -cnotmatch '^(?:—|-)?$') { $kept.Add('Outstanding') }
                 if ($index -gt 0 -and $name -cin 'Work', 'Change' -and $header[0] -ceq '#') { $rowTitles[$cells[0]] = $cell }
@@ -5052,7 +5067,7 @@ function Get-RoadmapWord {
 
     [pscustomobject]@{
         Words = @($words); Released = $released; Numbers = $numbers; Headings = $headings; Ids = @($ids)
-        Made = $made; RowTitles = $rowTitles
+        Made = $made; RowTitles = $rowTitles; Stages = $stages
     }
 }
 
@@ -5076,8 +5091,8 @@ function Compare-WordList {
 # The parts of a roadmap's conversion that would change its words, and those of its changelog's Work tables, each with
 # its title and the words it would lose and gain, from the roadmap and the changelog before it and after it. Every word
 # of the roadmap stays in it, or reaches a Work table the changelog gains, but those of a rejected proposal that links a
-# decision; each word a Work table gains is one its release's rows give; each block heading the conversion makes gives
-# its row's title; and every explicit id of the roadmap stays.
+# decision; each word a Work table gains is one its release's rows give; each row keeps its stage or its paused at;
+# each block heading the conversion makes gives its row's title; and every explicit id of the roadmap stays.
 function Compare-RoadmapWord {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Before,
@@ -5116,6 +5131,15 @@ function Compare-RoadmapWord {
     $text = Compare-WordList -Old $old.Words -New (@($new.Words) + @($reached))
     if ($text.Lost.Count -gt 0 -or $text.Gained.Count -gt 0) {
         [pscustomobject]@{ Title = 'its text'; Lost = $text.Lost; Gained = $text.Gained }
+    }
+
+    # Each row keeps the stage or the paused at its own status gave it.
+    foreach ($number in @($old.Stages.Keys | Sort-Object { [System.Numerics.BigInteger]::Parse($_) })) {
+        if (-not $new.Stages.ContainsKey($number)) { continue }
+        $stage = Compare-WordList -Old @(Get-RecordWord -Text $old.Stages[$number]) -New @(Get-RecordWord -Text $new.Stages[$number])
+        if ($stage.Lost.Count -gt 0 -or $stage.Gained.Count -gt 0) {
+            [pscustomobject]@{ Title = "its row $number's stage"; Lost = $stage.Lost; Gained = $stage.Gained }
+        }
     }
 
     foreach ($number in $new.Made.Keys) {
@@ -6346,11 +6370,13 @@ function Convert-RecordForm {
     }
 
     # The roadmap's words are compared with the changelog's Work sections, as converted where its words stay, since a
-    # released row leaves the one for the other. Without a roadmap, the changelog's Work sections are compared alone.
+    # released row leaves the one for the other. A word a Work section loses is the changelog's own difference, and
+    # without a roadmap a word it gains is too, since no released row brings it.
     $compareRecord = {
         param([object] $result)
-        if ($result.Name -ceq 'CHANGELOG.md' -and -not $results.Contains('docs/roadmap.md')) {
+        if ($result.Name -ceq 'CHANGELOG.md') {
             $work = @(Compare-RoadmapWord -Before @() -After @() -ChangelogBefore $result.Before -ChangelogAfter $result.After)
+            if ($results.Contains('docs/roadmap.md')) { $work = @($work | Where-Object { $_.Lost.Count -gt 0 }) }
             $capitalized = @($result.Context.Capitalized)
             $own = @(Compare-RecordWord -Name $result.Name -Before $result.Before -After $result.After -Capitalized $capitalized)
             return @($own + $work)

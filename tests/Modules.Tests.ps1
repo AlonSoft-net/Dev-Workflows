@@ -11153,6 +11153,10 @@ Import-Module '$manifest' -Force
             # Released rows whose proposals link by reference, with a title and in angle brackets.
             $linked = [string[]] (@($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [the design][form] |' -replace '\[The form design\]\(proposals/form-design\.md\)', '[its plan](proposals/gate-plan.md "The plan") · [its notes](<proposals/check notes.md>)') + @('', '[form]: proposals/form-design.md'))
             $links = & $convert $linked
+            # Released rows whose links' labels hold a code span with brackets and brackets nested once, and one nested
+            # deeper, which the conversion can't read.
+            $bracketed = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list, as [the `x[0]` call](proposals/x.md) sets out | [a [nested] label](proposals/y.md) |'))
+            $deep = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [a [b [c]] label](proposals/y.md) |'))
             # A released row's link whose path leaves the repository.
             $far = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [far](../../outside.md) |'))
             # A row's comment within its line.
@@ -11160,6 +11164,9 @@ Import-Module '$manifest' -Force
             $withComment = & $convert $commented
 
             $base = & $convert $roadmap
+            # Two rows at work, whose stages trade places.
+            $swappable = [string[]] ($roadmap -replace '^\| 6 \| A menu \| \| — \| ~1 h \| ☐ Later \|', '| 6 | A menu | | — | ~1 h | ◐ Verifying |')
+            $swapped = & $convert $swappable
             $flaky = @($base.Roadmap | Where-Object { $_ -cmatch '^### \d+\. A flaky tab$' } | Select-Object -First 1)
             $workAt = [array]::IndexOf($base.Changelog, '### Work')
             $withText = [System.Collections.Generic.List[string]]::new([string[]] $base.Changelog)
@@ -11168,11 +11175,15 @@ Import-Module '$manifest' -Force
             [ordered]@{
                 Links         = $links.Changelog -join "`n"
                 LinksCompared = & $compare $linked $links.Roadmap $links.Changelog
+                Bracketed     = $bracketed.Changelog -join "`n"
+                Deep          = $deep.Changelog -join "`n"
+                DeepNote      = $deep.Note -join "`n"
                 Far           = $far.Changelog -join "`n"
                 FarNote       = $far.Note -join "`n"
                 Kept          = & $compare $roadmap $base.Roadmap $base.Changelog
                 Stage         = & $compare $roadmap ($base.Roadmap -replace '^(\| 4 \|.*\|) Implementing \|', '$1 Designing |') $base.Changelog
                 PausedAt      = & $compare $roadmap ($base.Roadmap -replace '^(\| 7 \|.*\|) Next \|', '$1 Designing |') $base.Changelog
+                Swapped       = & $compare $swappable ($swapped.Roadmap -replace '^(\| 4 \|.*\|) Implementing \|', '$1 Verifying |' -replace '^(\| 6 \|.*\|) Verifying \|', '$1 Implementing |') $swapped.Changelog
                 Retargeted    = & $compare $roadmap ($base.Roadmap -replace '\[A gate\]\(#work-4\)', '[A gate](#work-6)') $base.Changelog
                 ToChangelog   = & $compare $roadmap $base.Roadmap ($base.Changelog -replace '^\| 2 \| A list \|', '| 2 | [A list](CHANGELOG.md#999) |')
                 Heading       = & $compare $roadmap ($base.Roadmap -replace '^(### \d+\.) A flaky tab$', '$1 Extra words A flaky tab') $base.Changelog
@@ -11185,11 +11196,16 @@ Import-Module '$manifest' -Force
         foreach ($link in '[the design](docs/proposals/form-design.md)', '[its plan](docs/proposals/gate-plan.md "The plan")', '[its notes](<docs/proposals/check notes.md>)') {
             if (-not $compared.Links.Contains($link)) { "the released rows' links reached the changelog as: $($compared.Links -replace "`n", ' | ')" }
         }
+        foreach ($link in '[the `x[0]` call](docs/proposals/x.md)', '[a [nested] label](docs/proposals/y.md)') {
+            if (-not $compared.Bracketed.Contains($link)) { "the released rows' bracketed labels reached the changelog as: $($compared.Bracketed -replace "`n", ' | ')" }
+        }
+        if ($compared.Deep.Contains('### Work') -or -not $compared.DeepNote.Contains('row 2''s link [a [b [c]] label](proposals/y.md) can''t be pointed from the root')) { "a label nested deeper gave: $($compared.DeepNote -replace "`n", ' | ')" }
         if ($compared.LinksCompared) { "the conversion of the released rows' links gave: $($compared.LinksCompared)" }
         if ($compared.Far.Contains('### Work') -or -not $compared.FarNote.Contains('row 2''s link [far](../../outside.md) can''t be pointed from the root, where the changelog sits')) { "a link that can't be pointed gave: $($compared.FarNote -replace "`n", ' | ')" }
         if ($compared.Kept) { "a conversion that keeps every word gave: $($compared.Kept)" }
-        if ($compared.Stage -cne 'its text: -Implementing +Designing') { "a stage changed gave: $($compared.Stage)" }
-        if ($compared.PausedAt -cne 'its text: -Next +Designing') { "a paused at changed gave: $($compared.PausedAt)" }
+        if ($compared.Stage -cne 'its text: -Implementing +Designing | its row 4''s stage: -Implementing +Designing') { "a stage changed gave: $($compared.Stage)" }
+        if ($compared.PausedAt -cne 'its text: -Next +Designing | its row 7''s stage: -Next +Designing') { "a paused at changed gave: $($compared.PausedAt)" }
+        if ($compared.Swapped -cne "its row 4's stage: -Implementing +Verifying | its row 6's stage: -Verifying +Implementing") { "two rows' stages swapped gave: $($compared.Swapped)" }
         if ($compared.Retargeted -cne 'its text: - +6,docs,md,roadmap,work') { "a link to another block gave: $($compared.Retargeted)" }
         if ($compared.ToChangelog -cne 'its rows released in 1.0.0: - +999,CHANGELOG,md | its text: - +999,CHANGELOG,md') { "a moved row's link to another entry gave: $($compared.ToChangelog)" }
         if (-not $compared.HeadingNumber -or $compared.Heading -cne "its block heading $($compared.HeadingNumber): - +Extra,words") { "a made block heading with extra words gave: $($compared.Heading)" }
@@ -11213,6 +11229,25 @@ Import-Module '$manifest' -Force
         }
 
         if (-not (($refused -join ' | ').Contains('the changelog''s Work table of 1.0.0'))) { "a changelog alone whose Work text is lost gave: $($refused -join ' | ')" }
+
+        # Beside a roadmap, the loss is the changelog's own, and the changelog is left as it is.
+        $given = [System.IO.File]::ReadAllText((Join-Path $alone 'CHANGELOG.md'))
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $alone 'docs')
+        $sections = 'Needs a decision', 'On dev', 'Outstanding work', 'Work details', 'Proposed', 'Deferred'
+        [System.IO.File]::WriteAllText((Join-Path $alone 'docs/roadmap.md'), ((@('# Roadmap', '', '## Progress', '', '**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **[On dev](#on-dev)** `1.1.0`', '', '**Current focus** It lands.', '') +
+                    @('In progress', 'Next', 'Blocked' | ForEach-Object { "### $_", '', '*None.*', '' }) + @($sections | ForEach-Object { "## $_", '', '*None.*', '' })) -join "`n"))
+        try {
+            & $documents { $script:RecordRewrite['CHANGELOG.md'] = { param($Line, $Context) ([string[]] (ConvertTo-ChangelogForm -Line $Line -Context $Context)) -replace '^The rows are measured\.$', '' } }
+            $refused = @()
+            $null = @(Convert-RecordForm -Path $alone -ErrorVariable refused 2>$null)
+        }
+        finally {
+            & $documents { param($kept) $script:RecordRewrite['CHANGELOG.md'] = $kept } $kept
+        }
+
+        $refusals = $refused -join ' | '
+        if (-not $refusals.Contains('Convert-RecordForm leaves CHANGELOG.md as it is, since converting it would change the words of ''the changelog''s Work table of 1.0.0''') -or $refusals.Contains('leaves docs/roadmap.md')) { "a changelog beside a roadmap whose Work text is lost gave: $refusals" }
+        if ([System.IO.File]::ReadAllText((Join-Path $alone 'CHANGELOG.md')) -cne $given) { 'the changelog beside a roadmap was written without its Work text' }
     }
 
     'Convert-RecordForm verifies that each released row''s words reach its release''s Work table and every other word stays in the roadmap but a rejected proposal''s that links a decision, and a roadmap it refuses keeps the changelog from its rows' = {
