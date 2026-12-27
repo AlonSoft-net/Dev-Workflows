@@ -260,8 +260,8 @@ check for lost meaning.
 
 - **The check:** a departure planted from each objective rule fails it, naming the record, the line and the rule,
   and each template's own example passes.
-- **The command:** run with `-WhatIf` on an export of every project's `dev`. Every entry's words stay, a second run
-  changes nothing, and the worklist lists what's left.
+- **The command:** run on an export of every project's `dev`, a copy it writes in. Every entry's words stay, a second
+  run changes nothing, and the worklist lists what's left, the documents check's problems included.
 - **Dev-Workflows' records:** converted, they pass the check in its own gate.
 - **The consumers' pre-tests:** each project shows its converted records passing the candidate's documents check.
 
