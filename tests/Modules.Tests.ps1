@@ -10373,6 +10373,13 @@ Import-Module '$manifest' -Force
 
         if (@(& $problemsOf $result).Count -gt 0) { "the blocks titled by their rows' links gave: $(@(& $problemsOf $result) -join ' | ')" }
 
+        # A table in Progress outside its three, as a release's total row the conversion leaves for the session sits in.
+        & $write 'docs/roadmap.md' ((& $roadmapOf) -replace '^\*\*Current focus\*\* C lands\.$', "**Current focus** C lands.`n`n| # | Work | Status |`n| --- | --- | --- |`n| **``1.0.0``** | | |")
+        $result = & $check
+        $expected = 'docs/roadmap.md''s Progress holds a table outside In progress, Next and Blocked, with the columns #, Work, Status, where its work sits in those three tables'
+
+        if ((@(& $problemsOf $result) -join "`n") -cne $expected) { "an old progress table left in Progress gave: $(@(& $problemsOf $result) -join ' | ')" }
+
         # A latest release no entry heads leaves which entries are published unknown.
         & $write 'docs/roadmap.md' (& $roadmapOf -Latest '`2.0.0`' -OnDev '| 2 | B | `1.0.0` | 1.0 h |')
         $result = & $check
@@ -10382,11 +10389,13 @@ Import-Module '$manifest' -Force
 
         # Each departure of a block's fields and of a row's cells, and a wrong-form total row.
         & $write 'CHANGELOG.md' (& $changelogOf -Total '| | **Total** | | 2.0 h |')
-        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Designing | Design it. |', '| 6 | F | — | Designing | Go. | Extra |', '| | G | — | Designing | Go. |', '| 7 | [H](#work-9) | — | Designing | Go. |' -Next '| 8 | [I](#work-8) | — | It works. |', '| 9 | [J](#work-9) | — | It works. |', '| 10 | [K][other] | — | It works. |' -OnDev '| 2 | [B](#work-2) | `1.1.0` | 1.0 h |', '| 11 | [L](#work-11) | `1.1.0` | 1.0 h |' -Details (
+        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Designing | Design it. |', '| 6 | F | — | Designing | Go. | Extra |', '| | G | — | Designing | Go. |', '| 7 | [H](#work-9) | — | Designing | Go. |' -Next '| 8 | [I](#work-8) | — | It works. |', '| 9 | [J](#work-9) | — | It works. |', '| 10 | [K][other] | — | It works. |', '| 13 | [M](#work-13) | — | It works. |', '| 14 | [N](#work-14) | — | It works. |' -OnDev '| 2 | [B](#work-2) | `1.1.0` | 1.0 h |', '| 11 | [L](#work-11) | `1.1.0` | 1.0 h |' -Details (
                 @(& $block 3 'C' '**Goal:** It works.', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
                 @('<a name="work-8"></a>', '', '### 8. I', '', '**Goal** It works.', '', '#### Notes', '', 'A note.', '', '**Scope** It changes.', '', '**Done when** it passes.', '', '- It passes.', '') +
                 @(& $block 9 'J' '**Goal** It works.', '', '| alone, not a table', '', '| Part | Owner |', '| --- | --- |', '| A | B |', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
-                @(& $block 2 'B' '**References** —', '', '#### Notes', '', 'A note.') + @(& $block 11 'L' '**Goal** It works.', '', '#### Notes', '', '**References** —') + @('[other]: #work-9')))
+                @(& $block 2 'B' '**References** —', '', '#### Notes', '', 'A note.') + @(& $block 11 'L' '**Goal** It works.', '', '#### Notes', '', '**References** —') +
+                @(& $block 13 'M' '**Goal** It works.', '| Part | Owner |', '| --- | --- |', '| A | B |', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
+                @(& $block 14 'N' '**Goal** It works.', '#### Notes', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') + @('[other]: #work-9')))
         $result = & $check
         $expected = @(
             'docs/roadmap.md''s In progress gives item 6 a row of 6 cells, where its table has 5 columns'
@@ -10399,6 +10408,8 @@ Import-Module '$manifest' -Force
             'docs/roadmap.md''s Work details block of item 8 gives the subsection ''#### Notes'' before Scope, where a project''s own subsections and tables follow Scope'
             'docs/roadmap.md''s Work details block of item 9 gives the table ''| Part | Owner |'' before Scope, where a project''s own subsections and tables follow Scope'
             'docs/roadmap.md''s Work details block of item 11 gives the subsection ''#### Notes'' before its last field, References, where a project''s own subsections and tables follow it in a block that gives no Scope'
+            'docs/roadmap.md''s Work details block of item 13 gives the table ''| Part | Owner |'' before Scope, where a project''s own subsections and tables follow Scope'
+            'docs/roadmap.md''s Work details block of item 14 gives the subsection ''#### Notes'' before Scope, where a project''s own subsections and tables follow Scope'
         )
 
         if (@(& $problemsOf $result) -join "`n" -cne ($expected -join "`n")) { "the departures named were: $(@(& $problemsOf $result) -join ' | ')" }
@@ -10951,6 +10962,93 @@ Import-Module '$manifest' -Force
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (-not ([System.IO.File]::ReadAllText($path)).EndsWith("## Rejected proposals`n`n*Unknown*")) { "the roadmap was converted to: $([System.IO.File]::ReadAllText($path) -replace "`n", ' | ')" }
         if (($notes -join ' | ') -cne 'docs/roadmap.md:7 keeps Rejected proposals, whose text lists no proposal, for the session to settle') { "the notes were: $($notes -join ' | ')" }
+    }
+
+    'Convert-RecordForm points a released row''s reference, titled and angle-bracket links from the root, leaves a release whose link it can''t point, and its words check compares stages, link targets, a block heading it makes, a row''s comments and a Work section''s text' = {
+        $directory = Join-Path $scratch 'record-convert-roadmap-links'
+        Write-TestEarlierRecord -Path $directory -InDocs
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+
+        $compared = & $documents {
+            param($Directory)
+            $lines = { param($name) [string[]] ([System.IO.File]::ReadAllText((Join-Path $Directory $name)) -split "`n") }
+            $roadmap = & $lines 'docs/roadmap.md'
+            $changelog = & $lines 'CHANGELOG.md'
+            $convert = {
+                param([string[]] $Roadmap)
+                $context = [pscustomobject]@{ Record = [ordered]@{ 'CHANGELOG.md' = $changelog; 'docs/roadmap.md' = $Roadmap }; DecisionField = @(); Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new(); Capitalized = [System.Collections.Generic.List[object]]::new(); WorkTables = 0 }
+                $roadmapAfter = [string[]] (([string[]] (ConvertTo-RoadmapForm -Line $Roadmap -Context $context)) -replace '\x00\d+\x00$', '')
+                $changelogAfter = [string[]] (([string[]] (ConvertTo-ChangelogForm -Line $changelog -Context $context)) -replace '\x00\d+\x00$', '')
+                [pscustomobject]@{ Roadmap = $roadmapAfter; Changelog = $changelogAfter; Note = @($context.Note) }
+            }
+            # Each difference's words in ordinal order, since a word list's order isn't the text's.
+            $sortedOf = { param([string[]] $words) $sorted = [string[]] @($words); [Array]::Sort($sorted, [StringComparer]::Ordinal); $sorted -join ',' }
+            $listOf = { param($differences) @($differences | ForEach-Object { "$($_.Title): -$(& $sortedOf $_.Lost) +$(& $sortedOf $_.Gained)" }) -join ' | ' }
+            $compare = { param([string[]] $Before, [string[]] $After, [string[]] $ChangelogAfter) & $listOf @(Compare-RoadmapWord -Before $Before -After $After -ChangelogBefore $changelog -ChangelogAfter $ChangelogAfter) }
+
+            # Released rows whose proposals link by reference, with a title and in angle brackets.
+            $linked = [string[]] (@($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [the design][form] |' -replace '\[The form design\]\(proposals/form-design\.md\)', '[its plan](proposals/gate-plan.md "The plan") · [its notes](<proposals/check notes.md>)') + @('', '[form]: proposals/form-design.md'))
+            $links = & $convert $linked
+            # A released row's link whose path leaves the repository.
+            $far = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [far](../../outside.md) |'))
+            # A row's comment within its line.
+            $commented = [string[]] ($roadmap -replace '^\| 5 \| A page \|', '| 5 | A page <!-- kept --> |')
+            $withComment = & $convert $commented
+
+            $base = & $convert $roadmap
+            $flaky = @($base.Roadmap | Where-Object { $_ -cmatch '^### \d+\. A flaky tab$' } | Select-Object -First 1)
+            $workAt = [array]::IndexOf($base.Changelog, '### Work')
+            $withText = [System.Collections.Generic.List[string]]::new([string[]] $base.Changelog)
+            $withText.InsertRange($workAt + 1, [string[]] @('', 'The rows are measured.'))
+
+            [ordered]@{
+                Links         = $links.Changelog -join "`n"
+                LinksCompared = & $compare $linked $links.Roadmap $links.Changelog
+                Far           = $far.Changelog -join "`n"
+                FarNote       = $far.Note -join "`n"
+                Kept          = & $compare $roadmap $base.Roadmap $base.Changelog
+                Stage         = & $compare $roadmap ($base.Roadmap -replace '^(\| 4 \|.*\|) Implementing \|', '$1 Designing |') $base.Changelog
+                PausedAt      = & $compare $roadmap ($base.Roadmap -replace '^(\| 7 \|.*\|) Next \|', '$1 Designing |') $base.Changelog
+                Retargeted    = & $compare $roadmap ($base.Roadmap -replace '\[A gate\]\(#work-4\)', '[A gate](#work-6)') $base.Changelog
+                ToChangelog   = & $compare $roadmap $base.Roadmap ($base.Changelog -replace '^\| 2 \| A list \|', '| 2 | [A list](CHANGELOG.md#999) |')
+                Heading       = & $compare $roadmap ($base.Roadmap -replace '^(### \d+\.) A flaky tab$', '$1 Extra words A flaky tab') $base.Changelog
+                HeadingNumber = if ($flaky.Count -eq 1) { ($flaky[0] -split '[ .]')[1] } else { '' }
+                Comment       = & $compare $commented ($withComment.Roadmap -replace '\s*<!-- kept -->', '') $withComment.Changelog
+                WorkText      = & $compare $roadmap $base.Roadmap ([string[]] $withText)
+            }
+        } $directory
+
+        foreach ($link in '[the design](docs/proposals/form-design.md)', '[its plan](docs/proposals/gate-plan.md "The plan")', '[its notes](<docs/proposals/check notes.md>)') {
+            if (-not $compared.Links.Contains($link)) { "the released rows' links reached the changelog as: $($compared.Links -replace "`n", ' | ')" }
+        }
+        if ($compared.LinksCompared) { "the conversion of the released rows' links gave: $($compared.LinksCompared)" }
+        if ($compared.Far.Contains('### Work') -or -not $compared.FarNote.Contains('row 2''s link [far](../../outside.md) can''t be pointed from the root, where the changelog sits')) { "a link that can't be pointed gave: $($compared.FarNote -replace "`n", ' | ')" }
+        if ($compared.Kept) { "a conversion that keeps every word gave: $($compared.Kept)" }
+        if ($compared.Stage -cne 'its text: -Implementing +Designing') { "a stage changed gave: $($compared.Stage)" }
+        if ($compared.PausedAt -cne 'its text: -Next +Designing') { "a paused at changed gave: $($compared.PausedAt)" }
+        if ($compared.Retargeted -cne 'its text: - +6,docs,md,roadmap,work') { "a link to another block gave: $($compared.Retargeted)" }
+        if ($compared.ToChangelog -cne 'its rows released in 1.0.0: - +999,CHANGELOG,md | its text: - +999,CHANGELOG,md') { "a moved row's link to another entry gave: $($compared.ToChangelog)" }
+        if (-not $compared.HeadingNumber -or $compared.Heading -cne "its block heading $($compared.HeadingNumber): - +Extra,words") { "a made block heading with extra words gave: $($compared.Heading)" }
+        if ($compared.Comment -cne 'its text: -kept +') { "a row's comment lost gave: $($compared.Comment)" }
+        if ($compared.WorkText -cne 'its rows released in 1.0.0: - +The,are,measured,rows | its text: - +The,are,measured,rows') { "a Work section's text gave: $($compared.WorkText)" }
+
+        # Without a roadmap, a changelog rewrite that loses a Work section's text is refused.
+        $alone = Join-Path $scratch 'record-convert-work-alone'
+        $null = New-Item -ItemType Directory -Force -Path $alone
+        [System.IO.File]::WriteAllText((Join-Path $alone 'CHANGELOG.md'), ((
+                    '# Changelog', '', '## `1.0.0`', '', '*December 1, 2026*', '', '### Added features', '', '- **A** is new.', '', '### Work', '', 'The rows are measured.', '',
+                    '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 1 | A | | 2.0 h |', '| | **Total** | | **2.0 h** |') -join "`n") + "`n")
+        $kept = & $documents { $script:RecordRewrite['CHANGELOG.md'] }
+        try {
+            & $documents { $script:RecordRewrite['CHANGELOG.md'] = { param($Line, $Context) ([string[]] (ConvertTo-ChangelogForm -Line $Line -Context $Context)) -replace '^The rows are measured\.$', '' } }
+            $refused = @()
+            $null = @(Convert-RecordForm -Path $alone -ErrorVariable refused 2>$null)
+        }
+        finally {
+            & $documents { param($kept) $script:RecordRewrite['CHANGELOG.md'] = $kept } $kept
+        }
+
+        if (-not (($refused -join ' | ').Contains('the changelog''s Work table of 1.0.0'))) { "a changelog alone whose Work text is lost gave: $($refused -join ' | ')" }
     }
 
     'Convert-RecordForm verifies that each released row''s words reach its release''s Work table and every other word stays in the roadmap but a rejected proposal''s that links a decision, and a roadmap it refuses keeps the changelog from its rows' = {
