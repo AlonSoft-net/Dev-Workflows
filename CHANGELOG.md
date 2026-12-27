@@ -26,6 +26,8 @@
     project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template
     form`, made with the released command: `Convert-RecordForm -Path . -WhatIf` lists each change,
     `Convert-RecordForm -Path .` makes them, and the session does each item of the worklist it returns by hand. A
+    project whose root keeps no `VERSION` gives `-Release`, the release its documents check is given, so a link at
+    that release's tag takes a moved record's or proposal's new path. A
     project whose decisions give a field of their own gives `"records": { "decisionFields": [...] }` in
     `dev-workflows.json` in its working tree before it runs `Convert-RecordForm`, so the command orders that field
     after the template's. The key is committed with the take, `build: take Dev-Workflows 1.0.0-rc.7`, since

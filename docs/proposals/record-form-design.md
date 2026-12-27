@@ -108,7 +108,8 @@ The roadmap takes the sections [Records](../records.md#the-roadmap) gives it, as
 
 `Convert-RecordForm -Path <root>` converts the five records of the repository at the root, in place, and
 returns the editorial worklist. With `-WhatIf` it lists each change and writes nothing. `-Repository` names the
-repository a copy's `dev-workflows.json` is read for, where no origin names it.
+repository a copy's `dev-workflows.json` is read for, where no origin names it. `-Release` names the release being
+made, the one the project's documents check is given, where the root keeps no `VERSION`.
 
 1. **It moves the decision record and the record of requests** from `DECISIONS.md` and `REQUESTS.md` to
    `docs/decisions.md` and `docs/requests.md`, where the project keeps them at the root, and rewrites every link to

@@ -5872,8 +5872,8 @@ function Get-RepositoryRelativePath {
 # pointed at its new path, its anchor and query kept, and each relative link of a document that moves itself pointed
 # from its new folder where it no longer reaches its path. A link is rewritten where it's relative, from the document's
 # folder or from the root as /<path>, or where it addresses the repository on GitHub at a branch. A link at a release's
-# tag, v<version>, keeps the path the tag holds, but at the release the root's VERSION names, which is being made, and
-# so does one at a commit. A link in code is text. Gives the lines, each rewrite as line <number>: <target> to
+# tag, v<version>, keeps the path the tag holds, but at the release being made, which -Release or the root's VERSION
+# names, and so does one at a commit. A link in code is text. Gives the lines, each rewrite as line <number>: <target> to
 # <target>, each line that names a moved record's old path or a retired folder outside a link's target, or links the
 # folder, with the path it names, once to a line and a path, and each line whose link into the repository keeps a
 # moved record's old path at a tag or a commit, with the path and the ref.
@@ -6091,9 +6091,9 @@ function Convert-RecordForm {
     - the decision record and the record of requests, kept as DECISIONS.md and REQUESTS.md at the root, move to
       docs/decisions.md and docs/requests.md. Every link to either in the repository's documents points there, its
       anchor kept: a relative link, from any folder or from the root as /<path>, and one into the repository's
-      address on GitHub at a branch or at the release the root's VERSION names, which is being made. A link at another
-      release's tag or at a commit stays, since the ref holds the old path, and is on the worklist. A link in code
-      stays too, and the moved records' own links point from docs. Each mention of an old path outside a link's
+      address on GitHub at a branch or at the release being made, which -Release or the root's VERSION names. A link
+      at another release's tag or at a commit stays, since the ref holds the old path, and is on the worklist. A link
+      in code stays too, and the moved records' own links point from docs. Each mention of an old path outside a link's
       target, a link's text among them, is on the worklist, in a document and in every other text file git doesn't
       ignore, which stays as it is; a file holding a NUL is binary and left out. A record the root holds at both paths
       is refused, naming both, and neither is written. Each move and each rewrite of the links to it is confirmed
@@ -6189,6 +6189,11 @@ function Convert-RecordForm {
     declares are read from that file. Where a record moves and neither names the repository, a link into it on GitHub
     is neither rewritten nor named, and the command warns so.
 
+    .PARAMETER Release
+    The release being made, as its tag, such as v1.0.0-rc.7: the release the project's documents check is given. A
+    link into the repository at that tag takes a moved document's new path, as one at a branch does. Empty, it's the
+    one the root's VERSION names, and with neither, a link at every tag keeps the path the tag holds.
+
     .EXAMPLE
     Convert-RecordForm -Path . -WhatIf
 
@@ -6202,7 +6207,7 @@ function Convert-RecordForm {
     Converts the records and groups what's left by record.
     #>
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)] [string] $Path, [string] $Repository = '')
+    param([Parameter(Mandatory)] [string] $Path, [string] $Repository = '', [string] $Release = '')
 
     $rootPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))
 
@@ -6340,7 +6345,7 @@ function Convert-RecordForm {
         }
 
         $versionFile = Join-Path $rootPath 'VERSION'
-        $release = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { "v$([System.IO.File]::ReadAllText($versionFile).Trim())" } else { '' }
+        $release = if ($Release) { $Release } elseif (Test-Path -LiteralPath $versionFile -PathType Leaf) { "v$([System.IO.File]::ReadAllText($versionFile).Trim())" } else { '' }
 
         foreach ($document in Get-RepositoryDocument -RootPath $rootPath -Exclude @('.git', '.sandbox', 'node_modules')) {
             $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')

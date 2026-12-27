@@ -11452,6 +11452,26 @@ Import-Module '$manifest' -Force
         if (($again -join ' | ') -cne 'docs/decisions.md: 0 changes | docs/requests.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
     }
 
+    'Convert-RecordForm takes the release being made from -Release where the root keeps no VERSION, so a link at that release''s tag takes a moved document''s new path, and one at another tag keeps its old one' = {
+        foreach ($given in '', 'v2.0.0') {
+            $directory = Join-Path $scratch "release-given$($given)"
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
+            [System.IO.File]::WriteAllText((Join-Path $directory 'docs/accepted/area-design.md'), '# Area')
+            [System.IO.File]::WriteAllText((Join-Path $directory 'docs/guide.md'), "# Guide`n`nSee [the design](https://github.com/sample-org/sample/blob/v2.0.0/docs/accepted/area-design.md) and [as it stood](https://github.com/sample-org/sample/blob/v1.0.0/docs/accepted/area-design.md).")
+            $failures = @()
+            $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -Release $given -ErrorVariable failures -WarningAction SilentlyContinue)
+            $guide = [System.IO.File]::ReadAllText((Join-Path $directory 'docs/guide.md'))
+            $notes = @($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure | Where-Object { $_ -match '^docs/guide\.md' })
+            $kept = 'docs/guide.md:3 links to docs/accepted/area-design.md at {0}, which stays, since {0} holds it there, where the document is now docs/proposals/area-design.md, for its session to point there or keep'
+            $current = if ($given) { 'docs/proposals' } else { 'docs/accepted' }
+            $expectedNotes = @(if (-not $given) { $kept -f 'v2.0.0' }) + @($kept -f 'v1.0.0')
+
+            if ($failures.Count -gt 0) { "the conversion$(if ($given) { " given $given" }) wrote errors: $($failures -join ' | ')" }
+            if (-not $guide.Contains("/blob/v2.0.0/$current/area-design.md") -or -not $guide.Contains('/blob/v1.0.0/docs/accepted/area-design.md')) { "the guide$(if ($given) { " given $given" }) became: $guide" }
+            if ((@($notes | Sort-Object) -join ' | ') -cne (@($expectedNotes | Sort-Object) -join ' | ')) { "the worklist$(if ($given) { " given $given" }) noted: $($notes -join ' | ')" }
+        }
+    }
+
     'Convert-RecordForm moves each document of docs/accepted to docs/proposals and of docs/rejected to docs/proposals/rejected, a folder''s files and a file that isn''t a document among them, rewriting each link to them and their own links, lists each under -WhatIf, leaves one whose new path is taken and names it, removes a folder it empties, and finds nothing to move again' = {
         $directory = Join-Path $scratch 'proposal-move'
         foreach ($folder in (Join-Path 'docs' 'accepted' 'big-idea'), (Join-Path 'docs' 'rejected'), (Join-Path 'docs' 'proposals'), 'notes') {
