@@ -10371,7 +10371,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Designing | Design it. |', '| 6 | F | — | Designing | Go. | Extra |', '| | G | — | Designing | Go. |', '| 7 | [H](#work-9) | — | Designing | Go. |' -Next '| 8 | [I](#work-8) | — | It works. |', '| 9 | [J](#work-9) | — | It works. |', '| 10 | [K][other] | — | It works. |' -OnDev '| 2 | [B](#work-2) | `1.1.0` | 1.0 h |', '| 11 | [L](#work-11) | `1.1.0` | 1.0 h |' -Details (
                 @(& $block 3 'C' '**Goal:** It works.', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
                 @('<a name="work-8"></a>', '', '### 8. I', '', '**Goal** It works.', '', '#### Notes', '', 'A note.', '', '**Scope** It changes.', '', '**Done when** it passes.', '', '- It passes.', '') +
-                @(& $block 9 'J' '**Goal** It works.', '', '| Part | Owner |', '| --- | --- |', '| A | B |', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
+                @(& $block 9 'J' '**Goal** It works.', '', '| alone, not a table', '', '| Part | Owner |', '| --- | --- |', '| A | B |', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
                 @(& $block 2 'B' '**References** —', '', '#### Notes', '', 'A note.') + @(& $block 11 'L' '**Goal** It works.', '', '#### Notes', '', '**References** —') + @('[other]: #work-9')))
         $result = & $check
         $expected = @(

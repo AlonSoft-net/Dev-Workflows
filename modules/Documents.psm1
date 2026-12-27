@@ -2082,7 +2082,9 @@ function Read-WorkDetailField {
     $previousBlank = $true
     $ownParts = [System.Collections.Generic.List[object]]::new()
 
-    foreach ($text in $Line) {
+    for ($index = 0; $index -lt $Line.Count; $index++) {
+        $text = $Line[$index]
+
         if (-not $text.Trim() -or $text -match $script:IdsAlonePattern) {
             if ($current -ceq 'References') { $references.Add('') }
             $previousBlank = $true
@@ -2139,8 +2141,10 @@ function Read-WorkDetailField {
         if (-not $current -and $isStart) {
             $problems.Add("$Label gives text before its fields: $(Get-LineQuote -Text $text)")
         }
-        elseif ($isStart -and $text -match '^(?:#{4,6}\s|\s*\|)') {
-            # A project's own subsection or table, and the fields given before it, placed once the block's fields are known.
+        elseif ($isStart -and ($text -match '^#{4,6}\s' -or ($text -match '^\s*\|' -and $index + 1 -lt $Line.Count -and
+                    $Line[$index + 1] -match $script:TableSeparatorPattern))) {
+            # A project's own subsection or table, a table being a row over its delimiter row, placed once the block's
+            # fields are known.
             $kind = if ($text -match '^#') { 'subsection' } else { 'table' }
             $isAfterScope = $given -ccontains 'Scope'
             $ownParts.Add([pscustomobject]@{ Kind = $kind; Text = $text.Trim(); Before = $given.Count; IsAfterScope = $isAfterScope })
