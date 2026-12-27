@@ -11128,7 +11128,7 @@ Import-Module '$manifest' -Force
         if (($notes -join ' | ') -cne 'docs/roadmap.md:7 keeps Rejected proposals, whose text lists no proposal, for the session to settle') { "the notes were: $($notes -join ' | ')" }
     }
 
-    'Convert-RecordForm points a released row''s reference, titled and angle-bracket links from the root, leaves a release whose link it can''t point, and its words check compares stages, link targets, a block heading it makes, a row''s comments and a Work section''s text' = {
+    'Convert-RecordForm points a released row''s reference, titled and angle-bracket links from the root, leaves a release whose link it can''t point, and its words check compares stages, link targets, a block heading it makes, a row''s comments, a Work section''s text and a rejected proposal whose link names no entry' = {
         $directory = Join-Path $scratch 'record-convert-roadmap-links'
         Write-TestEarlierRecord -Path $directory -InDocs
         $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
@@ -11248,6 +11248,28 @@ Import-Module '$manifest' -Force
         $refusals = $refused -join ' | '
         if (-not $refusals.Contains('Convert-RecordForm leaves CHANGELOG.md as it is, since converting it would change the words of ''the changelog''s Work table of 1.0.0''') -or $refusals.Contains('leaves docs/roadmap.md')) { "a changelog beside a roadmap whose Work text is lost gave: $refusals" }
         if ([System.IO.File]::ReadAllText((Join-Path $alone 'CHANGELOG.md')) -cne $given) { 'the changelog beside a roadmap was written without its Work text' }
+
+        # A rejected proposal whose link names no entry of the decision record stays, and its words are compared.
+        $rejecting = Join-Path $scratch 'record-convert-rejected-anchor'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $rejecting 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $rejecting 'docs/decisions.md'), ((
+                    '# Decisions', '', '[Roadmap](roadmap.md)', '', '## A wizard is turned down', '', '*November 2, 2026 · Decided by the maintainer · Rejected · In force*', '',
+                    '- **Decision:** no wizard.', '- **Why:** a reason.') -join "`n") + "`n")
+        [System.IO.File]::WriteAllText((Join-Path $rejecting 'docs/roadmap.md'), ((@('# Roadmap', '', '## Progress', '', '**Latest release** No release yet · **[On dev](#on-dev)** `1.0.0`', '', '**Current focus** It lands.', '') +
+                    @('In progress', 'Next', 'Blocked' | ForEach-Object { "### $_", '', '*None.*', '' }) + @($sections | ForEach-Object { "## $_", '', '*None.*', '' }) +
+                    @('## Rejected proposals', '', '- A wizard, as [the decision](decisions.md#a-wizard-is-turned-down) records.', '- A banner, as [a decision](decisions.md#a-banner-is-turned-down) records.')) -join "`n") + "`n")
+        $keptRoadmap = & $documents { $script:RecordRewrite['docs/roadmap.md'] }
+        try {
+            & $documents { $script:RecordRewrite['docs/roadmap.md'] = { param($Line, $Context) ([string[]] (ConvertTo-RoadmapForm -Line $Line -Context $Context)) -replace '^- A banner,', '- A flag,' } }
+            $refused = @()
+            $null = @(Convert-RecordForm -Path $rejecting -ErrorVariable refused 2>$null)
+        }
+        finally {
+            & $documents { param($kept) $script:RecordRewrite['docs/roadmap.md'] = $kept } $keptRoadmap
+        }
+
+        $refusals = $refused -join ' | '
+        if (-not $refusals.Contains('Convert-RecordForm leaves docs/roadmap.md as it is, since converting it would change the words of its text, losing banner and gaining flag')) { "a rejected proposal linking no entry, its words changed, gave: $refusals" }
     }
 
     'Convert-RecordForm verifies that each released row''s words reach its release''s Work table and every other word stays in the roadmap but a rejected proposal''s that links a decision, and a roadmap it refuses keeps the changelog from its rows' = {

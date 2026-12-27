@@ -4885,18 +4885,20 @@ function Get-ProgressLineWord {
 # The words of a roadmap, before 1.0.0-rc.7 or from it, as its conversion keeps them, labels aside: its headings' titles
 # but a Work details block's, each table's header, a progress table's status but the stage or the paused at the
 # conversion gives for it, its release and its estimate where the row isn't done, a dependency of None, a total its
-# release's rows sum to, each None, Current focus and References, and each rejected proposal that links a decision,
-# which the decision record keeps. A row's comments within its line count. Gives the words, those of each release's
-# released rows apart too, the numbers the items give, those of its Work details headings, its explicit ids, and each
-# row's title by its number. A number not among those given is one the conversion added, and is left out; a block's
-# heading not among those given is one it made, given apart by its number. A released row's link to its changelog
-# entry reads as its text where the entry's anchors are given.
+# release's rows sum to, each None, Current focus and References, and each rejected proposal that links a decision, at
+# one of the decision record's anchors where they're given, which the decision record keeps. A row's comments within its
+# line count. Gives the words, those of each release's released rows apart too, the numbers the items give, those of its
+# Work details headings, its explicit ids, and each row's title and its stage or paused at by its number. A number not
+# among those given is one the conversion added, and is left out; a block's heading not among those given is one it
+# made, given apart by its number. A released row's link to its changelog entry reads as its text where the entry's
+# anchors are given.
 function Get-RoadmapWord {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
         [System.Collections.Generic.HashSet[string]] $KnownNumber = $null,
         [System.Collections.Generic.HashSet[string]] $KnownHeading = $null,
-        [hashtable] $EntryAnchor = @{}
+        [hashtable] $EntryAnchor = @{},
+        [AllowNull()] [string[]] $DecisionAnchor = $null
     )
 
     $masked = Get-MaskedProseLine -Line $Line
@@ -4933,7 +4935,7 @@ function Get-RoadmapWord {
         }
 
         if ($unit.Title -ceq 'Rejected proposals') {
-            foreach ($item in Get-RoadmapItem -Line ([string[]] $unit.Lines) -Offset $unit.Index) {
+            foreach ($item in Get-RoadmapItem -Line ([string[]] $unit.Lines) -Offset $unit.Index -DecisionAnchor $DecisionAnchor) {
                 if ($item.LinksDecision) { foreach ($at in $item.Indexes) { $null = $skip.Add($at) } }
             }
         }
@@ -5091,22 +5093,25 @@ function Compare-WordList {
 # The parts of a roadmap's conversion that would change its words, and those of its changelog's Work tables, each with
 # its title and the words it would lose and gain, from the roadmap and the changelog before it and after it. Every word
 # of the roadmap stays in it, or reaches a Work table the changelog gains, but those of a rejected proposal that links a
-# decision; each word a Work table gains is one its release's rows give; each row keeps its stage or its paused at;
-# each block heading the conversion makes gives its row's title; and every explicit id of the roadmap stays.
+# decision, at one of the decision record's anchors where they're given; each word a Work table gains is one its
+# release's rows give; each row keeps its stage or its paused at; each block heading the conversion makes gives its
+# row's title; and every explicit id of the roadmap stays.
 function Compare-RoadmapWord {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Before,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $After,
         [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogBefore = @(),
-        [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogAfter = @()
+        [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogAfter = @(),
+        [AllowNull()] [string[]] $DecisionAnchor = $null
     )
 
     $tablesBefore = Read-ChangelogWorkSection -Line $ChangelogBefore
     $tablesAfter = Read-ChangelogWorkSection -Line $ChangelogAfter
     $anchors = @{}
     foreach ($entry in $tablesBefore.Values) { $anchors[$entry.Version] = @($entry.Anchors) }
-    $old = Get-RoadmapWord -Line $Before -EntryAnchor $anchors
-    $new = Get-RoadmapWord -Line $After -KnownNumber $old.Numbers -KnownHeading $old.Headings -EntryAnchor $anchors
+    $old = Get-RoadmapWord -Line $Before -EntryAnchor $anchors -DecisionAnchor $DecisionAnchor
+    $known = @{ KnownNumber = $old.Numbers; KnownHeading = $old.Headings }
+    $new = Get-RoadmapWord -Line $After @known -EntryAnchor $anchors -DecisionAnchor $DecisionAnchor
     $reached = [System.Collections.Generic.List[string]]::new()
 
     foreach ($version in @(@($tablesBefore.Keys) + @($tablesAfter.Keys) | Select-Object -Unique)) {
@@ -5155,6 +5160,19 @@ function Compare-RoadmapWord {
     foreach ($id in $old.Ids | Where-Object { -not $kept.Contains($_) }) {
         [pscustomobject]@{ Title = "its id #$id"; Lost = @($id); Gained = @() }
     }
+}
+
+# The anchors of the entries of a repository's decision record, from its records by name: docs/decisions.md's, or
+# DECISIONS.md's before the record moves, and none where it holds no decision record.
+function Get-DecisionAnchor {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Record)
+
+    $name = @('docs/decisions.md', 'DECISIONS.md' | Where-Object { $Record.Contains($_) }) | Select-Object -First 1
+    if (-not $name) { return [string[]] @() }
+
+    $units = @(Split-RecordLine -Line ([string[]] $Record[$name]))
+    $null = Get-SectionAnchor -Unit $units
+    [string[]] @($units | Where-Object Title | ForEach-Object { $_.Anchors })
 }
 
 # The items of a section of the roadmap, from its lines: each list item, with the lines it continues on, and each
@@ -5565,15 +5583,7 @@ function ConvertTo-RoadmapForm {
     # A rejected proposal that links a decision goes, since the decision record keeps it; one that links none stays.
     $rejected = & $find 'Rejected proposals'
     if ($rejected) {
-        # The anchors of the decision record's entries, none where the repository holds no decision record.
-        $decisionRecord = @(foreach ($name in 'docs/decisions.md', 'DECISIONS.md') { if ($Context.Record.Contains($name)) { , [string[]] $Context.Record[$name] } }) | Select-Object -First 1
-        $anchors = [string[]] @()
-        if ($decisionRecord) {
-            $decisionUnits = @(Split-RecordLine -Line ([string[]] $decisionRecord))
-            $null = Get-SectionAnchor -Unit $decisionUnits
-            $anchors = [string[]] @($decisionUnits | Where-Object Title | ForEach-Object { $_.Anchors })
-        }
-        $items = @(Get-RoadmapItem -Line ([string[]] $rejected.Lines) -DecisionAnchor $anchors)
+        $items = @(Get-RoadmapItem -Line ([string[]] $rejected.Lines) -DecisionAnchor (Get-DecisionAnchor -Record $Context.Record))
         foreach ($item in @($items | Where-Object LinksDecision) | Sort-Object At -Descending) { $rejected.Lines.RemoveRange($item.At, $item.End - $item.At) }
         $rest = @(Get-RoadmapItem -Line ([string[]] $rejected.Lines))
         $rejectedMasked = Get-MaskedProseLine -Line ([string[]] $rejected.Lines)
@@ -6385,7 +6395,8 @@ function Convert-RecordForm {
         $log = $results['CHANGELOG.md']
         $logBefore = [string[]] @(if ($log) { $log.Before })
         $logAfter = [string[]] @(if ($log -and $log.Differences.Count -eq 0) { $log.After } else { $logBefore })
-        @(Compare-RoadmapWord -Before $result.Before -After $result.After -ChangelogBefore $logBefore -ChangelogAfter $logAfter)
+        $changelog = @{ ChangelogBefore = $logBefore; ChangelogAfter = $logAfter }
+        @(Compare-RoadmapWord -Before $result.Before -After $result.After @changelog -DecisionAnchor (Get-DecisionAnchor -Record $record))
     }
 
     $results = [ordered]@{}
