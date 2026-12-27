@@ -3652,8 +3652,8 @@ function Write-EntryItem {
 }
 
 # A record's navigation line in its template's form: the template's segments, in order, each taken from the line the
-# record gives where it gives one and from the template's own otherwise, then the record's other segments. A segment
-# the record lacks and the template gives no default for is left out.
+# record gives where it gives one and from the template's own otherwise, then the record's other segments but those
+# its template no longer gives. A segment the record lacks and the template gives no default for is left out.
 function ConvertTo-NavigationLine {
     param(
         [Parameter(Mandatory)] [string] $Name,
@@ -3665,7 +3665,9 @@ function ConvertTo-NavigationLine {
     $used = [System.Collections.Generic.HashSet[int]]::new()
     $output = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($expected in $script:RecordNavigation[$Name]) {
+    $retired = @(if ($script:NavigationRetired.Contains($Name)) { $script:NavigationRetired[$Name] })
+
+    foreach ($expected in $script:RecordNavigation[$Name] | Where-Object { $_.Label -cnotin $retired }) {
         $found = -1
 
         for ($index = 0; $index -lt $segments.Count; $index++) {
@@ -3685,7 +3687,7 @@ function ConvertTo-NavigationLine {
     }
 
     for ($index = 0; $index -lt $segments.Count; $index++) {
-        if (-not $used.Contains($index)) {
+        if (-not $used.Contains($index) -and -not ($segments[$index].Kind -ceq 'link' -and $segments[$index].Label -cin $retired)) {
             $output.Add($segments[$index].Text)
         }
     }
@@ -3693,14 +3695,18 @@ function ConvertTo-NavigationLine {
     $output -join ' · '
 }
 
-# The navigation line's segments the template gives each record by default, at the record's own place.
+# The navigation line's segments the template gives each record by default, at the record's own place. The roadmap's
+# navigation is Progress's first line, which ConvertTo-RoadmapForm writes.
 $script:NavigationDefault = @{
     'README.md'         = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Changelog' = '[Changelog](CHANGELOG.md)'; 'Decisions' = '[Decisions](docs/decisions.md)'; 'Requests' = '[Requests](docs/requests.md)' }
     'CHANGELOG.md'      = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Decisions' = '[Decisions](docs/decisions.md)' }
-    'docs/decisions.md' = @{ 'Roadmap' = '[Roadmap](roadmap.md)'; 'Rejected proposals' = '[Rejected proposals](roadmap.md#rejected-proposals)' }
+    'docs/decisions.md' = @{ 'Roadmap' = '[Roadmap](roadmap.md)' }
     'docs/requests.md'  = @{ 'Roadmap' = '[Roadmap](roadmap.md)'; 'Changelog' = '[Changelog](../CHANGELOG.md)' }
-    'docs/roadmap.md'   = @{ 'Changelog' = '[Changelog](../CHANGELOG.md)'; 'Decisions' = '[Decisions](decisions.md)'; 'Requests' = '[Requests](requests.md)' }
 }
+
+# The links a record's navigation line gave before 1.0.0-rc.7 that its template no longer gives, by their labels:
+# the decision record's link to the roadmap's rejected proposals, which leave the roadmap from then.
+$script:NavigationRetired = @{ 'docs/decisions.md' = @('Rejected proposals') }
 
 # A record's lines with its navigation line in its template's form: the first block after its title, or after its
 # Project section's heading in a README, rewritten where it's a navigation line, and the template's line put before it
@@ -4187,7 +4193,8 @@ function Add-BoldLead {
 
 # A changelog in its template's form, as far as its lines can be rewritten without a reader: each entry's date line,
 # what a date line carries after its date moved to a paragraph of its own, each change's bold lead, each inline
-# migration made its change's sub-item, and the record's navigation line.
+# migration made its change's sub-item, each release's Work table from the roadmap's progress table before
+# 1.0.0-rc.7, as Get-ReleasedWork gives it, after the entry's categories, and the record's navigation line.
 function ConvertTo-ChangelogForm {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
 
@@ -4195,6 +4202,10 @@ function ConvertTo-ChangelogForm {
     $paired = @(Get-PairedLine -Line $Line)
     $output = [System.Collections.Generic.List[string]]::new()
     $months = [cultureinfo]::InvariantCulture.DateTimeFormat
+    $released = @{}
+    if ($Context.Record.Contains('docs/roadmap.md')) {
+        foreach ($release in Get-ReleasedWork -Roadmap ([string[]] $Context.Record['docs/roadmap.md']) -Changelog $Line | Where-Object { -not $_.Reason }) { $released[$release.Version] = $release }
+    }
 
     foreach ($unit in $units) {
         $lines = @($paired | Select-Object -Skip $unit.Index -First $unit.Lines.Count)
@@ -4205,6 +4216,7 @@ function ConvertTo-ChangelogForm {
         }
 
         $version = $Matches['version']
+        $unitStart = $output.Count
         $dateAt = 1
         while ($dateAt -lt $lines.Count -and $null -ne $lines[$dateAt].Prose -and -not $lines[$dateAt].Prose.Trim()) { $dateAt++ }
 
@@ -4285,167 +4297,1067 @@ function ConvertTo-ChangelogForm {
 
             $output.Add($own[0])
         }
+
+        # The release's Work table closes its entry, before the blank lines after it.
+        if ($released.ContainsKey($version)) {
+            $release = $released[$version]
+            $end = $output.Count
+            while ($end -gt $unitStart + 1 -and -not $output[$end - 1].Trim()) { $end-- }
+            $table = [System.Collections.Generic.List[string]]::new([string[]] @(@('') + @($release.Lines)))
+            if (-not $release.HasTotal) {
+                $table[1] = Add-RecordNote -Context $Context -Line $table[1] -Note "CHANGELOG.md:{line}'s Work table of $version gives no total row, since a row of it gives no measured time to sum: the session gives the release's total"
+            }
+            if ($end -eq $output.Count -and $unit -ne $units[-1]) { $table.Add('') }
+            $output.InsertRange($end, $table)
+            $Context.WorkTables++
+            $Context.Change.Add("line $($unit.Index + 1): the Work table of $version, its $($release.Rows.Count) rows from the roadmap")
+        }
     }
 
     Update-NavigationLine -Name 'CHANGELOG.md' -Line @($output) -Default $script:NavigationDefault['CHANGELOG.md'] -Change $Context.Change
 }
 
-# Each run of a released version's rows in a roadmap's progress table, from the table's lines: the line the run ends
-# at, the version, whether a total row follows it, and its total row as the template gives it,
-# | **<release>** | | | | **<hours>** | |, the sum of the rows' model times, or nothing where a row gives no measured
-# time, such as 4.2 h, or where the version's rows stand apart in more than one run, which no one run's sum totals.
-function Read-ReleaseRun {
+# The roadmap's headings before 1.0.0-rc.7 and from it, its section titles and Progress's subsections, which are labels.
+$script:RoadmapHeading = @('Progress', 'Needs a decision', 'The work', 'Work details', 'On dev', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals')
+# The navigation links of the roadmap before 1.0.0-rc.7 that lead to the records Progress's first line leaves out.
+$script:RoadmapRetiredLink = @('Changelog', 'Decisions', 'Requests')
+# A block that says a section holds nothing.
+$script:NonePattern = '^\s*\*?None\.?\*?\s*$'
+# A model time measured, as 4.2 h.
+$script:MeasuredTimePattern = '^(?<hours>\d+(?:\.(?<fraction>\d+))?) h$'
+# A model time On dev keeps: one measured, or a dash where none is.
+$script:KeptTimePattern = '^(?:\d+(?:\.\d+)? h|—|-)$'
+
+# A table's header and delimiter rows, from its columns, a number's and a model time's aligned right.
+function Get-TableHeader {
+    param([Parameter(Mandatory)] [string[]] $Column)
+
+    $delimiter = @($Column | ForEach-Object { if ($_ -cin '#', 'Model time') { '---:' } else { '---' } })
+    Join-TableRow -Cell $Column
+    Join-TableRow -Cell $delimiter
+}
+
+# A table row from its cells, each padded by a space, an empty cell a single space.
+function Join-TableRow {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Cell)
+
+    '|' + (@($Cell | ForEach-Object { if ($_) { " $_ " } else { ' ' } }) -join '|') + '|'
+}
+
+# The sum of model times, each measured, as 4.2 h, in the precision of the most precise: its hours and its text, or
+# nothing where one isn't measured or none is given.
+function Get-ModelTimeSum {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Time)
+
+    if ($Time.Count -eq 0) { return }
+    $sum = [decimal] 0
+    $places = 0
+
+    foreach ($each in $Time) {
+        if ((ConvertTo-PlainText -Text $each) -cnotmatch $script:MeasuredTimePattern) { return }
+        $sum += [decimal]::Parse($Matches['hours'], [cultureinfo]::InvariantCulture)
+        if ($Matches['fraction']) { $places = [Math]::Max($places, $Matches['fraction'].Length) }
+    }
+
+    [pscustomobject]@{ Hours = $sum; Text = "$($sum.ToString("F$places", [cultureinfo]::InvariantCulture)) h" }
+}
+
+# Whether a total's measured time equals the sum of the times given, so it says nothing they don't.
+function Test-ModelTimeSum {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Total, [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Time)
+
+    $sum = Get-ModelTimeSum -Time $Time
+    $sum -and (ConvertTo-PlainText -Text $Total) -cmatch $script:MeasuredTimePattern -and [decimal]::Parse($Matches['hours'], [cultureinfo]::InvariantCulture) -eq $sum.Hours
+}
+
+# The state a progress table's status gave before 1.0.0-rc.7, as the roadmap's sections give it from then: Released,
+# On dev, a stage, Next or Later, each with whether it's blocked, or Unknown, or nothing for a status of no such form.
+function Read-ProgressStatus {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Status)
+
+    $text = $Status.Trim()
+    if ($text -cmatch '^\*?Unknown\.?\*?$') { return [pscustomobject]@{ State = 'Unknown'; IsBlocked = $false } }
+    if ($text -cnotmatch '^(?<mark>[☑◐☐])\s+(?<state>Released|On dev|Designing|Awaiting approval|Implementing|Verifying|Next|Later)(?<blocked>\s+·\s+Blocked)?$') { return }
+
+    $state = $Matches['state']
+    $isBlocked = [bool] $Matches['blocked']
+    $mark = if ($state -cin 'Released', 'On dev') { '☑' } elseif ($state -cin $script:WorkStage) { '◐' } else { '☐' }
+    if ($Matches['mark'] -cne $mark -or ($isBlocked -and $mark -ceq '☑')) { return }
+
+    [pscustomobject]@{ State = $state; IsBlocked = $isBlocked }
+}
+
+# The progress table of a roadmap before 1.0.0-rc.7, from its Progress section's lines: the index of its header and the
+# index after its last row, its header's cells, and each row: its index, text and cells, and its kind, an item, which
+# opens with its number, a total, which opens in bold, or another. Each item gives its number, work, proposal, release,
+# model time and status, read by the header's columns, and its state. Nothing where no table's header opens with # and
+# gives a Status.
+function Read-ProgressTable {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
-    $cellsOf = { param($text) if ($text.Trim().StartsWith('|')) { Split-TableRow -Row $text } else { , @() } }
-    $header = $null
-    $runs = [System.Collections.Generic.List[object]]::new()
+    $masked = Get-MaskedProseLine -Line $Line
 
-    for ($at = 0; $at -lt $Line.Count; $at++) {
-        $cells = & $cellsOf $Line[$at]
-        if ($cells.Count -gt 0 -and $cells[0] -ceq '#') { $header = $cells; $times = [System.Collections.Generic.List[string]]::new(); continue }
-        if ($null -eq $header) { continue }
+    for ($at = 0; $at + 1 -lt $Line.Count; $at++) {
+        if ($null -eq $masked[$at] -or -not $masked[$at].Trim().StartsWith('|') -or $null -eq $masked[$at + 1] -or $masked[$at + 1] -notmatch $script:TableSeparatorPattern) { continue }
 
-        $releaseAt = [array]::IndexOf($header, 'Release')
-        $timeAt = [array]::IndexOf($header, 'Model time')
-        $statusAt = $header.Count - 1
-        if ($releaseAt -lt 0 -or $timeAt -lt 0 -or $header[-1] -cne 'Status') { continue }
+        $header = Split-TableRow -Row $masked[$at]
+        if ($header[0] -cne '#' -or $header -cnotcontains 'Status') { continue }
 
-        $releaseOf = { param($row) if ($row.Count -gt $statusAt -and $row[0] -cmatch '^\d+$' -and $row[$statusAt].StartsWith('☑ Released')) { ConvertTo-PlainText -Text $row[$releaseAt] } else { '' } }
-        $release = & $releaseOf $cells
-        if (-not $release) { $times.Clear(); continue }
+        $column = @{}
+        for ($index = 0; $index -lt $header.Count; $index++) { $column[$header[$index]] = $index }
+        $rows = [System.Collections.Generic.List[object]]::new()
+        $end = $at + 2
 
-        $times.Add($cells[$timeAt])
-        $next = if ($at + 1 -lt $Line.Count) { & $cellsOf $Line[$at + 1] } else { , @() }
-        if ((& $releaseOf $next) -ceq $release) { continue }
+        for (; $end -lt $Line.Count -and $null -ne $masked[$end] -and $masked[$end].Trim().StartsWith('|'); $end++) {
+            $cells = Split-TableRow -Row $masked[$end]
+            $cellOf = { param($name) if ($column.ContainsKey($name) -and $column[$name] -lt $cells.Count) { $cells[$column[$name]] } else { '' } }
+            $kind = if ($cells[0] -cmatch '^\d+$') { 'item' } elseif ($cells[0] -cmatch '^\*\*.+\*\*$') { 'total' } else { 'other' }
+            $status = & $cellOf 'Status'
 
-        $sum = [decimal] 0
-        $places = 0
-        $measured = $true
-        foreach ($time in $times) {
-            if ($time -cnotmatch '^(?<hours>\d+(?:\.(?<fraction>\d+))?) h$') { $measured = $false; break }
-            $sum += [decimal]::Parse($Matches['hours'], [cultureinfo]::InvariantCulture)
-            if ($Matches['fraction']) { $places = [Math]::Max($places, $Matches['fraction'].Length) }
-        }
-
-        $total = $null
-        if ($measured) {
-            $totalCells = @(for ($column = 0; $column -lt $header.Count; $column++) {
-                    if ($column -eq 0) { "**$release**" } elseif ($column -eq $timeAt) { "**$($sum.ToString("F$places", [cultureinfo]::InvariantCulture)) h**" } else { '' }
+            $rows.Add([pscustomobject]@{
+                    At = $end; Text = $Line[$end]; Cells = $cells; Kind = $kind; Number = $cells[0]; Work = & $cellOf 'Work'; Proposal = & $cellOf 'Proposal'
+                    Release = & $cellOf 'Release'; ModelTime = & $cellOf 'Model time'; Status = $status
+                    State = $(if ($kind -ceq 'item') { Read-ProgressStatus -Status $status } else { $null })
                 })
-            $total = '|' + (@($totalCells | ForEach-Object { if ($_) { " $_ " } else { ' ' } }) -join '|') + '|'
         }
 
-        $followed = $next.Count -gt 0 -and $next[0] -cmatch '^\*\*.+\*\*$' -and (ConvertTo-PlainText -Text $next[0]) -ceq $release
-        $runs.Add([pscustomobject]@{ End = $at; Release = $release; Followed = $followed; Total = $total })
-        $times.Clear()
-    }
-
-    foreach ($run in $runs) {
-        if (@($runs | Where-Object { $_.Release -ceq $run.Release }).Count -gt 1) { $run.Total = $null }
-        $run
+        return [pscustomobject]@{ Start = $at; End = $end; Header = $header; Column = $column; Rows = @($rows) }
     }
 }
 
-# A table row with a cell put after the one at the index given, its other cells as the row gives them. A row of a table
-# with no pipe before its first cell takes it the same way.
-function Add-TableCell {
-    param([Parameter(Mandatory)] [string] $Row, [Parameter(Mandatory)] [int] $After, [Parameter(Mandatory)] [AllowEmptyString()] [string] $Cell)
+# A link's target in docs/roadmap.md as the repository's root reads it: a relative path resolved from docs, an anchor
+# of the roadmap's own given its path, and any other target, an address or a path from the root, as it is.
+function Resolve-RoadmapTarget {
+    param([Parameter(Mandatory)] [string] $Target)
 
-    $pipes = @([regex]::Matches($Row, '(?<!\\)\|') | ForEach-Object { $_.Index })
-    $at = $After + $(if ($Row.TrimStart().StartsWith('|')) { 1 } else { 0 })
-    if ($at -ge $pipes.Count) { return "$($Row.TrimEnd()) $(if ($Cell) { "$Cell " })|" }
-    $Row.Substring(0, $pipes[$at] + 1) + " $(if ($Cell) { "$Cell " })|" + $Row.Substring($pipes[$at] + 1)
+    if ($Target -match '^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|/)') { return $Target }
+    $hash = $Target.IndexOf('#')
+    $path = if ($hash -ge 0) { $Target.Substring(0, $hash) } else { $Target }
+    $fragment = if ($hash -ge 0) { $Target.Substring($hash) } else { '' }
+    if (-not $path) { return "docs/roadmap.md$fragment" }
+    $resolved = Resolve-RepositoryPath -Folder 'docs' -Path $path
+    if ($resolved) { "$resolved$fragment" } else { $Target }
 }
 
-# A roadmap in its template's form, as far as its lines can be rewritten without a reader: its progress table's
-# Proposal column after Work, its cells empty for the session; in each group of its progress table's rows, the rows up
-# to a total row, the done rows first, each released version's total row where its rows end without one and each
-# gives a measured time, and its navigation line, the version on dev read from the changelog's unreleased entry where
-# the roadmap gives none.
-function ConvertTo-RoadmapForm {
-    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+# The pattern of an inline link or image outside a code span, with its label and its target, and of a code span.
+$script:InlineLinkPattern = "(?<code>$script:CodeSpanPattern)|(?<image>!?)\[(?<label>[^\[\]]*)\]\((?<target>[^)\s]+)\)"
 
+# A roadmap cell's text as the changelog at the root gives it: each relative link pointed from the root, and each link
+# to the changelog alone or to one of the anchors given, its entry's, its text alone.
+function ConvertTo-RootLink {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [AllowEmptyCollection()] [string[]] $EntryAnchor = @())
+
+    $Text -replace $script:InlineLinkPattern, {
+        if ($_.Groups['code'].Success) { return $_.Value }
+        $path = Resolve-RoadmapTarget -Target $_.Groups['target'].Value
+        $file, $fragment = $path -split '#', 2
+        if (-not $_.Groups['image'].Value -and $file -ieq 'CHANGELOG.md' -and (-not $fragment -or $fragment -cin $EntryAnchor)) { return $_.Groups['label'].Value }
+        "$($_.Groups['image'].Value)[$($_.Groups['label'].Value)]($path)"
+    }
+}
+
+# The entries of a changelog by version, each with its anchors, its line's index, the indexes of its Work section's
+# heading and of the line after the section, where it has one, and the numbers and the words its Work table gives,
+# labels aside: its header, its total row's label, and the total where it's the sum of the rows' model times.
+function Read-ChangelogWorkSection {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $masked = Get-MaskedProseLine -Line $Line
     $units = @(Split-RecordLine -Line $Line)
-    $output = [System.Collections.Generic.List[string]]::new()
+    Get-SectionAnchor -Unit $units
+    $entries = [ordered]@{}
 
     foreach ($unit in $units) {
-        if ($unit.Title -cne 'Progress') {
-            $output.AddRange([string[]] $unit.Lines)
-            continue
+        if (-not $unit.Title -or $unit.Title -cnotmatch '^`(?<version>[^`]+)`$' -or $entries.Contains($Matches['version'])) { continue }
+
+        $entry = [pscustomobject]@{ Version = $Matches['version']; Anchors = @($unit.Anchors); Index = $unit.Index; WorkAt = -1; WorkEnd = -1; Numbers = @(); Words = @() }
+        $entries[$entry.Version] = $entry
+        $last = $unit.Index + $unit.Lines.Count
+
+        for ($at = $unit.Index + 1; $at -lt $last; $at++) {
+            if ($null -ne $masked[$at] -and $masked[$at] -match '^###\s+Work\s*$') { $entry.WorkAt = $at; break }
         }
 
-        # The Proposal column goes after Work in each of the section's tables that has none, in every row of the table,
-        # so the session links each row's proposals.
-        $lines = [string[]] @($unit.Lines)
+        if ($entry.WorkAt -lt 0) { continue }
 
-        for ($headerAt = 0; $headerAt + 1 -lt $lines.Count; $headerAt++) {
-            if (-not $lines[$headerAt].Trim().StartsWith('|') -or -not $lines[$headerAt + 1].Trim().StartsWith('|')) { continue }
-            if ($headerAt -gt 0 -and $lines[$headerAt - 1].Trim().StartsWith('|')) { continue }
+        $end = $entry.WorkAt + 1
+        while ($end -lt $last -and -not ($null -ne $masked[$end] -and $masked[$end] -match '^#{1,3}\s')) { $end++ }
+        $entry.WorkEnd = $end
 
-            $columns = Split-TableRow -Row $lines[$headerAt]
-            $workAt = [array]::IndexOf($columns, 'Work')
-            if ($columns[0] -cne '#' -or $workAt -lt 0 -or $columns -ccontains 'Proposal') { continue }
+        $rows = @(for ($at = $entry.WorkAt + 1; $at -lt $end; $at++) {
+                if ($null -eq $masked[$at] -or -not $masked[$at].Trim().StartsWith('|') -or $masked[$at] -match $script:TableSeparatorPattern) { continue }
+                if ($at + 1 -lt $end -and $null -ne $masked[$at + 1] -and $masked[$at + 1] -match $script:TableSeparatorPattern) { continue }
+                , (Split-TableRow -Row $masked[$at])
+            })
+        $items = @($rows | Where-Object { $_[0] -cmatch '^\d+$' })
+        $times = [string[]] @($items | ForEach-Object { if ($_.Count -gt 3) { $_[3] } else { '' } })
+        $words = [System.Collections.Generic.List[string]]::new()
 
-            for ($index = $headerAt; $index -lt $lines.Count -and $lines[$index].Trim().StartsWith('|'); $index++) {
-                $cell = if ($index -eq $headerAt) { 'Proposal' } elseif ($index -eq $headerAt + 1) { '---' } else { '' }
-                $lines[$index] = Add-TableCell -Row $lines[$index] -After $workAt -Cell $cell
-            }
+        foreach ($row in $rows) {
+            $isTotal = -not $row[0] -and $row.Count -gt 1 -and (ConvertTo-PlainText -Text $row[1]) -ceq 'Total'
 
-            $Context.Change.Add("line $($unit.Index + $headerAt + 1): the progress table's Proposal column, after Work")
-            # The note marks the delimiter row, since the header's cells name the columns the total rows are read by.
-            $lines[$headerAt + 1] = Add-RecordNote -Context $Context -Line $lines[$headerAt + 1] -Note "docs/roadmap.md:{line} gives its progress table a Proposal column, each row's cell empty, for the session to link each row's proposals from the records, or to mark Unknown where they don't settle them"
-        }
-
-        $unit = [pscustomobject]@{ Title = $unit.Title; Index = $unit.Index; Lines = $lines }
-
-        $group = [System.Collections.Generic.List[object]]::new()
-        $progress = [System.Collections.Generic.List[object]]::new()
-        $flush = {
-            $done = @($group | Where-Object Done)
-            $open = @($group | Where-Object { -not $_.Done })
-            $ordered = @($done) + @($open)
-
-            if ((@($ordered | ForEach-Object { $_.Text }) -join "`n") -cne (@($group | ForEach-Object { $_.Text }) -join "`n")) {
-                $Context.Change.Add("line $($group[0].Index + 1): the done rows of a group of the progress table first")
-            }
-
-            foreach ($row in $ordered) { $progress.Add($row) }
-            $group.Clear()
-        }
-
-        for ($index = 0; $index -lt $unit.Lines.Count; $index++) {
-            $text = $unit.Lines[$index]
-            $cells = @()
-            if ($text.Trim().StartsWith('|')) { $cells = Split-TableRow -Row $text }
-
-            if ($cells.Count -ge 2 -and $cells[0] -cmatch '^\d+$') {
-                $group.Add([pscustomobject]@{ Index = $unit.Index + $index; Text = $text; Done = $cells[-1].StartsWith('☑') })
+            if ($isTotal) {
+                $total = if ($row.Count -gt 3) { $row[3] } else { '' }
+                if (-not (Test-ModelTimeSum -Total $total -Time $times)) { $words.AddRange([string[]] @(Get-RoadmapTextWord -Text $total -FromRoot)) }
                 continue
             }
 
-            & $flush
-            $progress.Add([pscustomobject]@{ Index = $unit.Index + $index; Text = $text })
+            $words.AddRange([string[]] @(Get-RoadmapTextWord -Text ($row -join ' | ') -FromRoot -IsReleased))
         }
 
-        & $flush
+        $entry.Numbers = @($items | ForEach-Object { $_[0] })
+        $entry.Words = @($words)
+    }
 
-        $totals = @{}
-        foreach ($run in @(Read-ReleaseRun -Line ([string[]] @($progress | ForEach-Object { $_.Text })))) {
-            if ($run.Total -and -not $run.Followed) { $totals[$run.End] = $run }
+    $entries
+}
+
+# The released items of a roadmap's progress table before 1.0.0-rc.7, by release, in the order the table first gives
+# each: its rows and its total row, and the lines of its changelog entry's Work table where its rows move there, or why
+# they stay in the roadmap for the session. A release's rows move together, so its total stays whole: they stay where
+# the changelog has no entry for the release, where its entry has a Work table already, where it has two total rows,
+# where a row stands for the whole release, naming its version, or where a row's number is in a Work table already.
+function Get-ReleasedWork {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Roadmap,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Changelog
+    )
+
+    $progress = @(Split-RecordLine -Line $Roadmap | Where-Object Title -CEQ 'Progress' | Select-Object -First 1)
+    if ($progress.Count -eq 0) { return }
+    $table = Read-ProgressTable -Line ([string[]] $progress[0].Lines)
+    if (-not $table) { return }
+
+    $entries = Read-ChangelogWorkSection -Line $Changelog
+    $used = [System.Collections.Generic.HashSet[string]]::new([string[]] @($entries.Values | ForEach-Object { $_.Numbers }))
+    $releases = [ordered]@{}
+
+    foreach ($row in $table.Rows | Where-Object { $_.Kind -ceq 'item' -and $_.State -and $_.State.State -ceq 'Released' }) {
+        $version = ConvertTo-PlainText -Text $row.Release
+        if (-not $releases.Contains($version)) { $releases[$version] = [pscustomobject]@{ Version = $version; Rows = [System.Collections.Generic.List[object]]::new(); Totals = [System.Collections.Generic.List[object]]::new(); Reason = ''; Lines = @(); HasTotal = $false; Offset = $progress[0].Index } }
+        $releases[$version].Rows.Add($row)
+    }
+
+    foreach ($row in $table.Rows | Where-Object Kind -CEQ 'total') {
+        $version = ConvertTo-PlainText -Text $row.Cells[0]
+        if ($releases.Contains($version)) { $releases[$version].Totals.Add($row) }
+    }
+
+    $timeAt = if ($table.Column.ContainsKey('Model time')) { $table.Column['Model time'] } else { -1 }
+
+    foreach ($release in $releases.Values) {
+        $version = $release.Version
+        $whole = @($release.Rows | Where-Object { $version -and (ConvertTo-PlainText -Text $_.Work) -cmatch "(?<![\w.-])$([regex]::Escape($version))(?![\w-]|\.\w)" } | Select-Object -First 1)
+        $taken = @($release.Rows | Where-Object { $used.Contains($_.Number) } | Select-Object -First 1)
+
+        $release.Reason = if (-not $version) { 'it gives no release' }
+        elseif (-not $entries.Contains($version)) { "the changelog has no entry for $version" }
+        elseif ($entries[$version].WorkAt -ge 0) { "the changelog's entry for $version has its Work table already" }
+        elseif ($release.Totals.Count -gt 1) { "$version has $($release.Totals.Count) total rows" }
+        elseif ($whole.Count -gt 0) { "row $($whole[0].Number) stands for the whole release, naming $version" }
+        elseif ($taken.Count -gt 0) { "row $($taken[0].Number)'s number is in a Work table already" }
+        else { '' }
+
+        if ($release.Reason) { continue }
+
+        $anchors = @($entries[$version].Anchors)
+        $lines = [System.Collections.Generic.List[string]]::new()
+        $lines.AddRange([string[]] (@('### Work', '') + (Get-TableHeader -Column $script:WorkColumn)))
+
+        foreach ($row in $release.Rows | Sort-Object { [int] $_.Number }) {
+            $lines.Add((Join-TableRow -Cell @($row.Number, (ConvertTo-RootLink -Text $row.Work -EntryAnchor $anchors), (ConvertTo-RootLink -Text $row.Proposal), $row.ModelTime)))
         }
 
-        for ($at = 0; $at -lt $progress.Count; $at++) {
-            $output.Add($progress[$at].Text)
-            if ($totals.ContainsKey($at)) {
-                $output.Add($totals[$at].Total)
-                $Context.Change.Add("line $($progress[$at].Index + 1): the total row of $($totals[$at].Release), after its rows")
+        # The total is the one the release's total row gives, as it's written, or the sum of its rows' measured times.
+        $given = if ($release.Totals.Count -eq 1 -and $timeAt -ge 0 -and $timeAt -lt $release.Totals[0].Cells.Count) { $release.Totals[0].Cells[$timeAt] -creplace '^\*\*(.+)\*\*$', '$1' } else { '' }
+        $sum = Get-ModelTimeSum -Time ([string[]] @($release.Rows | ForEach-Object { $_.ModelTime }))
+        $total = if ($given) { $given } elseif ($sum) { $sum.Text } else { '' }
+
+        if ($total) {
+            $lines.Add((Join-TableRow -Cell @('', '**Total**', '', "**$total**")))
+            $release.HasTotal = $true
+        }
+
+        $release.Lines = @($lines)
+    }
+
+    @($releases.Values)
+}
+
+# A section's lines with the rows given added to its table, the first in it: after its last row, in place of a None
+# that holds its place where it has no table, or at its end after a blank line. A section, a second-level heading or a
+# subsection of Progress, that the lines don't hold is added at their end where it's to be made, its table *None.*
+# where no row is given. Gives the lines, changed or not.
+function Add-RoadmapRow {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [System.Collections.Generic.List[string]] $Lines,
+        [Parameter(Mandatory)] [string] $Title,
+        [Parameter(Mandatory)] [int] $Level,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Row,
+        [switch] $Make
+    )
+
+    $header = Get-TableHeader -Column $script:RoadmapTable[$Title]
+    $masked = Get-MaskedProseLine -Line ([string[]] $Lines)
+    $start = -1
+
+    for ($at = 0; $at -lt $Lines.Count; $at++) {
+        if ($null -ne $masked[$at] -and $masked[$at] -cmatch "^#{$Level}\s+$([regex]::Escape($Title))\s*$") { $start = $at; break }
+    }
+
+    if ($start -lt 0) {
+        if (-not $Make) { return }
+        while ($Lines.Count -gt 0 -and -not $Lines[$Lines.Count - 1].Trim()) { $Lines.RemoveAt($Lines.Count - 1) }
+        if ($Lines.Count -gt 0) { $Lines.Add('') }
+        $Lines.AddRange([string[]] @("$('#' * $Level) $Title", ''))
+        $Lines.AddRange([string[]] $(if ($Row.Count -gt 0) { @($header) + $Row } else { @('*None.*') }))
+        return
+    }
+
+    if ($Row.Count -eq 0) { return }
+
+    $end = $start + 1
+    while ($end -lt $Lines.Count -and -not ($null -ne $masked[$end] -and $masked[$end] -match "^#{1,$Level}\s")) { $end++ }
+
+    for ($at = $start + 1; $at + 1 -lt $end; $at++) {
+        if ($null -ne $masked[$at] -and $masked[$at].Trim().StartsWith('|') -and $null -ne $masked[$at + 1] -and $masked[$at + 1] -match $script:TableSeparatorPattern) {
+            $last = $at + 1
+            while ($last + 1 -lt $end -and $null -ne $masked[$last + 1] -and $masked[$last + 1].Trim().StartsWith('|')) { $last++ }
+            $Lines.InsertRange($last + 1, [string[]] $Row)
+            return
+        }
+    }
+
+    for ($at = $start + 1; $at -lt $end; $at++) {
+        if ($null -ne $masked[$at] -and $masked[$at] -match $script:NonePattern) {
+            $Lines.RemoveAt($at)
+            $Lines.InsertRange($at, [string[]] (@($header) + $Row))
+            return
+        }
+    }
+
+    $at = $end
+    while ($at -gt $start + 1 -and -not $Lines[$at - 1].Trim()) { $at-- }
+    $Lines.InsertRange($at, [string[]] (@('') + @($header) + $Row))
+}
+
+# The words of a text in the roadmap, as its conversion keeps them: each link's target as the root reads it, a link to
+# a Work details block's anchor its text alone, and, in a released row, a link to the changelog its text alone, since
+# its entry gives it. Text already at the root reads its targets as they are.
+function Get-RoadmapTextWord {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [switch] $IsReleased, [switch] $FromRoot)
+
+    $normalized = if (-not $Text.Contains('](')) { $Text } else {
+        $Text -replace $script:InlineLinkPattern, {
+            if ($_.Groups['code'].Success) { return $_.Value }
+            $target = $_.Groups['target'].Value
+            if ($target -cmatch '^#work-\d+$') { return $_.Groups['label'].Value }
+            $path = if ($FromRoot) { $target } else { Resolve-RoadmapTarget -Target $target }
+            if ($IsReleased -and ($path -split '#', 2)[0] -ieq 'CHANGELOG.md') { return $_.Groups['label'].Value }
+            "$($_.Groups['image'].Value)[$($_.Groups['label'].Value)]($path)"
+        }
+    }
+
+    Get-RecordWord -Text $normalized
+}
+
+# The words of a roadmap's first line, before 1.0.0-rc.7 its navigation line and from then Progress's, as a conversion
+# keeps them: the latest release as it's given, the version on dev without its link, and every other segment but the
+# links to the changelog, the decisions and the requests, which the line from 1.0.0-rc.7 leaves out.
+function Get-ProgressLineWord {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    foreach ($segment in $Text -split ' · ') {
+        $value = $segment.Trim()
+
+        if ($value -cmatch '^\*\*Latest release\*\*\s+(?<value>.*)$') { Get-RoadmapTextWord -Text $Matches['value'] }
+        elseif ($value -cmatch '^\*\*(?:\[On dev\]\(#on-dev\)|On dev)\*\*\s+(?<value>.*)$') { Get-RecordWord -Text (ConvertTo-PlainText -Text $Matches['value']) }
+        elseif ($value -cmatch '^\[(?<label>[^\]]+)\]\([^)\s]+\)$' -and $Matches['label'] -cin $script:RoadmapRetiredLink) { }
+        else { Get-RoadmapTextWord -Text $value }
+    }
+}
+
+# The words of a roadmap, before 1.0.0-rc.7 or from it, as its conversion keeps them, labels aside: its headings' titles
+# but a Work details block's, each table's header, a progress table's status, its release and its estimate where the
+# row isn't done, a stage, a paused at and a dependency of None, a total its release's rows sum to, each None, Current
+# focus and References, and each rejected proposal that links a decision, which the decision record keeps. Gives the
+# words, those of each release's released rows apart too, the numbers the items give, those of its Work details
+# headings, and its explicit ids. A number or a block's heading not among those given is one the conversion added, and
+# is left out.
+function Get-RoadmapWord {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
+        [System.Collections.Generic.HashSet[string]] $KnownNumber = $null,
+        [System.Collections.Generic.HashSet[string]] $KnownHeading = $null
+    )
+
+    $masked = Get-MaskedProseLine -Line $Line
+    $words = [System.Collections.Generic.List[string]]::new()
+    $released = @{}
+    $numbers = [System.Collections.Generic.HashSet[string]]::new()
+    $headings = [System.Collections.Generic.HashSet[string]]::new()
+    $ids = [System.Collections.Generic.List[string]]::new()
+    $skip = [System.Collections.Generic.HashSet[int]]::new()
+
+    # The navigation line before 1.0.0-rc.7, the first block after the title, is read as Progress's first line is.
+    $part = Get-RecordPart -Masked $masked
+    $navigation = @()
+    if ($part.Title) {
+        $blocks = @(Get-RecordBlock -Item $part.Preamble)
+        if ($blocks.Count -gt 0 -and (Test-NavigationLine -Text (@($blocks[0].Lines | ForEach-Object { $_.Text.Trim() }) -join ' '))) { $navigation = @($blocks[0].Lines | ForEach-Object { $_.Index }) }
+    }
+
+    # A release's total row is read against its rows' times, and each rejected proposal that links a decision is left
+    # out with its lines.
+    $times = @{}
+    foreach ($unit in Split-RecordLine -Line $Line) {
+        if ($unit.Title -ceq 'Progress') {
+            $table = Read-ProgressTable -Line ([string[]] $unit.Lines)
+            foreach ($row in @(if ($table) { $table.Rows }) | Where-Object { $_.Kind -ceq 'item' -and $_.State -and $_.State.State -ceq 'Released' }) {
+                $version = ConvertTo-PlainText -Text $row.Release
+                if (-not $times.ContainsKey($version)) { $times[$version] = [System.Collections.Generic.List[string]]::new() }
+                $times[$version].Add($row.ModelTime)
+            }
+        }
+
+        if ($unit.Title -ceq 'Rejected proposals') {
+            foreach ($item in Get-RoadmapItem -Line ([string[]] $unit.Lines) -Offset $unit.Index) {
+                if ($item.LinksDecision) { foreach ($at in $item.Indexes) { $null = $skip.Add($at) } }
             }
         }
     }
 
-    # Latest release and On dev are the session's to give, since a changelog's date doesn't show a release published.
-    Update-NavigationLine -Name 'docs/roadmap.md' -Line @($output) -Default $script:NavigationDefault['docs/roadmap.md'] -Change $Context.Change
+    $section = ''
+    $header = $null
+
+    for ($at = 0; $at -lt $Line.Count; $at++) {
+        $text = $Line[$at]
+        $prose = $masked[$at]
+
+        if ($text -match $script:IdsAlonePattern) {
+            foreach ($match in [regex]::Matches($text, '<a\s+(?:id|name)="([^"]+)"')) { $ids.Add($match.Groups[1].Value) }
+            continue
+        }
+
+        if ($skip.Contains($at)) { continue }
+
+        if ($navigation.Count -gt 0 -and $at -eq $navigation[0]) {
+            $words.AddRange([string[]] @(Get-ProgressLineWord -Text (@($navigation | ForEach-Object { $Line[$_].Trim() }) -join ' ')))
+        }
+
+        if ($at -in $navigation) { continue }
+
+        if ($null -ne $prose -and $prose -match '^(?<level>#{2,3})\s+(?<title>.+?)\s*#*\s*$') {
+            $header = $null
+            $title = $Matches['title']
+
+            if ($Matches['level'].Length -eq 2) {
+                $section = $title
+                if ($title -cin $script:RoadmapHeading) { continue }
+            }
+            elseif ($section -ceq 'Progress' -and $title -cin $script:ProgressTable) {
+                continue
+            }
+            elseif ($section -cin 'The work', 'Work details' -and $title -cmatch '^(?<number>\d+)\.\s') {
+                $null = $headings.Add($Matches['number'])
+                if ($KnownHeading -and -not $KnownHeading.Contains($Matches['number'])) { continue }
+            }
+        }
+
+        if ($null -ne $prose -and $prose -match $script:NonePattern) { continue }
+
+        if ($section -ceq 'Progress' -and $null -ne $prose -and $prose.Trim() -cmatch '^(?:\*\*(?:Latest release|\[On dev\]\(#on-dev\))\*\*|No release yet)') {
+            $words.AddRange([string[]] @(Get-ProgressLineWord -Text $prose.Trim()))
+            continue
+        }
+
+        if ($null -ne $prose -and $prose.Trim().StartsWith('|')) {
+            if ($at + 1 -lt $Line.Count -and $null -ne $masked[$at + 1] -and $masked[$at + 1] -match $script:TableSeparatorPattern) { $header = Split-TableRow -Row $prose; continue }
+            if ($prose -match $script:TableSeparatorPattern) { continue }
+
+            $cells = Split-TableRow -Row $prose
+            $kept = [System.Collections.Generic.List[string]]::new()
+            $isReleased = $false
+            $version = ''
+
+            for ($index = 0; $index -lt $cells.Count; $index++) {
+                $name = if ($header -and $index -lt $header.Count) { $header[$index] } else { '' }
+                $cell = $cells[$index]
+
+                if ($header -and $header[0] -ceq '#' -and $header -ccontains 'Status') {
+                    $cellOf = { param($column) $found = [array]::IndexOf($header, $column); if ($found -ge 0 -and $found -lt $cells.Count) { $cells[$found] } else { '' } }
+                    $state = if ($cells[0] -cmatch '^\d+$') { Read-ProgressStatus -Status (& $cellOf 'Status') } else { $null }
+                    $isReleased = $state -and $state.State -ceq 'Released'
+                    $isDone = $state -and $state.State -cin 'Released', 'On dev'
+                    if ($isReleased) { $version = ConvertTo-PlainText -Text (& $cellOf 'Release') }
+                    if ($name -ceq 'Status' -and $state) { continue }
+                    if ($name -ceq 'Release' -and $isReleased) { continue }
+                    # Outstanding work has no target, so a later row's release that names none goes.
+                    $isUntargeted = $state -and $state.State -ceq 'Later' -and -not $state.IsBlocked -and (ConvertTo-PlainText -Text $cell) -cmatch '^(?:|—|-|Unscheduled)$'
+                    if ($name -ceq 'Release' -and $isUntargeted) { continue }
+                    # An estimate goes, since the form keeps the measured time alone.
+                    $isEstimate = $state -and $state.State -ceq 'On dev' -and $cell.Trim() -cnotmatch $script:KeptTimePattern
+                    if ($name -ceq 'Model time' -and $state -and (-not $isDone -or $isEstimate)) { continue }
+
+                    # A release's total row says no more than its hours, and nothing where its rows sum to them.
+                    if ($cells[0] -cmatch '^\*\*.+\*\*$' -and $times.ContainsKey((ConvertTo-PlainText -Text $cells[0]))) {
+                        $version = ConvertTo-PlainText -Text $cells[0]
+                        $isReleased = $true
+                        if ($index -eq 0 -or $name -cne 'Model time' -or (Test-ModelTimeSum -Total $cell -Time ([string[]] $times[$version]))) { continue }
+                    }
+                }
+
+                if ($name -cin 'Stage', 'Paused at') { continue }
+                if ($name -ceq 'Dependency' -and $cell -match $script:NonePattern) { continue }
+
+                if ($index -eq 0 -and $header -and $header[0] -ceq '#' -and $cell -cmatch '^\d+$') {
+                    $null = $numbers.Add($cell)
+                    if ($KnownNumber -and -not $KnownNumber.Contains($cell)) { continue }
+                }
+
+                $kept.Add($cell)
+            }
+
+            $rowWords = @(Get-RoadmapTextWord -Text ($kept -join ' | ') -IsReleased:$isReleased)
+            $words.AddRange([string[]] $rowWords)
+
+            if ($isReleased -and $version) {
+                if (-not $released.ContainsKey($version)) { $released[$version] = [System.Collections.Generic.List[string]]::new() }
+                $released[$version].AddRange([string[]] $rowWords)
+            }
+
+            continue
+        }
+
+        if ($null -ne $prose -and $prose.Trim()) { $header = $null }
+        $words.AddRange([string[]] @(Get-RoadmapTextWord -Text ($text -creplace '^\s*\*\*(?:Current focus|References)\*\*\s*', '')))
+    }
+
+    [pscustomobject]@{ Words = @($words); Released = $released; Numbers = $numbers; Headings = $headings; Ids = @($ids) }
+}
+
+# The words one list has that another lacks, and those it lacks that the other has, each as many times as it differs.
+function Compare-WordList {
+    param([AllowEmptyCollection()] [string[]] $Old = @(), [AllowEmptyCollection()] [string[]] $New = @())
+
+    $counts = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
+    foreach ($word in $Old) { $counts[$word] = 1 + $(if ($counts.ContainsKey($word)) { $counts[$word] } else { 0 }) }
+    foreach ($word in $New) { $counts[$word] = $(if ($counts.ContainsKey($word)) { $counts[$word] } else { 0 }) - 1 }
+
+    $lost = [System.Collections.Generic.List[string]]::new()
+    $gained = [System.Collections.Generic.List[string]]::new()
+    foreach ($pair in $counts.GetEnumerator()) {
+        for ($count = 0; $count -lt [Math]::Abs($pair.Value); $count++) { if ($pair.Value -gt 0) { $lost.Add($pair.Key) } else { $gained.Add($pair.Key) } }
+    }
+
+    [pscustomobject]@{ Lost = @($lost); Gained = @($gained) }
+}
+
+# The parts of a roadmap's conversion that would change its words, and those of its changelog's Work tables, each with
+# its title and the words it would lose and gain, from the roadmap and the changelog before it and after it. Every word
+# of the roadmap stays in it, or reaches a Work table the changelog gains, but those of a rejected proposal that links a
+# decision; each word a Work table gains is one its release's rows give; and every explicit id of the roadmap stays.
+function Compare-RoadmapWord {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Before,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $After,
+        [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogBefore = @(),
+        [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogAfter = @()
+    )
+
+    $old = Get-RoadmapWord -Line $Before
+    $new = Get-RoadmapWord -Line $After -KnownNumber $old.Numbers -KnownHeading $old.Headings
+    $tablesBefore = Read-ChangelogWorkSection -Line $ChangelogBefore
+    $tablesAfter = Read-ChangelogWorkSection -Line $ChangelogAfter
+    $reached = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($version in @(@($tablesBefore.Keys) + @($tablesAfter.Keys) | Select-Object -Unique)) {
+        $was = if ($tablesBefore.Contains($version)) { $tablesBefore[$version].Words } else { @() }
+        $is = if ($tablesAfter.Contains($version)) { $tablesAfter[$version].Words } else { @() }
+        $table = Compare-WordList -Old $was -New $is
+
+        if ($table.Lost.Count -gt 0) {
+            [pscustomobject]@{ Title = "the changelog's Work table of $version"; Lost = $table.Lost; Gained = @() }
+        }
+
+        $given = if ($old.Released.ContainsKey($version)) { [string[]] $old.Released[$version] } else { @() }
+        $beyond = (Compare-WordList -Old $given -New $table.Gained).Gained
+
+        if ($beyond.Count -gt 0) {
+            [pscustomobject]@{ Title = "its rows released in $version"; Lost = @(); Gained = $beyond }
+        }
+
+        $reached.AddRange([string[]] $table.Gained)
+    }
+
+    $text = Compare-WordList -Old $old.Words -New (@($new.Words) + @($reached))
+    if ($text.Lost.Count -gt 0 -or $text.Gained.Count -gt 0) {
+        [pscustomobject]@{ Title = 'its text'; Lost = $text.Lost; Gained = $text.Gained }
+    }
+
+    $kept = [System.Collections.Generic.HashSet[string]]::new([string[]] $new.Ids)
+    foreach ($id in $old.Ids | Where-Object { -not $kept.Contains($_) }) {
+        [pscustomobject]@{ Title = "its id #$id"; Lost = @($id); Gained = @() }
+    }
+}
+
+# The items of a section of the roadmap, from its lines: each list item, with the lines it continues on, and each
+# table row after a table's header, each with the indexes of its lines from the offset given, its text, and whether
+# it links a decision of the decision record.
+function Get-RoadmapItem {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [int] $Offset = 0)
+
+    $masked = Get-MaskedProseLine -Line $Line
+    $linksDecision = {
+        param([string[]] $lines)
+        @(Get-MarkdownLink -Line $lines | Where-Object { ($_.Target -split '#', 2)[0] -imatch '(?:^|/)decisions\.md$' }).Count -gt 0
+    }
+
+    for ($at = 1; $at -lt $Line.Count; $at++) {
+        if ($null -eq $masked[$at]) { continue }
+
+        if ($masked[$at] -match '^[-*+]\s+\S') {
+            $end = $at + 1
+            while ($end -lt $Line.Count -and $null -ne $masked[$end] -and $masked[$end] -match '^\s+\S') { $end++ }
+            $lines = [string[]] @($Line[$at..($end - 1)])
+            [pscustomobject]@{ Kind = 'item'; Indexes = @($at..($end - 1) | ForEach-Object { $_ + $Offset }); At = $at; End = $end; Text = $lines; LinksDecision = & $linksDecision $lines }
+            $at = $end - 1
+            continue
+        }
+
+        if ($masked[$at].Trim().StartsWith('|') -and $masked[$at] -notmatch $script:TableSeparatorPattern -and -not ($at + 1 -lt $Line.Count -and $null -ne $masked[$at + 1] -and $masked[$at + 1] -match $script:TableSeparatorPattern)) {
+            [pscustomobject]@{ Kind = 'row'; Indexes = @($at + $Offset); At = $at; End = $at + 1; Text = @($Line[$at]); LinksDecision = & $linksDecision @($Line[$at]) }
+        }
+    }
+}
+
+# A roadmap in its template's form from 1.0.0-rc.7, as far as its lines can be rewritten without a reader. Its
+# navigation line and its opening become Progress's first line, the latest release as given and the version on dev,
+# its links to the changelog, the decisions and the requests left out, and Current focus with the opening's sentences.
+# Each progress table row moves to the section its status gives: a released one to its changelog entry's Work table, as
+# Get-ReleasedWork gives it, one on dev to On dev, one in progress, next or blocked to Progress's table of that name,
+# its stage or its paused at its status's, and one later to Outstanding work, its estimate left out. A row's proposal
+# becomes its Work details block's References. The work becomes Work details, each block under its anchor; outstanding
+# work takes the next numbers, a gap with a dependency under Blocked; Proposed's ideas become its table's rows; Needs a
+# decision's What it affects becomes Affects and Deferred's Reconsider when Revisit when; each rejected proposal that
+# links a decision goes, and the sections take the template's order. A row with no place in the form stays in the
+# progress table for the session, on the worklist, as does a rejected proposal that links no decision.
+function ConvertTo-RoadmapForm {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+
+    $changes = $Context.Change.Count
+    $notes = [System.Collections.Generic.List[object]]::new()
+    $note = { param($text, $message) $notes.Add([pscustomobject]@{ Text = $text; Note = $message }) }
+
+    # A row the conversion writes, with a note for each cell it leaves for the session to fill and for an item paused at
+    # Unknown, which the maintainer settles. An item that isn't on dev is open, so its Work details block gives its fields.
+    $open = [System.Collections.Generic.HashSet[string]]::new()
+    $rowOf = {
+        param([string] $Title, [string[]] $Cell)
+        $text = Join-TableRow -Cell $Cell
+        if ($Title -cne 'On dev') { $null = $open.Add($Cell[0]) }
+        $columns = $script:RoadmapTable[$Title]
+        $empty = @(for ($column = 1; $column -lt $Cell.Count; $column++) { if (-not "$($Cell[$column])".Trim()) { $columns[$column] } })
+        $said = @(
+            if ($Title -ceq 'Blocked' -and $Cell[3] -ceq '*Unknown.*') { 'paused at Unknown, since no record gives its state, for the maintainer to settle' }
+            if ($empty.Count -gt 0) { "with no $(@($empty | Select-Object -SkipLast 1) -join ', ')$(if ($empty.Count -gt 1) { ' or ' })$($empty[-1]), for the session to fill" }
+        )
+        if ($said.Count -gt 0) { & $note $text "docs/roadmap.md:{line}'s $Title gives item $($Cell[0]) $($said -join ', and ')" }
+        $text
+    }
+
+    $units = @(Split-RecordLine -Line $Line)
+    $masked = Get-MaskedProseLine -Line $Line
+    $part = Get-RecordPart -Masked $masked
+    $changelog = [string[]] @(if ($Context.Record.Contains('CHANGELOG.md')) { $Context.Record['CHANGELOG.md'] })
+    $released = @(Get-ReleasedWork -Roadmap $Line -Changelog $changelog)
+
+    # Each section with its lines, an explicit id on the lines before a heading moved to the section it marks.
+    $sections = [System.Collections.Generic.List[object]]::new()
+    $preamble = [System.Collections.Generic.List[string]]::new([string[]] @($units[0].Lines))
+    $previous = $preamble
+
+    foreach ($unit in $units | Select-Object -Skip 1) {
+        $lines = [System.Collections.Generic.List[string]]::new([string[]] @($unit.Lines))
+        $moved = 0
+        for ($at = $previous.Count - 1; $at -ge 0 -and ($previous[$at] -match $script:IdsAlonePattern -or -not $previous[$at].Trim()); $at--) {
+            if ($previous[$at] -match $script:IdsAlonePattern) { $moved = $previous.Count - $at }
+        }
+        if ($moved -gt 0) {
+            $lines.InsertRange(0, [string[]] (@($previous.GetRange($previous.Count - $moved, $moved)) + @('')))
+            $previous.RemoveRange($previous.Count - $moved, $moved)
+        }
+        $sections.Add([pscustomobject]@{ Title = $unit.Title; Index = $unit.Index; Lines = $lines })
+        $previous = $lines
+    }
+
+    $find = { param($title) $sections | Where-Object Title -CEQ $title | Select-Object -First 1 }
+    $make = {
+        param($title)
+        $found = & $find $title
+        if ($found) { return $found }
+        $section = [pscustomobject]@{ Title = $title; Index = $Line.Count; Lines = [System.Collections.Generic.List[string]]::new([string[]] @("## $title", '')) }
+        $sections.Add($section)
+        $section
+    }
+
+    $progress = & $find 'Progress'
+    $table = if ($progress) { Read-ProgressTable -Line ([string[]] $progress.Lines) } else { $null }
+    $rows = @{ 'In progress' = [System.Collections.Generic.List[string]]::new(); 'Next' = [System.Collections.Generic.List[string]]::new(); 'Blocked' = [System.Collections.Generic.List[string]]::new(); 'On dev' = [System.Collections.Generic.List[string]]::new(); 'Outstanding work' = [System.Collections.Generic.List[string]]::new() }
+    $references = [System.Collections.Generic.List[object]]::new()
+
+    # The numbers the roadmap and the changelog's Work tables give, so the next is past the highest.
+    $highest = 0
+    foreach ($number in @([regex]::Matches(($Line -join "`n"), '(?m)^\|\s*(\d+)\s*\|') | ForEach-Object { [int] $_.Groups[1].Value }) + @((Read-ChangelogWorkSection -Line $changelog).Values | ForEach-Object { $_.Numbers | ForEach-Object { [int] $_ } })) {
+        $highest = [Math]::Max($highest, $number)
+    }
+
+    # Each row of the progress table moves to its section, or stays in the table for the session.
+    $details = @{}
+    foreach ($section in $sections | Where-Object { $_.Title -cin 'The work', 'Work details' }) {
+        foreach ($match in [regex]::Matches(($section.Lines -join "`n"), '(?m)^###\s+(\d+)\.\s')) { $details[$match.Groups[1].Value] = $true }
+    }
+
+    if ($table) {
+        $kept = [System.Collections.Generic.List[string]]::new()
+        $moving = @{}
+        foreach ($release in $released) {
+            if ($release.Reason) { continue }
+            foreach ($row in @($release.Rows) + @($release.Totals)) { $moving[$row.At] = $true }
+            $Context.Change.Add("line $($release.Offset + $release.Rows[0].At + 1): the rows released in $($release.Version), moved to its changelog entry's Work table")
+        }
+
+        foreach ($row in $table.Rows) {
+            if ($moving.ContainsKey($row.At)) { continue }
+
+            $state = $row.State
+            $why = ''
+
+            if ($row.Kind -ceq 'total') {
+                $version = ConvertTo-PlainText -Text $row.Cells[0]
+                $release = @($released | Where-Object Version -CEQ $version | Select-Object -First 1)
+                $onDev = @($table.Rows | Where-Object { $_.Kind -ceq 'item' -and $_.State -and $_.State.State -ceq 'On dev' -and (ConvertTo-PlainText -Text $_.Release) -ceq $version })
+                $why = if ($release.Count -gt 0) { "the total of $version, whose rows stay since $($release[0].Reason)" }
+                elseif ($onDev.Count -gt 0) { "the total of $version's rows on dev, which On dev gives no row for" }
+                else { "a total of no one release, which has no place in the roadmap's form" }
+            }
+            elseif ($row.Kind -cne 'item' -or -not $state) {
+                $why = "a row whose status, $(if ($row.Status) { $row.Status } else { 'none' }), gives no section of the roadmap's form"
+            }
+            elseif ($state.State -ceq 'Released') {
+                $release = @($released | Where-Object Version -CEQ (ConvertTo-PlainText -Text $row.Release) | Select-Object -First 1)
+                $why = "released in $($release[0].Version), whose rows stay since $($release[0].Reason)"
+            }
+            elseif ($state.State -ceq 'Later' -and -not $state.IsBlocked -and (ConvertTo-PlainText -Text $row.Release) -cnotmatch '^(?:|—|-|Unscheduled)$') {
+                $why = "later, whose release, $($row.Release), has no place in Outstanding work"
+            }
+
+            if ($why) {
+                $kept.Add($row.Text)
+                & $note $row.Text "docs/roadmap.md:{line} keeps row $(if ($row.Kind -ceq 'item') { $row.Number } else { "'$(Get-LineQuote -Text $row.Cells[0])'" }) in the progress table, $why, for the session to place"
+                continue
+            }
+
+            # A row whose Work details block is there, or made for its proposal, links its title to it.
+            $hasBlock = $details.ContainsKey($row.Number) -or $row.Proposal
+            $work = if ($hasBlock -and -not $row.Work.Contains('](')) { "[$($row.Work)](#work-$($row.Number))" } else { $row.Work }
+            if ($row.Proposal) { $references.Add([pscustomobject]@{ Number = $row.Number; Work = $row.Work; Text = ''; Proposal = $row.Proposal }) }
+
+            $measured = if ("$($row.ModelTime)".Trim() -cmatch $script:KeptTimePattern) { $row.ModelTime.Trim() } else { '' }
+            $placed = if ($state.State -ceq 'On dev') { [pscustomobject]@{ Title = 'On dev'; Cell = @($row.Number, $work, $row.Release, $measured) } }
+            elseif ($state.State -ceq 'Unknown') { [pscustomobject]@{ Title = 'Blocked'; Cell = @($row.Number, $work, $row.Release, '*Unknown.*', '') } }
+            elseif ($state.IsBlocked) { [pscustomobject]@{ Title = 'Blocked'; Cell = @($row.Number, $work, $row.Release, $(if ($state.State -ceq 'Later') { 'Outstanding' } else { $state.State }), '') } }
+            elseif ($state.State -cin $script:WorkStage) { [pscustomobject]@{ Title = 'In progress'; Cell = @($row.Number, $work, $row.Release, $state.State, '') } }
+            elseif ($state.State -ceq 'Next') { [pscustomobject]@{ Title = 'Next'; Cell = @($row.Number, $work, $row.Release, '') } }
+            else { [pscustomobject]@{ Title = 'Outstanding work'; Cell = @($row.Number, $work, '', '') } }
+            $rows[$placed.Title].Add((& $rowOf $placed.Title ([string[]] $placed.Cell)))
+        }
+
+        # The table keeps the rows that stay, under its header, or goes.
+        $replacement = if ($kept.Count -gt 0) { [string[]] (@($progress.Lines[$table.Start], $progress.Lines[$table.Start + 1]) + $kept) } else { [string[]] @() }
+        $progress.Lines.RemoveRange($table.Start, $table.End - $table.Start)
+        $progress.Lines.InsertRange($table.Start, [string[]] @($replacement))
+        if ($kept.Count -eq 0) {
+            while ($table.Start -lt $progress.Lines.Count -and $table.Start -gt 0 -and -not $progress.Lines[$table.Start].Trim() -and -not $progress.Lines[$table.Start - 1].Trim()) { $progress.Lines.RemoveAt($table.Start) }
+        }
+        $Context.Change.Add("line $($progress.Index + $table.Start + 1): the progress table's rows, each in the section its status gives")
+    }
+
+    # Outstanding work's gaps take the next numbers: one with a dependency is blocked by it.
+    $outstanding = & $find 'Outstanding work'
+    $gapTable = $null
+    if ($outstanding) {
+        $sectionMasked = Get-MaskedProseLine -Line ([string[]] $outstanding.Lines)
+        for ($at = 0; $at + 1 -lt $outstanding.Lines.Count; $at++) {
+            if ($null -ne $sectionMasked[$at] -and $sectionMasked[$at].Trim().StartsWith('|') -and $null -ne $sectionMasked[$at + 1] -and $sectionMasked[$at + 1] -match $script:TableSeparatorPattern -and (Split-TableRow -Row $sectionMasked[$at]) -ccontains 'Gap') {
+                $end = $at + 2
+                while ($end -lt $outstanding.Lines.Count -and $null -ne $sectionMasked[$end] -and $sectionMasked[$end].Trim().StartsWith('|')) { $end++ }
+                $gapTable = [pscustomobject]@{ Start = $at; End = $end; Header = Split-TableRow -Row $sectionMasked[$at] }
+                break
+            }
+        }
+    }
+
+    if ($gapTable) {
+        $cellOf = { param($cells, $name) $index = [array]::IndexOf($gapTable.Header, $name); if ($index -ge 0 -and $index -lt $cells.Count) { $cells[$index] } else { '' } }
+        $gaps = [System.Collections.Generic.List[string]]::new()
+
+        for ($at = $gapTable.Start + 2; $at -lt $gapTable.End; $at++) {
+            $cells = Split-TableRow -Row $outstanding.Lines[$at]
+            $highest++
+            $dependency = & $cellOf $cells 'Dependency'
+
+            if ($dependency -match $script:NonePattern -or $dependency -cmatch '^(?:—|-)?$') {
+                $gaps.Add((& $rowOf 'Outstanding work' @("$highest", (& $cellOf $cells 'Gap'), '', (& $cellOf $cells 'What closes it'))))
+            }
+            else {
+                # What closes a blocked gap has no column in Blocked, so its Work details block keeps it for the session.
+                $gap = & $cellOf $cells 'Gap'
+                $closes = & $cellOf $cells 'What closes it'
+                $title = if ($closes -and -not $gap.Contains('](')) { "[$gap](#work-$highest)" } else { $gap }
+                $rows['Blocked'].Add((& $rowOf 'Blocked' @("$highest", $title, '—', 'Outstanding', $dependency)))
+                if ($closes) { $references.Add([pscustomobject]@{ Number = "$highest"; Work = $gap; Text = $closes; Proposal = '' }) }
+            }
+        }
+
+        $all = [string[]] (@($rows['Outstanding work']) + @($gaps))
+        $outstanding.Lines.RemoveRange($gapTable.Start, $gapTable.End - $gapTable.Start)
+        $outstanding.Lines.InsertRange($gapTable.Start, [string[]] $(if ($all.Count -gt 0) { @(Get-TableHeader -Column $script:RoadmapTable['Outstanding work']) + $all } else { @('*None.*') }))
+        $rows['Outstanding work'].Clear()
+        $Context.Change.Add("line $($outstanding.Index + $gapTable.Start + 1): Outstanding work's gaps, each numbered, those with a dependency under Blocked")
+    }
+
+    # Progress's first line and Current focus, from the navigation line and the opening, where Progress gives neither.
+    $progressMasked = if ($progress) { Get-MaskedProseLine -Line ([string[]] $progress.Lines) } else { @() }
+    $firstText = @($progressMasked | Select-Object -Skip 1 | Where-Object { $null -ne $_ -and $_.Trim() } | Select-Object -First 1)
+    $hasFirstLine = $firstText.Count -gt 0 -and $firstText[0].Trim() -cmatch '^(?:\*\*(?:Latest release|\[On dev\]\(#on-dev\)|Current focus)\*\*|No release yet)'
+    $blocks = @(if ($part.Title) { Get-RecordBlock -Item $part.Preamble })
+
+    if ($part.Title -and -not $hasFirstLine -and $blocks.Count -gt 0) {
+        $isNavigation = Test-NavigationLine -Text (@($blocks[0].Lines | ForEach-Object { $_.Text.Trim() }) -join ' ')
+        $segments = @(if ($isNavigation) { Read-NavigationLine -Text (@($blocks[0].Lines | ForEach-Object { $Line[$_.Index].Trim() }) -join ' ') })
+        $openingAt = if ($isNavigation) { $blocks[0].Lines[-1].Index + 1 } else { $part.Title.Index + 1 }
+        $openingEnd = if ($units.Count -gt 1) { $units[1].Index } else { $Line.Count }
+        $opening = [System.Collections.Generic.List[string]]::new([string[]] @(for ($at = $openingAt; $at -lt [Math]::Min($openingEnd, $part.Title.Index + $preamble.Count); $at++) { $Line[$at] }))
+        while ($opening.Count -gt 0 -and -not $opening[0].Trim()) { $opening.RemoveAt(0) }
+        while ($opening.Count -gt 0 -and -not $opening[$opening.Count - 1].Trim()) { $opening.RemoveAt($opening.Count - 1) }
+
+        $latest = @($segments | Where-Object { $_.Kind -ceq 'bold' -and $_.Label -ceq 'Latest release' } | Select-Object -First 1)
+        $onDev = @($segments | Where-Object { $_.Kind -ceq 'bold' -and $_.Label -ceq 'On dev' } | Select-Object -First 1)
+        $own = @($segments | Where-Object { $_.Kind -ceq 'link' -and $_.Label -cnotin $script:RoadmapRetiredLink })
+        $text = @($segments | Where-Object Kind -CEQ 'text' | ForEach-Object { $_.Text }) -join ' · '
+        $first = [System.Collections.Generic.List[string]]::new()
+        $keptValue = ''
+        if ($latest.Count -gt 0) { $first.Add($latest[0].Text) }
+
+        if ($onDev.Count -gt 0) {
+            $value = $onDev[0].Text -creplace '^\*\*On dev\*\*\s+', ''
+            $plain = ConvertTo-PlainText -Text $value
+            $version = if ($plain -cmatch '^v?\d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') { '`' + $plain + '`' } else { $value }
+            $first.Add("**[On dev](#on-dev)** $version")
+            if ($version -ceq $value) { $keptValue = $value }
+        }
+
+        foreach ($segment in $own) { $first.Add($segment.Text) }
+        $head = [System.Collections.Generic.List[string]]::new()
+        if ($first.Count -gt 0) { $head.AddRange([string[]] @(($first -join ' · '), '')) }
+        if ($keptValue) { & $note ($first -join ' · ') "docs/roadmap.md:{line}'s On dev keeps its value as the navigation line gave it, $keptValue, which says more than its version, for the session to give the version alone" }
+
+        if ($opening.Count -gt 0) {
+            $proseAt = 0
+            $openingMasked = Get-MaskedProseLine -Line ([string[]] $opening)
+            while ($proseAt -lt $opening.Count -and ($null -eq $openingMasked[$proseAt] -or -not $openingMasked[$proseAt].Trim())) { $proseAt++ }
+            if ($proseAt -lt $opening.Count -and $openingMasked[$proseAt] -notmatch '^\s*(?:[-*+]\s|\d+[.)]\s|\||#|>|<)') { $opening[$proseAt] = "**Current focus** $($opening[$proseAt].TrimStart())" }
+            $head.AddRange([string[]] @(@($opening) + @('')))
+        }
+
+        if ($text) { $head.AddRange([string[]] @($text, '')) }
+
+        if ($head.Count -gt 0) {
+            $progress = & $make 'Progress'
+            $at = 1
+            while ($at -lt $progress.Lines.Count -and -not $progress.Lines[$at].Trim()) { $at++ }
+            $progress.Lines.RemoveRange(1, $at - 1)
+            $progress.Lines.InsertRange(1, [string[]] (@('') + @($head)))
+            $preamble.RemoveRange($part.Title.Index + 1, $preamble.Count - $part.Title.Index - 1)
+            $preamble.Add('')
+            $Context.Change.Add("line $($blocks[0].Index + 1): $(if ($isNavigation) { 'the navigation line and ' })the opening as Progress's first line and Current focus")
+        }
+    }
+
+    # Progress's tables, and the sections the rows go to, made where the progress table was there to give them.
+    if ($table -or $rows['Blocked'].Count -gt 0) { $progress = & $make 'Progress' }
+    foreach ($title in $script:ProgressTable) {
+        if ($progress) { Add-RoadmapRow -Lines $progress.Lines -Title $title -Level 3 -Row ([string[]] $rows[$title]) -Make:([bool] $table) }
+    }
+
+    foreach ($title in 'On dev', 'Outstanding work') {
+        if ($table -or $rows[$title].Count -gt 0) { Add-RoadmapRow -Lines (& $make $title).Lines -Title $title -Level 2 -Row ([string[]] $rows[$title]) -Make }
+    }
+
+    # The work becomes Work details, each block under its anchor, and a row's proposal its block's References.
+    $work = & $find 'The work'
+    if ($work) {
+        $existing = & $find 'Work details'
+        if ($existing) {
+            $existing.Lines.AddRange([string[]] (@('') + @($work.Lines | Select-Object -Skip 1)))
+            $null = $sections.Remove($work)
+        }
+        else {
+            $work.Title = 'Work details'
+            $work.Lines[0] = '## Work details'
+        }
+        $Context.Change.Add("line $($work.Index + 1): The work as Work details")
+    }
+
+    $workDetails = & $find 'Work details'
+    if (-not $workDetails -and $references.Count -gt 0) { $workDetails = & $make 'Work details' }
+
+    if ($workDetails) {
+        foreach ($reference in $references) {
+            $headingAt = [array]::FindIndex([string[]] $workDetails.Lines, [Predicate[string]] { param($text) $text -cmatch "^###\s+$($reference.Number)\.\s" })
+            $body = @(@(if ($reference.Text) { $reference.Text }) + @(if ($reference.Proposal) { "**References** $($reference.Proposal)" }))
+
+            if ($headingAt -ge 0) {
+                $end = $headingAt + 1
+                while ($end -lt $workDetails.Lines.Count -and $workDetails.Lines[$end] -notmatch '^#{1,3}\s' -and $workDetails.Lines[$end] -notmatch $script:IdsAlonePattern) { $end++ }
+                while ($end -gt $headingAt + 1 -and -not $workDetails.Lines[$end - 1].Trim()) { $end-- }
+                $workDetails.Lines.InsertRange($end, [string[]] (@(foreach ($paragraph in $body) { '', $paragraph })))
+            }
+            else {
+                $noneAt = [array]::FindIndex([string[]] $workDetails.Lines, [Predicate[string]] { param($text) $text -match $script:NonePattern })
+                if ($noneAt -ge 0) { $workDetails.Lines.RemoveAt($noneAt) }
+                while ($workDetails.Lines.Count -gt 1 -and -not $workDetails.Lines[$workDetails.Lines.Count - 1].Trim()) { $workDetails.Lines.RemoveAt($workDetails.Lines.Count - 1) }
+                $title = $reference.Work -replace $script:InlineLinkPattern, { if ($_.Groups['code'].Success) { $_.Value } else { $_.Groups['label'].Value } }
+                $workDetails.Lines.AddRange([string[]] (@('', "### $($reference.Number). $title") + @(foreach ($paragraph in $body) { '', $paragraph })))
+            }
+
+            $Context.Change.Add("line $($workDetails.Index + 1): $(if ($reference.Proposal) { "the proposal of row $($reference.Number) as its Work details' References" } else { "what closes gap $($reference.Number) in its Work details" })")
+        }
+
+        # Each block opens with its anchor.
+        for ($at = 1; $at -lt $workDetails.Lines.Count; $at++) {
+            if ($workDetails.Lines[$at] -cnotmatch '^###\s+(?<number>\d+)\.\s') { continue }
+            $number = $Matches['number']
+            $before = $at - 1
+            while ($before -gt 0 -and -not $workDetails.Lines[$before].Trim()) { $before-- }
+            if ($workDetails.Lines[$before] -cmatch "<a\s+id=`"work-$number`"") { continue }
+            $workDetails.Lines.InsertRange($at, [string[]] @("<a id=`"work-$number`"></a>", ''))
+            if ($at -gt 0 -and $workDetails.Lines[$at - 1].Trim()) { $workDetails.Lines.Insert($at, ''); $at++ }
+            $at += 2
+            $Context.Change.Add("line $($workDetails.Index + 1): the anchor of block $number in Work details")
+        }
+
+        # An open item's block the conversion gives keeps its text as given, for the session to write as its fields.
+        if ($work -or $references.Count -gt 0) {
+            for ($at = 1; $at -lt $workDetails.Lines.Count; $at++) {
+                if ($workDetails.Lines[$at] -cnotmatch '^###\s+(?<number>\d+)\.\s' -or -not $open.Contains($Matches['number'])) { continue }
+                $number = $Matches['number']
+                $end = $at + 1
+                while ($end -lt $workDetails.Lines.Count -and $workDetails.Lines[$end] -notmatch '^#{1,3}\s') { $end++ }
+                $fields = @($workDetails.Lines[($at + 1)..($end - 1)] | Where-Object { $_ -cmatch '^\*\*(?:Goal|Scope|Done when)\*\*' })
+                if ($fields.Count -lt 3) {
+                    & $note $workDetails.Lines[$at] "docs/roadmap.md:{line}'s Work details block of item $number keeps its text as given, for the session to write as its Goal, Scope and Done when"
+                }
+            }
+        }
+    }
+
+    # Needs a decision's and Deferred's columns take the template's names.
+    foreach ($rename in @(@('Needs a decision', 'What it affects', 'Affects'), @('Deferred', 'Reconsider when', 'Revisit when'))) {
+        $section = & $find $rename[0]
+        if (-not $section) { continue }
+
+        for ($at = 0; $at + 1 -lt $section.Lines.Count; $at++) {
+            if ($section.Lines[$at].Trim().StartsWith('|') -and $section.Lines[$at + 1] -match $script:TableSeparatorPattern -and (Split-TableRow -Row $section.Lines[$at]) -ccontains $rename[1]) {
+                $section.Lines[$at] = $section.Lines[$at] -creplace "(?<=\|)\s*$([regex]::Escape($rename[1]))\s*(?=\|)", " $($rename[2]) "
+                $Context.Change.Add("line $($section.Index + $at + 1): $($rename[0])'s column $($rename[1]) as $($rename[2])")
+            }
+        }
+    }
+
+    # Proposed's ideas become its table's rows, where each is written - **<idea>** — <text>.
+    $proposed = & $find 'Proposed'
+    if ($proposed) {
+        $items = @(Get-RoadmapItem -Line ([string[]] $proposed.Lines) | Where-Object Kind -CEQ 'item')
+        $parsed = @(foreach ($item in $items) {
+                $joined = (@($item.Text | ForEach-Object { $_.Trim() }) -join ' ') -creplace '^[-*+]\s+', ''
+                if ($joined -cmatch '^\*\*(?<idea>(?:(?!\*\*).)+)\*\*\s+—\s+(?<text>\S.*)$') { Join-TableRow -Cell @(($Matches['idea'] -replace '(?<!\\)\|', '\|'), ($Matches['text'] -replace '(?<!\\)\|', '\|')) }
+            })
+        $isRun = $items.Count -gt 0 -and @(for ($at = $items[0].At; $at -lt $items[-1].End; $at++) { if ($proposed.Lines[$at].Trim() -and -not @($items | Where-Object { $at -ge $_.At -and $at -lt $_.End })) { $at } }).Count -eq 0
+
+        if ($items.Count -gt 0 -and $parsed.Count -eq $items.Count -and $isRun) {
+            $proposed.Lines.RemoveRange($items[0].At, $items[-1].End - $items[0].At)
+            $proposed.Lines.InsertRange($items[0].At, [string[]] (@(Get-TableHeader -Column $script:RoadmapTable['Proposed']) + $parsed))
+            $Context.Change.Add("line $($proposed.Index + $items[0].At + 1): Proposed's ideas as its table's rows")
+        }
+        elseif ($items.Count -gt 0) {
+            & $note $proposed.Lines[0] "docs/roadmap.md:{line}'s Proposed keeps its list, since an idea isn't written - **<idea>** — <text> or the list is broken by other text, for the session to write as the table's rows"
+        }
+    }
+
+    # A rejected proposal that links a decision goes, since the decision record keeps it; one that links none stays.
+    $rejected = & $find 'Rejected proposals'
+    if ($rejected) {
+        $items = @(Get-RoadmapItem -Line ([string[]] $rejected.Lines))
+        foreach ($item in @($items | Where-Object LinksDecision) | Sort-Object At -Descending) { $rejected.Lines.RemoveRange($item.At, $item.End - $item.At) }
+        $rest = @(Get-RoadmapItem -Line ([string[]] $rejected.Lines))
+        $rejectedMasked = Get-MaskedProseLine -Line ([string[]] $rejected.Lines)
+        $text = @($rejectedMasked | Select-Object -Skip 1 | Where-Object { $null -ne $_ -and $_.Trim() -and $_ -notmatch $script:NonePattern -and $_ -notmatch $script:TableSeparatorPattern })
+
+        if ($rest.Count -eq 0 -and @($text | Where-Object { -not $_.Trim().StartsWith('|') }).Count -eq 0) {
+            $null = $sections.Remove($rejected)
+            $Context.Change.Add("line $($rejected.Index + 1): Rejected proposals removed, since the decision record keeps each")
+        }
+        else {
+            foreach ($item in $rest) { & $note $item.Text[0] "docs/roadmap.md:{line} keeps a rejected proposal that links no decision, for the session to record in the decision record" }
+            if ($rest.Count -eq 0) { & $note $rejected.Lines[0] "docs/roadmap.md:{line} keeps Rejected proposals, whose text lists no proposal, for the session to settle" }
+            if ($items.Count -ne $rest.Count) { $Context.Change.Add("line $($rejected.Index + 1): each rejected proposal that links a decision removed") }
+        }
+    }
+
+    # Each empty section and table reads *None.*.
+    foreach ($section in $sections | Where-Object { $_.Title -cin $script:RoadmapSection }) {
+        $sectionMasked = Get-MaskedProseLine -Line ([string[]] $section.Lines)
+        for ($at = 1; $at -lt $section.Lines.Count; $at++) {
+            if ($null -ne $sectionMasked[$at] -and $sectionMasked[$at] -match $script:NonePattern -and $section.Lines[$at].Trim() -cne '*None.*') {
+                $section.Lines[$at] = '*None.*'
+                $Context.Change.Add("line $($section.Index + $at + 1): *None.* in the template's form")
+            }
+        }
+    }
+
+    # The sections in the template's order, then the project's own in theirs.
+    $ordered = @(@($script:RoadmapSection | ForEach-Object { & $find $_ } | Where-Object { $_ }) + @($sections | Where-Object { $_.Title -cnotin $script:RoadmapSection }))
+    if ((@($ordered | ForEach-Object { $_.Title }) -join "`n") -cne (@($sections | ForEach-Object { $_.Title }) -join "`n")) {
+        $Context.Change.Add("line $($ordered[0].Index + 1): the sections in the template's order")
+    }
+
+    $output = [System.Collections.Generic.List[string]]::new()
+
+    if ($Context.Change.Count -eq $changes) {
+        $output.AddRange($Line)
+    }
+    else {
+        $parts = @(, $preamble) + @($ordered | ForEach-Object { , $_.Lines })
+        for ($index = 0; $index -lt $parts.Count; $index++) {
+            $lines = [System.Collections.Generic.List[string]]::new([string[]] @($parts[$index]))
+            while ($lines.Count -gt 0 -and -not $lines[$lines.Count - 1].Trim()) { $lines.RemoveAt($lines.Count - 1) }
+            if ($lines.Count -eq 0) { continue }
+            if ($output.Count -gt 0) { $output.Add('') }
+            $output.AddRange($lines)
+        }
+        if ($Line.Count -gt 0 -and $Line[-1] -ceq '') { $output.Add('') }
+    }
+
+    # Each note marks the first line it names that no other note marks.
+    foreach ($entry in $notes) {
+        for ($at = 0; $at -lt $output.Count; $at++) {
+            if ($output[$at] -ceq $entry.Text) { $output[$at] = Add-RecordNote -Context $Context -Line $output[$at] -Note $entry.Note; break }
+        }
+    }
+
+    , [string[]] $output
 }
 
 # A README in its template's form, as far as its lines can be rewritten without a reader: its Project section's
@@ -4467,8 +5379,10 @@ $script:RecordRewrite = [ordered]@{
 
 # The words of each part of one of the five records a conversion keeps, layout and labels aside: its preamble past its
 # navigation line, and each second-level section, with its title. A field's name, a decision's status labels, a
-# request's number prefix, a Kind's area the index gives, a changelog's date form, a roadmap's total row its release's
-# rows sum to and the lines of ids alone are left out, so a conversion that keeps every word gives the same.
+# request's number prefix, a Kind's area the index gives, a changelog's date form, a changelog entry's Work section,
+# which Compare-RoadmapWord compares with the roadmap's released rows, and the lines of ids alone are left out, so a
+# conversion that keeps every word gives the same. The roadmap's words are Get-RoadmapWord's, since its conversion
+# moves them between its sections.
 function Get-RecordUnitWord {
     param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -4543,21 +5457,13 @@ function Get-RecordUnitWord {
             }
         }
 
-        # A total row its release's rows sum to says nothing they don't, and the progress table's Proposal column is a
-        # label. The total rows are read first, by the header's columns as the table gives them.
-        if ($Name -ceq 'docs/roadmap.md' -and $unit.Title -ceq 'Progress') {
-            foreach ($run in @(@(Read-ReleaseRun -Line ([string[]] $lines)) | Sort-Object End -Descending)) {
-                if ($run.Followed -and $run.Total -and $lines[$run.End + 1].Trim() -ceq $run.Total) { $lines.RemoveAt($run.End + 1) }
-            }
-
-            for ($index = 0; $index -lt $lines.Count; $index++) {
-                if (-not $lines[$index].Trim().StartsWith('|')) { continue }
-                $cells = Split-TableRow -Row $lines[$index]
-                if ($cells[0] -ceq '#') { $lines[$index] = @($cells | Where-Object { $_ -cne 'Proposal' }) -join ' | ' }
-            }
-        }
-
         if ($Name -ceq 'CHANGELOG.md') {
+            # A Work section's heading is read first, since reading the entry's Work table costs more than its words.
+            if (@($lines | Where-Object { $_ -match '^###\s+Work\s*$' }).Count -gt 0) {
+                $work = Read-ChangelogWorkSection -Line ([string[]] $lines)
+                foreach ($entry in @($work.Values | Where-Object { $_.WorkAt -ge 0 })) { $lines.RemoveRange($entry.WorkAt, $entry.WorkEnd - $entry.WorkAt) }
+            }
+
             for ($index = 0; $index -lt $lines.Count; $index++) {
                 if ($lines[$index].Trim() -cmatch '^\*(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})\*$') {
                     $lines[$index] = "*$($months.GetMonthName([int] $Matches['month'])) $([int] $Matches['day']), $($Matches['year'])*"
@@ -4895,9 +5801,9 @@ function Convert-RecordForm {
       new path holds a file or a folder already, where another moves to or into its path, or where one of its
       documents isn't UTF-8. Each link to a retired folder itself, and each mention of one, is on the worklist, even
       where nothing moves. A folder the moves empty is removed.
-    - each record's navigation line, the template's segments in order, then the record's own links. A record whose
-      first block under its title is text gets the template's line before it. The roadmap's Latest release and On
-      dev stay as it gives them, and the worklist names those it lacks.
+    - each record's navigation line, the template's segments in order, then the record's own links, the decision
+      record's link to the roadmap's rejected proposals left out. A record whose first block under its title is text
+      gets the template's line before it.
     - a decision's status line, <date>, by <who>, with an approval it links, written <date> · Decided by <who> ·
       Accepted · <force>, the approval's link as Applies to; <date>, by <who> or <date>. Decided by <who> written
       <date> · Decided by <who> · <force>, its outcome and its state where it gives them; a line that says Original
@@ -4922,14 +5828,35 @@ function Convert-RecordForm {
       stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with
       neither stays for the session;
       an inline **Migration:** becomes its change's sub-item, - **Migration** — the steps.
-    - the roadmap's progress table, a Proposal column after Work where it has none, each row's cell empty and the
-      column on the worklist, for the session to link each row's proposals from the records; its rows, the done rows
-      first in each group up to a total row; and each released version's total row where its rows end without one:
-      the sum of their model times, where each gives a measured time and the rows stand together.
+    - the roadmap in the form it takes from 1.0.0-rc.7. Its navigation line becomes Progress's first line, the latest
+      release as given, the version on dev and the project's own links, and its opening Current focus and the sentences
+      after it, for the session to make one; the worklist names a release the line doesn't give. Each row of its
+      progress table moves to the section its status gives: on dev to On dev; Designing, Awaiting approval, Implementing
+      or Verifying to In progress, at that stage; Next to Next; Later to Outstanding work; one blocked to Blocked,
+      paused at its stage, Next or Outstanding; and one of Unknown status to Blocked, paused at Unknown. A row's
+      estimate goes, an on dev row's too, since the form keeps the measured time alone. Each cell the template adds
+      stays empty for the session, and the worklist names each row that leaves one, and each paused at Unknown, by its
+      line, and each open item's Work details block, for the session to write its text as its Goal, Scope and Done when.
+      A row's proposal becomes the References of its Work details block, made where it has none, and its title links the
+      block. The work becomes Work details, each block under its anchor; each outstanding gap takes the next number, one
+      with a dependency under Blocked; Proposed's ideas become its table's rows; What it affects becomes Affects and
+      Reconsider when Revisit when; each rejected proposal that links a decision goes; and the sections take the
+      template's order.
+    - each released row moves to its release's changelog entry, as a Work section after the entry's categories:
+      its number, its work without its link to the entry, its proposal and its model time, its links pointed from the
+      root, in the order of their numbers, and the release's total row, as the roadmap gives it or the sum of its
+      rows' measured times. A release's rows move together, or stay in the progress table for the session, on the
+      worklist: where the changelog has no entry for it, where the entry has its Work table already, where a row
+      stands for the whole release, naming its version, or where a row's number is in a Work table already. So does
+      a row with no place in the form, such as a total of several releases or a later row whose release the form
+      has no place for.
 
     It converts every record and compares its words before and after, layout and labels aside, part by part: its
-    opening and each second-level section, before it writes any. Where a part's words would change, or an explicit id
-    would go, it writes nothing of that record. A record that isn't UTF-8 is left as it is too. Once the others are
+    opening and each second-level section, before it writes any. The roadmap's words are compared whole, since its
+    sections change: each word stays in the roadmap or reaches a Work table the changelog gains, but a removed
+    rejected proposal's, and each word a Work table gains is one its release's rows give. Where a part's words would
+    change, or an explicit id would go, it writes nothing of that record, and a roadmap it leaves keeps its released
+    rows, so the changelog takes no Work table from it. A record that isn't UTF-8 is left as it is too. Once the others are
     written and the worklist returned, one error names each record it left. A converted record converts to itself,
     keeping its byte order mark and its line endings. A root that isn't a folder is refused, and one that holds none
     of the records is said to.
@@ -5146,19 +6073,50 @@ function Convert-RecordForm {
     $converted = [ordered]@{}
     $writes = [System.Collections.Generic.List[object]]::new()
 
-    # Every record is converted and its words compared before any is written.
-    foreach ($name in $files.Keys) {
-        $before = $files[$name].Lines
-        $context = [pscustomobject]@{ Record = $record; DecisionField = $declared; Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new(); Capitalized = [System.Collections.Generic.List[object]]::new() }
-        $marked = [string[]] (& $script:RecordRewrite[$name] $before $context)
-
-        # Each note names the line it's on in the converted record, whose mark is taken away.
+    # Every record is converted and its words compared before any is written. Each note names the line it's on in the
+    # converted record, whose mark is taken away.
+    $convertRecord = {
+        param([string] $name, [System.Collections.IDictionary] $source)
+        $context = [pscustomobject]@{ Record = $source; DecisionField = $declared; Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new(); Capitalized = [System.Collections.Generic.List[object]]::new(); WorkTables = 0 }
+        $marked = [string[]] (& $script:RecordRewrite[$name] $files[$name].Lines $context)
         $noteAt = @{}
         $after = [string[]] @(for ($index = 0; $index -lt $marked.Count; $index++) {
             $mark = [regex]::Match($marked[$index], '\x00(?<note>\d+)\x00$')
             if ($mark.Success) { $noteAt[[int] $mark.Groups['note'].Value] = $index + 1; $marked[$index].Substring(0, $mark.Index) } else { $marked[$index] }
         })
-        $differences = @(Compare-RecordWord -Name $name -Before $before -After $after -Capitalized @($context.Capitalized))
+        [pscustomobject]@{ Name = $name; Before = $files[$name].Lines; After = $after; Context = $context; NoteAt = $noteAt; Differences = @() }
+    }
+
+    # The roadmap's words are compared with the changelog's Work tables, as converted where its words stay, since a
+    # released row leaves the one for the other.
+    $compareRecord = {
+        param([object] $result)
+        if ($result.Name -cne 'docs/roadmap.md') { return @(Compare-RecordWord -Name $result.Name -Before $result.Before -After $result.After -Capitalized @($result.Context.Capitalized)) }
+        $log = $results['CHANGELOG.md']
+        $logBefore = [string[]] @(if ($log) { $log.Before })
+        $logAfter = [string[]] @(if ($log -and $log.Differences.Count -eq 0) { $log.After } else { $logBefore })
+        @(Compare-RoadmapWord -Before $result.Before -After $result.After -ChangelogBefore $logBefore -ChangelogAfter $logAfter)
+    }
+
+    $results = [ordered]@{}
+    foreach ($name in $files.Keys) { $results[$name] = & $convertRecord $name $record }
+    foreach ($result in $results.Values) { $result.Differences = @(& $compareRecord $result) }
+
+    # A roadmap left as it is keeps its released rows, so the changelog is converted again without its Work tables.
+    if ($results.Contains('docs/roadmap.md') -and $results.Contains('CHANGELOG.md') -and $results['docs/roadmap.md'].Differences.Count -gt 0 -and $results['CHANGELOG.md'].Context.WorkTables -gt 0) {
+        $withheld = [ordered]@{}
+        foreach ($key in $record.Keys | Where-Object { $_ -cne 'docs/roadmap.md' }) { $withheld[$key] = $record[$key] }
+        $results['CHANGELOG.md'] = & $convertRecord 'CHANGELOG.md' $withheld
+        $results['CHANGELOG.md'].Differences = @(& $compareRecord $results['CHANGELOG.md'])
+    }
+
+    foreach ($result in $results.Values) {
+        $name = $result.Name
+        $before = $result.Before
+        $after = $result.After
+        $context = $result.Context
+        $noteAt = $result.NoteAt
+        $differences = @($result.Differences)
 
         if ($differences.Count -gt 0) {
             $first = $differences[0]

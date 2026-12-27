@@ -265,7 +265,7 @@ function Write-TestRecordForm {
 }
 
 # Writes the five records of a repository in the form they took before their templates', every mapping the conversion
-# makes among them, under the folder given: the decision record and the record of requests at the root, where they
+# makes among them, a roadmap row of each status among them, under the folder given: the decision record and the record of requests at the root, where they
 # were kept, or in docs, their links pointed from there.
 function Write-TestEarlierRecord {
     param([Parameter(Mandatory)] [string] $Path, [switch] $InDocs)
@@ -279,13 +279,22 @@ function Write-TestEarlierRecord {
             '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decided:** forms are legal.', '- **Why:** a law.', '',
             '## Forms are free', '', '*December 1, 2026, by a session · Superseded by [Forms are checked](#forms-are-checked)*', '', '- **Decided:** forms are free.', '- **Why:** nothing checked them.'
         'REQUESTS.md' = '# Requests', '', '## R2. A form is checked', '', '*Answered · `1.1.0`*', '', '- **Needed** — a check.', '- **Asked by** — Sample.', '- **Done when** — it fails.', '- **Answer** — [`1.1.0`](CHANGELOG.md#110)', '', '## R001 · A form is new', '', '*Open · Unscheduled*', '', '- **Producer''s record** — none.', '- **Needed** — a form.'
-        'docs/roadmap.md' = '# Roadmap', '', '[Changelog](../CHANGELOG.md)', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | **2.0 h** | |', '| 2 | A gate | `1.1.0` | ~1 h | ☐ Next |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '', '## Needs a decision', '', 'None.'
+        'docs/roadmap.md' = '# Roadmap', '', '**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **On dev** [`1.1.0`](../CHANGELOG.md#110) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md) · [Guide](guide.md)', '',
+            'The project stands at `1.0.0`.', '', '## Progress', '', 'Model time is measured.', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
+            '| 2 | A list | | `1.0.0` | 1.0 h | ☑ Released |', '| 1 | [A form](../CHANGELOG.md#100) | [The form design](proposals/form-design.md) | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | | **3.0 h** | |',
+            '| 3 | A check | | `1.1.0` | 0.5 h | ☑ On dev |', '| 4 | A gate | [The gate design](proposals/gate-design.md) | `1.1.0` | ~1–2 h | ◐ Implementing |', '| 5 | A page | | `1.1.0` | ~1 h | ☐ Next |',
+            '| 6 | A menu | | — | ~1 h | ☐ Later |', '| 7 | A tab | | `1.2.0` | ~1 h | ☐ Next · Blocked |', '| 8 | A field | | — | — | *Unknown* |', '',
+            '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Which gate? | The fast one. | #4 |', '', '## The work', '', '### 4. A gate', '', 'It comes next.', '',
+            '## Outstanding work', '', '| Gap | What closes it | Dependency |', '| --- | --- | --- |', '| A slow page | A faster page | None |', '| A flaky tab | A fixed tab | Row 7 |', '',
+            '## Proposed', '', '- **A theme** — a darker page.', '', '## Deferred', '', '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| A chart | No data | Data |', '',
+            '## Rejected proposals', '', '- [A wizard](proposals/rejected/wizard-design.md), as [the decision](../DECISIONS.md#forms-are-free) records.'
     }
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
 
     if ($InDocs) {
         $records['docs/decisions.md'] = @($records['DECISIONS.md'] | ForEach-Object { $_.Replace('](docs/accepted/', '](accepted/') })
         $records['docs/requests.md'] = @($records['REQUESTS.md'] | ForEach-Object { $_.Replace('](CHANGELOG.md', '](../CHANGELOG.md') })
+        $records['docs/roadmap.md'] = @($records['docs/roadmap.md'] | ForEach-Object { $_.Replace('](../DECISIONS.md', '](decisions.md').Replace('](../REQUESTS.md', '](requests.md') })
         $records.Remove('DECISIONS.md')
         $records.Remove('REQUESTS.md')
     }
@@ -10690,10 +10699,19 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
         $expected = [ordered]@{
         'README.md' = '# Sample', '', 'Sample is a project.', '', '## First use', '', 'Install it.', '', '## Example', '', 'Run it.', '', '## Project', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md) · [Guide](docs/guide.md)'
-        'CHANGELOG.md' = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'language `1.0.0-preview.3` · definition format 38', '', '### Breaking changes', '', '- **A setting changed, so set it again.**', '  - **Migration** — set it again.', '', '### Fixed issues', '', '- **A form** works.', '- **Kept:** works.', '  - **Migration** — run it.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- **An entry written before the categories.**'
-        'docs/decisions.md' = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '', '## Decisions by area', '', '### Forms', '', '- [Forms are checked](#forms-are-checked)', '- [Forms are typed](#forms-are-typed)', '- [Forms are legal](#forms-are-legal)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](accepted/form-design.md)', '- **Supersedes:** [Forms are free](#forms-are-free)', '', '## Forms are typed', '', '*December 3, 2026 · Decided by a session · In force*', '', '- **Kind:** approved.', '- **Why:** types.', '- **Decision:** forms are typed.', '- **Alternatives:** nothing.', '', '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Superseded by [Forms are checked](#forms-are-checked)*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
+        'CHANGELOG.md' = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'language `1.0.0-preview.3` · definition format 38', '', '### Breaking changes', '', '- **A setting changed, so set it again.**', '  - **Migration** — set it again.', '', '### Fixed issues', '', '- **A form** works.', '- **Kept:** works.', '  - **Migration** — run it.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- **An entry written before the categories.**', '',
+            '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 1 | A form | [The form design](docs/proposals/form-design.md) | 2.0 h |', '| 2 | A list | | 1.0 h |', '| | **Total** | | **3.0 h** |'
+        'docs/decisions.md' = '# Decisions', '', '[Roadmap](roadmap.md)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '', '## Decisions by area', '', '### Forms', '', '- [Forms are checked](#forms-are-checked)', '- [Forms are typed](#forms-are-typed)', '- [Forms are legal](#forms-are-legal)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](accepted/form-design.md)', '- **Supersedes:** [Forms are free](#forms-are-free)', '', '## Forms are typed', '', '*December 3, 2026 · Decided by a session · In force*', '', '- **Kind:** approved.', '- **Why:** types.', '- **Decision:** forms are typed.', '- **Alternatives:** nothing.', '', '## Forms are legal', '', '*December 3, 2026, by the maintainer, as [Forms are typed](#forms-are-typed) planned; its notice by a session · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Superseded by [Forms are checked](#forms-are-checked)*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
         'docs/requests.md' = '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', '', '<a id="r2-a-form-is-checked"></a>', '', '## 2. A form is checked', '', '*Answered · `1.1.0`*', '', '- **Need** — a check.', '- **Asked by** — Sample.', '- **Acceptance** — it fails.', '- **Answered in** — [`1.1.0`](../CHANGELOG.md#110)', '', '<a id="r001--a-form-is-new"></a>', '', '## 1. A form is new', '', '*Open · Unscheduled*', '', '- **Need** — a form.', '- **Related record** — none.'
-        'docs/roadmap.md' = '# Roadmap', '', '[Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)', '', '## Progress', '', '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | A form | | `1.0.0` | 2.0 h | ☑ Released |', '| **`1.0.0`** | | | | **2.0 h** | |', '| 3 | A check | | `1.1.0` | 0.5 h | ☑ On dev |', '| 2 | A gate | | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.'
+        'docs/roadmap.md' = '# Roadmap', '', '## Progress', '', '**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **[On dev](#on-dev)** `1.1.0` · [Guide](guide.md)', '', '**Current focus** The project stands at `1.0.0`.', '', 'Model time is measured.', '',
+            '### In progress', '', '| # | Work | Target | Stage | Next step |', '| ---: | --- | --- | --- | --- |', '| 4 | [A gate](#work-4) | `1.1.0` | Implementing | |', '',
+            '### Next', '', '| # | Work | Target | Expected outcome |', '| ---: | --- | --- | --- |', '| 5 | A page | `1.1.0` | |', '',
+            '### Blocked', '', '| # | Work | Target | Paused at | What unblocks it |', '| ---: | --- | --- | --- | --- |', '| 7 | A tab | `1.2.0` | Next | |', '| 8 | A field | — | *Unknown.* | |', '| 10 | [A flaky tab](#work-10) | — | Outstanding | Row 7 |', '',
+            '## Needs a decision', '', '| Question | Recommendation | Affects |', '| --- | --- | --- |', '| Which gate? | The fast one. | #4 |', '',
+            '## On dev', '', '| # | Change | Target | Model time |', '| ---: | --- | --- | ---: |', '| 3 | A check | `1.1.0` | 0.5 h |', '',
+            '## Outstanding work', '', '| # | Work | Area | Expected outcome |', '| ---: | --- | --- | --- |', '| 6 | A menu | | |', '| 9 | A slow page | | A faster page |', '',
+            '## Work details', '', '<a id="work-4"></a>', '', '### 4. A gate', '', 'It comes next.', '', '**References** [The gate design](proposals/gate-design.md)', '', '<a id="work-10"></a>', '', '### 10. A flaky tab', '', 'A fixed tab', '',
+            '## Proposed', '', '| Proposal | Expected benefit |', '| --- | --- |', '| A theme | a darker page. |', '', '## Deferred', '', '| Work | Why it waits | Revisit when |', '| --- | --- | --- |', '| A chart | No data | Data |'
         }
         # The notes name the lines they're on in the converted records, and the problems the departures left.
         $expectedWorklist = @(
@@ -10707,8 +10725,14 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'problem docs/decisions.md:47''s entry ''Forms are free'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
             'problem docs/decisions.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it, or Superseded, its date not recorded, by it where no record gives the date'
             'problem docs/requests.md:12''s request 2 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
-            'problem docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
-            'note docs/roadmap.md:8 gives its progress table a Proposal column, each row''s cell empty, for the session to link each row''s proposals from the records, or to mark Unknown where they don''t settle them'
+            'note docs/roadmap.md:15''s In progress gives item 4 with no Next step, for the session to fill'
+            'note docs/roadmap.md:21''s Next gives item 5 with no Expected outcome, for the session to fill'
+            'note docs/roadmap.md:27''s Blocked gives item 7 with no What unblocks it, for the session to fill'
+            'note docs/roadmap.md:28''s Blocked gives item 8 paused at Unknown, since no record gives its state, for the maintainer to settle, and with no What unblocks it, for the session to fill'
+            'note docs/roadmap.md:47''s Outstanding work gives item 6 with no Area or Expected outcome, for the session to fill'
+            'note docs/roadmap.md:48''s Outstanding work gives item 9 with no Area, for the session to fill'
+            'note docs/roadmap.md:54''s Work details block of item 4 keeps its text as given, for the session to write as its Goal, Scope and Done when'
+            'note docs/roadmap.md:62''s Work details block of item 10 keeps its text as given, for the session to write as its Goal, Scope and Done when'
         )
 
         if ($afterDescribed -cne $given) { 'Convert-RecordForm -WhatIf wrote the records' }
@@ -10832,50 +10856,148 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (($changes -join ' | ') -cne 'line 3: the template''s navigation line, before the text there') { "the navigation line put before the text was described as: $($changes -join ' | ')" }
     }
 
-    'Convert-RecordForm adds each released version''s total row its rows end without, the sum of their measured times in their precision, leaves a release with a row of no measured time, one its total row follows and one whose rows stand apart, lists each under -WhatIf, and converts the result to itself' = {
-        $directory = Join-Path $scratch 'record-convert-total'
+    'Convert-RecordForm moves each release''s rows to its changelog entry''s Work table, its total as given or the sum of its measured times, keeps for the session a release with no entry, one whose entry has its Work table and one a row stands for whole, and each row with no place in the form, lists each under -WhatIf, and converts the result to itself' = {
+        $directory = Join-Path $scratch 'record-convert-released'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
-        $path = Join-Path $directory 'docs' 'roadmap.md'
-        $table = '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 1 h | ☑ Released |',
-        '| 2 | A form | `1.1.0` | 1.5 h | ☑ Released |', '| 3 | A gate | `1.1.0` | 2.25 h | ☑ Released |', '| 4 | A check | `1.2.0` | ~3–6 h | ☑ Released |', '| 5 | A page | `1.3.0` | 0.5 h | ☑ Released |',
-        '| **`1.3.0`** | | | **0.5 h** | |', '| 6 | A field | `1.4.0` | 0.7 h | ☑ On dev |', '| 7 | A list | `1.5.0` | 0.2 h | ☑ Released |', '| 8 | A menu | `1.6.0` | 0.3 h | ☑ Released |',
-        '| 9 | A tab | `1.5.0` | 0.1 h | ☑ Released |'
-        [System.IO.File]::WriteAllText($path, (@('# Roadmap', '', '[Changelog](../CHANGELOG.md)', '', '## Progress', '') + $table + @('', '## Needs a decision', '', 'None.') -join "`n"))
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        $read = { param($name) [System.IO.File]::ReadAllText((Join-Path $directory $name)) }
+        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.3.0`', '', '*Unreleased*', '', '### Added features', '', '- **A tab** is new.', '',
+        '## `1.2.0`', '', '*December 3, 2026*', '', '### Added features', '', '- **A check** is new.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Added features', '', '- **A form** is new.', '- **A gate** is new.', '',
+        '## `1.0.1`', '', '*December 1, 2026*', '', '### Fixed issues', '', '- **A list** works.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 9 | A fix | | 0.1 h |', '| | **Total** | | **0.1 h** |', '',
+        '## `1.0.0`', '', '*November 1, 2026*', '', '### Added features', '', '- **Everything** is new.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', '**Latest release** [`1.2.0`](../CHANGELOG.md#120) · **On dev** [`1.3.0`](../CHANGELOG.md#130), unreleased · [Changelog](../CHANGELOG.md)', '', 'Work goes on.', '', 'A second paragraph.', '',
+        '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+        '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 4 h | ☑ Released |', '| 3 | A gate | `1.1.0` | 2.25 h | ☑ Released |', '| 2 | [A form](../CHANGELOG.md#110), as [its design](proposals/form-design.md) sets out | `1.1.0` | 1.5 h | ☑ Released |',
+        '| 4 | A check | `1.2.0` | ~3–6 h | ☑ Released |', '| 5 | A page | `0.9.0` | 0.5 h | ☑ Released |', '| 6 | A list | `1.0.1` | 0.2 h | ☑ Released |', '| **Released** | | | **8.45 h** | |',
+        '| 7 | A tab | `1.3.0` | 0.5 h | ☑ On dev |', '| 11 | A tooltip | `1.3.0` | ~2 h | ☑ On dev |', '| 8 | A menu | After `1.3.0` | ~1 h | ☐ Later |', '| 10 | A field | `1.3.0` | ~1 h | ☐ Planned |', '| 12 | A badge | Unscheduled | ~1 h | ☐ Later |', '',
+        '## Needs a decision', '', 'None.', '', '## The work', '', 'None.', '', '## Outstanding work', '', 'None.', '', '## Proposed', '', '- A theme, a darker page.', '', '## Deferred', '', 'None.', '',
+        '## Rejected proposals', '', '- [A wizard](proposals/rejected/wizard-design.md), as [the decision](decisions.md#a-wizard-is-turned-down) records.', '- A banner, which no decision records.'
+        $given = (& $read 'CHANGELOG.md') + (& $read 'docs/roadmap.md')
 
-        $original = [System.IO.File]::ReadAllText($path)
         $pwshScript = "Import-Module '$(Join-Path $root 'modules' 'Dev-Workflows.psd1')'; `$null = @(Convert-RecordForm -Path '$directory' -WhatIf)"
         $described = (@(& $pwsh -NoProfile -NonInteractive -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
-        $unchanged = [System.IO.File]::ReadAllText($path) -ceq $original
+        $unchanged = ((& $read 'CHANGELOG.md') + (& $read 'docs/roadmap.md')) -ceq $given
         $failures = @()
         $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
-        $converted = [System.IO.File]::ReadAllText($path)
+        $converted = (& $read 'CHANGELOG.md') + (& $read 'docs/roadmap.md')
         $null = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
-        $progressOf = { param($text) @($text -split "`n" | Where-Object { $_.StartsWith('|') }) }
 
-        # The table gains the Proposal column after Work, each row's cell empty, and each total row reads the header it has then.
-        $expected = '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | | `1.0.0` | 1 h | ☑ Released |', '| **1.0.0** | | | | **1 h** | |',
-        '| 2 | A form | | `1.1.0` | 1.5 h | ☑ Released |', '| 3 | A gate | | `1.1.0` | 2.25 h | ☑ Released |', '| **1.1.0** | | | | **3.75 h** | |', '| 4 | A check | | `1.2.0` | ~3–6 h | ☑ Released |',
-        '| 5 | A page | | `1.3.0` | 0.5 h | ☑ Released |', '| **`1.3.0`** | | | | **0.5 h** | |', '| 6 | A field | | `1.4.0` | 0.7 h | ☑ On dev |', '| 7 | A list | | `1.5.0` | 0.2 h | ☑ Released |',
-        '| 8 | A menu | | `1.6.0` | 0.3 h | ☑ Released |', '| **1.6.0** | | | | **0.3 h** | |', '| 9 | A tab | | `1.5.0` | 0.1 h | ☑ Released |'
+        $changelog = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.3.0`', '', '*Unreleased*', '', '### Added features', '', '- **A tab** is new.', '',
+        '## `1.2.0`', '', '*December 3, 2026*', '', '### Added features', '', '- **A check** is new.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 4 | A check | | ~3–6 h |', '',
+        '## `1.1.0`', '', '*December 2, 2026*', '', '### Added features', '', '- **A form** is new.', '- **A gate** is new.', '',
+        '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 2 | A form, as [its design](docs/proposals/form-design.md) sets out | | 1.5 h |', '| 3 | A gate | | 2.25 h |', '| | **Total** | | **3.75 h** |', '',
+        '## `1.0.1`', '', '*December 1, 2026*', '', '### Fixed issues', '', '- **A list** works.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 9 | A fix | | 0.1 h |', '| | **Total** | | **0.1 h** |', '',
+        '## `1.0.0`', '', '*November 1, 2026*', '', '### Added features', '', '- **Everything** is new.'
+        $roadmap = '# Roadmap', '', '## Progress', '', '**Latest release** [`1.2.0`](../CHANGELOG.md#120) · **[On dev](#on-dev)** [`1.3.0`](../CHANGELOG.md#130), unreleased', '', '**Current focus** Work goes on.', '', 'A second paragraph.', '',
+        '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 4 h | ☑ Released |', '| 5 | A page | `0.9.0` | 0.5 h | ☑ Released |',
+        '| 6 | A list | `1.0.1` | 0.2 h | ☑ Released |', '| **Released** | | | **8.45 h** | |', '| 8 | A menu | After `1.3.0` | ~1 h | ☐ Later |', '| 10 | A field | `1.3.0` | ~1 h | ☐ Planned |', '',
+        '### In progress', '', '*None.*', '', '### Next', '', '*None.*', '', '### Blocked', '', '*None.*', '', '## Needs a decision', '', '*None.*', '',
+        '## On dev', '', '| # | Change | Target | Model time |', '| ---: | --- | --- | ---: |', '| 7 | A tab | `1.3.0` | 0.5 h |', '| 11 | A tooltip | `1.3.0` | |', '', '## Outstanding work', '', '| # | Work | Area | Expected outcome |', '| ---: | --- | --- | --- |', '| 12 | A badge | | |', '', '## Work details', '', '*None.*', '',
+        '## Proposed', '', '- A theme, a darker page.', '', '## Deferred', '', '*None.*', '', '## Rejected proposals', '', '- A banner, which no decision records.'
+        $notes = @(
+            'CHANGELOG.md:21''s Work table of 1.2.0 gives no total row, since a row of it gives no measured time to sum: the session gives the release''s total'
+            'docs/roadmap.md:5''s On dev keeps its value as the navigation line gave it, [`1.3.0`](../CHANGELOG.md#130), unreleased, which says more than its version, for the session to give the version alone'
+            'docs/roadmap.md:13 keeps row 1 in the progress table, released in 1.0.0, whose rows stay since row 1 stands for the whole release, naming 1.0.0, for the session to place'
+            'docs/roadmap.md:14 keeps row 5 in the progress table, released in 0.9.0, whose rows stay since the changelog has no entry for 0.9.0, for the session to place'
+            'docs/roadmap.md:15 keeps row 6 in the progress table, released in 1.0.1, whose rows stay since the changelog''s entry for 1.0.1 has its Work table already, for the session to place'
+            'docs/roadmap.md:16 keeps row ''Released'' in the progress table, a total of no one release, which has no place in the roadmap''s form, for the session to place'
+            'docs/roadmap.md:17 keeps row 8 in the progress table, later, whose release, After `1.3.0`, has no place in Outstanding work, for the session to place'
+            'docs/roadmap.md:18 keeps row 10 in the progress table, a row whose status, ☐ Planned, gives no section of the roadmap''s form, for the session to place'
+            'docs/roadmap.md:41''s On dev gives item 11 with no Model time, for the session to fill'
+            'docs/roadmap.md:47''s Outstanding work gives item 12 with no Area or Expected outcome, for the session to fill'
+            'docs/roadmap.md:53''s Proposed keeps its list, since an idea isn''t written - **<idea>** — <text> or the list is broken by other text, for the session to write as the table''s rows'
+            'docs/roadmap.md:63 keeps a rejected proposal that links no decision, for the session to record in the decision record'
+        )
 
-        if (-not $unchanged) { '-WhatIf wrote the roadmap' }
-        if ($described -notmatch 'line 9: the total row of 1\.0\.0, after its rows' -or $described -notmatch 'line 11: the total row of 1\.1\.0, after its rows' -or $described -notmatch 'total row of 1\.6\.0' -or $described -match 'total row of 1\.[235]\.0' -or $described -notmatch 'line 7: the progress table''s Proposal column, after Work') { "-WhatIf described: $described" }
+        if (-not $unchanged) { '-WhatIf wrote the records' }
+        if ($described -notmatch 'line 21: the Work table of 1\.1\.0, its 2 rows from the roadmap' -or $described -notmatch 'line 14: the rows released in 1\.1\.0, moved to its changelog entry''s Work table' -or $described -match 'Work table of 1\.0\.[01]') { "-WhatIf described: $described" }
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
-        if (((& $progressOf $converted) -join "`n") -cne ($expected -join "`n")) { "the progress table was converted to: $((& $progressOf $converted) -join ' | ')" }
-        if ([System.IO.File]::ReadAllText($path) -cne $converted) { 'a second conversion changed the roadmap' }
+        if ((& $read 'CHANGELOG.md') -cne ($changelog -join "`n")) { "the changelog was converted to: $((& $read 'CHANGELOG.md') -replace "`n", ' | ')" }
+        if ((& $read 'docs/roadmap.md') -cne ($roadmap -join "`n")) { "the roadmap was converted to: $((& $read 'docs/roadmap.md') -replace "`n", ' | ')" }
+        if ((@($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure) -join "`n") -cne ($notes -join "`n")) { "the notes were: $(@($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure) -join ' | ')" }
+        if (((& $read 'CHANGELOG.md') + (& $read 'docs/roadmap.md')) -cne $converted) { 'a second conversion changed the records' }
+    }
 
-        # A progress section of a table for each release takes the column in each table.
-        [System.IO.File]::WriteAllText($path, (@('# Roadmap', '', '[Changelog](../CHANGELOG.md)', '', '## Progress', '', '### 1.0', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | A | `1.0.0` | 1 h | ☑ Released |',
-                    '| **`1.0.0`** | | | **1 h** | |', '', '### 1.1', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 2 | B | `1.1.0` | ~1 h | ☐ Next |', '', '## Needs a decision', '', 'None.') -join "`n"))
-        $twoTables = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
-        $tables = '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | A | | `1.0.0` | 1 h | ☑ Released |', '| **`1.0.0`** | | | | **1 h** | |',
-        '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 2 | B | | `1.1.0` | ~1 h | ☐ Next |'
-        if (((& $progressOf ([System.IO.File]::ReadAllText($path))) -join "`n") -cne ($tables -join "`n")) { "a progress section of two tables was converted to: $((& $progressOf ([System.IO.File]::ReadAllText($path))) -join ' | ')" }
-        if (@($twoTables | Where-Object { $_.Departure -match 'Proposal column' }).Count -ne 2) { "the worklist named the column $(@($twoTables | Where-Object { $_.Departure -match 'Proposal column' }).Count) times, where two tables take it" }
-        $left = @($worklist | Where-Object { $_.Departure -match 'without its total row' } | ForEach-Object { $_.Departure -replace '^docs/roadmap\.md:\d+''s (row \d+) ends the rows of (\S+),.*', '$1 $2' }) -join ' | '
-        if ($left -cne 'row 4 1.2.0 | row 7 1.5.0 | row 9 1.5.0') {
-            "the releases left without a total row were: $(@($worklist | Where-Object { $_.Departure -match 'total row' } | ForEach-Object Departure) -join ' | ')"
+    'Convert-RecordForm keeps a Rejected proposals section whose text lists no proposal, and names it for the session' = {
+        $directory = Join-Path $scratch 'record-convert-rejected-unknown'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $path = Join-Path $directory 'docs/roadmap.md'
+        $given = '# Roadmap', '', '## Progress', '', '*None.*', '', '## Rejected proposals', '', '*Unknown*'
+        [System.IO.File]::WriteAllText($path, ($given -join "`n"))
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $notes = @($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object { $_.Departure })
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (-not ([System.IO.File]::ReadAllText($path)).EndsWith("## Rejected proposals`n`n*Unknown*")) { "the roadmap was converted to: $([System.IO.File]::ReadAllText($path) -replace "`n", ' | ')" }
+        if (($notes -join ' | ') -cne 'docs/roadmap.md:7 keeps Rejected proposals, whose text lists no proposal, for the session to settle') { "the notes were: $($notes -join ' | ')" }
+    }
+
+    'Convert-RecordForm verifies that each released row''s words reach its release''s Work table and every other word stays in the roadmap but a rejected proposal''s that links a decision, and a roadmap it refuses keeps the changelog from its rows' = {
+        $directory = Join-Path $scratch 'record-convert-roadmap-words'
+        Write-TestEarlierRecord -Path $directory -InDocs
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+        $read = { param($name) [System.IO.File]::ReadAllText((Join-Path $directory $name)) }
+        $given = @{}
+        foreach ($name in 'CHANGELOG.md', 'docs/roadmap.md') { $given[$name] = & $read $name }
+
+        $compared = & $documents {
+            param($Directory)
+            $lines = { param($name) [string[]] ([System.IO.File]::ReadAllText((Join-Path $Directory $name)) -split "`n") }
+            $roadmap = & $lines 'docs/roadmap.md'
+            $changelog = & $lines 'CHANGELOG.md'
+            $context = [pscustomobject]@{ Record = [ordered]@{ 'CHANGELOG.md' = $changelog; 'docs/roadmap.md' = $roadmap }; DecisionField = @(); Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new(); Capitalized = [System.Collections.Generic.List[object]]::new(); WorkTables = 0 }
+            $roadmapAfter = [string[]] (([string[]] (ConvertTo-RoadmapForm -Line $roadmap -Context $context)) -replace '\x00\d+\x00$', '')
+            $changelogAfter = [string[]] (([string[]] (ConvertTo-ChangelogForm -Line $changelog -Context $context)) -replace '\x00\d+\x00$', '')
+            $listOf = { param($differences) @($differences | ForEach-Object { "$($_.Title): -$($_.Lost -join ',') +$($_.Gained -join ',')" }) -join ' | ' }
+            # The 1.0.0 entry's Work section, moved whole into the 1.1.0 entry.
+            $workAt = [array]::IndexOf($changelogAfter, '### Work')
+            $intoNext = [System.Collections.Generic.List[string]]::new([string[]] $changelogAfter[0..($workAt - 1)])
+            $intoNext.InsertRange($intoNext.IndexOf('### Breaking changes'), [string[]] (@($changelogAfter[$workAt..($changelogAfter.Count - 1)] | Where-Object { $_ }) + ''))
+            [ordered]@{
+                Kept      = & $listOf @(Compare-RoadmapWord -Before $roadmap -After $roadmapAfter -ChangelogBefore $changelog -ChangelogAfter $changelogAfter)
+                Lost      = & $listOf @(Compare-RoadmapWord -Before $roadmap -After ($roadmapAfter -replace 'A fixed tab', 'A tab') -ChangelogBefore $changelog -ChangelogAfter $changelogAfter)
+                Gained    = & $listOf @(Compare-RoadmapWord -Before $roadmap -After $roadmapAfter -ChangelogBefore $changelog -ChangelogAfter ($changelogAfter -replace '\| A list \|', '| A long list |'))
+                Elsewhere = & $listOf @(Compare-RoadmapWord -Before $roadmap -After $roadmapAfter -ChangelogBefore $changelog -ChangelogAfter ([string[]] $intoNext))
+                Unwritten = & $listOf @(Compare-RoadmapWord -Before $roadmap -After $roadmapAfter -ChangelogBefore $changelog -ChangelogAfter $changelog)
+                Banner    = & $listOf @(Compare-RoadmapWord -Before ([string[]] (@($roadmap) + @('- A banner, which no decision records.'))) -After $roadmapAfter -ChangelogBefore $changelog -ChangelogAfter $changelogAfter)
+                Id        = & $listOf @(Compare-RoadmapWord -Before ([string[]] (@($roadmap) + @('', '<a id="kept"></a>'))) -After $roadmapAfter -ChangelogBefore $changelog -ChangelogAfter $changelogAfter)
+            }
+        } $directory
+
+        # A roadmap rewrite that loses a word, in place of the roadmap's own, and then a changelog rewrite that does.
+        $kept = & $documents { @{ Roadmap = $script:RecordRewrite['docs/roadmap.md']; Changelog = $script:RecordRewrite['CHANGELOG.md'] } }
+        try {
+            & $documents { $script:RecordRewrite['docs/roadmap.md'] = { param($Line, $Context) ([string[]] (ConvertTo-RoadmapForm -Line $Line -Context $Context)) -replace ' fixed', '' } }
+            $roadmapRefused = @()
+            $null = @(Convert-RecordForm -Path $directory -ErrorVariable roadmapRefused 2>$null)
+            $written = @{}
+            foreach ($name in $given.Keys) { $written[$name] = & $read $name; [System.IO.File]::WriteAllText((Join-Path $directory $name), $given[$name]) }
+
+            & $documents { param($kept) $script:RecordRewrite['docs/roadmap.md'] = $kept.Roadmap } $kept
+            & $documents { $script:RecordRewrite['CHANGELOG.md'] = { param($Line, $Context) ([string[]] (ConvertTo-ChangelogForm -Line $Line -Context $Context)) -replace ' categories', '' } }
+            $changelogRefused = @()
+            $null = @(Convert-RecordForm -Path $directory -ErrorVariable changelogRefused 2>$null)
         }
+        finally {
+            & $documents { param($kept) $script:RecordRewrite['docs/roadmap.md'] = $kept.Roadmap; $script:RecordRewrite['CHANGELOG.md'] = $kept.Changelog } $kept
+        }
+
+        if ($compared.Kept) { "a conversion that keeps every word gave: $($compared.Kept)" }
+        if ($compared.Lost -cne 'its text: -fixed +') { "a roadmap that loses a word gave: $($compared.Lost)" }
+        if ($compared.Gained -cne 'its rows released in 1.0.0: - +long | its text: - +long') { "a Work table that gains a word gave: $($compared.Gained)" }
+        if ($compared.Elsewhere -notlike 'its rows released in 1.1.0: - +*') { "a Work table in another release's entry gave: $($compared.Elsewhere)" }
+        if ($compared.Unwritten -notlike 'its text: -*A,A,list*form* +') { "released rows that reach no Work table gave: $($compared.Unwritten)" }
+        if ($compared.Banner -cne 'its text: -A,banner,which,no,decision,records +') { "a rejected proposal that links no decision, removed, gave: $($compared.Banner)" }
+        if ($compared.Id -cne 'its id #kept: -kept +') { "an explicit id removed gave: $($compared.Id)" }
+        if (($roadmapRefused -join ' | ') -cne 'Convert-RecordForm leaves docs/roadmap.md as it is, since converting it would change the words of its text, losing fixed') { "the roadmap's refusal was: $($roadmapRefused -join ' | ')" }
+        if ($written['docs/roadmap.md'] -cne $given['docs/roadmap.md']) { 'the refused roadmap was written' }
+        if ($written['CHANGELOG.md'] -ceq $given['CHANGELOG.md'] -or $written['CHANGELOG.md'].Contains('### Work')) { "the changelog beside a refused roadmap was converted to: $($written['CHANGELOG.md'] -replace "`n", ' | ')" }
+        $expectedRefusal = 'Convert-RecordForm leaves CHANGELOG.md as it is, since converting it would change the words of ''`1.0.0`'', losing categories | Convert-RecordForm leaves docs/roadmap.md as it is, since converting it would change the words of its text, losing '
+        $changelogRefusal = @(($changelogRefused -join "`n") -split "`n") -join ' | '
+        if (-not $changelogRefusal.StartsWith($expectedRefusal, [System.StringComparison]::Ordinal)) { "the changelog's refusal was: $changelogRefusal" }
+        foreach ($name in $given.Keys) { if ((& $read $name) -cne $given[$name]) { "$name was written beside a refused changelog" } }
     }
 
     'Convert-RecordForm moves the decision record and the record of requests into docs, rewriting each link to them from the root and from a folder, at a branch and at the release being made, and points the moved records'' own links from docs, lists each under -WhatIf, leaves a link at a tag or in code and names each mention and each link that keeps an old path at a tag, and finds nothing to move again' = {
@@ -11314,7 +11436,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         $decisions = [System.IO.File]::ReadAllLines((Join-Path $directory 'docs/decisions.md'))
         $roadmap = [System.IO.File]::ReadAllLines((Join-Path $directory 'docs' 'roadmap.md'))
 
-        $expected = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
+        $expected = '# Decisions', '', '[Roadmap](roadmap.md)', '',
         '## Forms are legal', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are legal.', '- **Why:** a law.', '- **Legal documents:** the privacy notice.', '',
         '<a id="d2"></a>', '', '## Forms are free', '', '*December 1, 2026 · Decided by a session · Accepted · In force*', '', '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
 
@@ -11322,8 +11444,9 @@ $null = @(Convert-RecordForm -Path $Directory)
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($decisions -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($decisions -join ' | ')" }
         if (@($worklist | Where-Object Record -CEQ 'docs/decisions.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object Departure) -join ' | ')" }
-        if ($roadmap[2] -cne '[Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)') { "the roadmap's navigation line was: $($roadmap[2])" }
-        if (@($worklist | Where-Object { $_.Kind -ceq 'problem' -and $_.Departure -ceq 'docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests' }).Count -ne 1) { "the roadmap's worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ')" }
+        if (($roadmap -join "`n") -cne (('# Roadmap', '', '## Progress', '', '**Current focus** The project starts.', '', '*None.*') -join "`n")) { "the roadmap was converted to: $($roadmap -join ' | ')" }
+        $expectedRoadmap = "docs/roadmap.md:5 gives no navigation line in its Progress section, where the template gives **Latest release** <version or No release yet> · **[On dev](#on-dev)** <version> | docs/roadmap.md:7 gives no **Current focus** after Progress's navigation line, where it says the current goal in one sentence"
+        if ((@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ') -cne $expectedRoadmap) { "the roadmap's worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ')" }
     }
 
     'Convert-RecordForm leaves a status line whose decision-maker or confirmation runs past a sentence''s end into another sentence to the worklist, and converts one whose full stop is in a link''s text or ends who took it' = {
@@ -11372,7 +11495,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
         $converted = [System.IO.File]::ReadAllLines($path)
 
-        $expected = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
+        $expected = '# Decisions', '', '[Roadmap](roadmap.md)', '',
         '## Forms are checked', '', '*December 5, 2026 · Decision-maker not recorded · In force*', '',
         '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Review:** Introduced in `1.0.0-preview.9`. Reasons confirmed by the maintainer on December 13, 2026.', '',
         '## Forms are typed', '', '*Recorded on December 6, 2026 · Decision-maker not recorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
@@ -11575,7 +11698,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         }
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
-        if (($decisions[0..5] -join ' | ') -cne '# Decisions |  | [Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals) |  | see the index below | ') { "the navigation line with text after its links became: $($decisions[0..5] -join ' | ')" }
+        if (($decisions[0..5] -join ' | ') -cne '# Decisions |  | [Roadmap](roadmap.md) |  | see the index below | ') { "the navigation line with text after its links became: $($decisions[0..5] -join ' | ')" }
         if (($requests[0..4] -join ' | ') -cne '# Requests |  | [Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md) |  | ## 1. A form is new') { "the record with no block under its title became: $($requests[0..4] -join ' | ')" }
         if (($changes -join ' | ') -cne 'line 1: the template''s navigation line after its title') { "the navigation line put under a title with no block was described as: $($changes -join ' | ')" }
     }
