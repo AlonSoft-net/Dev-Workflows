@@ -25,6 +25,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The manifest runs the script that removes an earlier import's components as its first nested module
+
+*December 27, 2026 · Decided by the session, on a consumer's finding · Accepted · In force*
+
+- **Decision:** the tooling's manifest lists `Remove-LoadedComponent.ps1` first among its nested modules, rather than
+  as a script it processes. A forced import still removes the modules an earlier import loaded from the modules folder
+  before it loads its components, and `Import-Module -PassThru` returns the Dev-Workflows module alone.
+- **Why:** a script the manifest processes becomes a module of its own, which the import returned beside
+  Dev-Workflows from `1.0.0-rc.7`, so a caller that read its commands from the result broke. Listed as a nested
+  module, the script runs in the manifest's own session state, and the import returns one module, as it did before.
+- **Alternatives:**
+  - a migration line telling each consumer to take the module named Dev-Workflows from the result, which every
+    consumer that reads it would carry;
+  - a module of its own as the first nested module, which a check that imports each module alone loads, removing the
+    others it loaded.
+
 ## A candidate's checkout renders a project's release workflow at its `HEAD`
 
 *December 27, 2026 · Decided by the session, on a consumer's pre-test · Accepted · In force*
@@ -5568,6 +5584,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Other
 
+- [The manifest runs the script that removes an earlier import's components as its first nested module](#the-manifest-runs-the-script-that-removes-an-earlier-imports-components-as-its-first-nested-module)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 - [Work starts from the design's requirements and the existing code](#work-starts-from-the-designs-requirements-and-the-existing-code)
 - [Development efficiency and maintainer visibility support the guiding principle](#development-efficiency-and-maintainer-visibility-support-the-guiding-principle)
