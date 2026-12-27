@@ -4,14 +4,12 @@
 
 **Latest release** [`1.0.0-rc.6`](../CHANGELOG.md#100-rc6) · **[On dev](#on-dev)** `1.0.0-rc.7`
 
-**Current focus** Give the roadmap the maintainer's form, then release `1.0.0-rc.7` with every project's records in
-their templates' form.
+**Current focus** Release `1.0.0-rc.7`, and move every project's records to their templates' form as it takes the
+release.
 
 ### In progress
 
-| # | Work | Target | Stage | Next step |
-| ---: | --- | --- | --- | --- |
-| 66 | [The roadmap by the work's state](#work-66) | `1.0.0-rc.7` | Implementing | The documents check and the converter land on the integration branch, and this roadmap passes the check. |
+*None.*
 
 ### Next
 
@@ -50,6 +48,9 @@ their templates' form.
 | 52 | [The gate within two minutes](#work-52) | `1.0.0-rc.7` | 3.0 h |
 | 64 | [Merged branches removed on a retention of their own](#work-64) | `1.0.0-rc.7` | 0.2 h |
 | 65 | [Every proposal in `docs/proposals/`, traced from its records](#work-65) | `1.0.0-rc.7` | 1.6 h |
+| 66 | [The roadmap by the work's state](#work-66) | `1.0.0-rc.7` | 3.3 h |
+| 68 | Each gate share on a console of its own, ended with the gate | `1.0.0-rc.7` | 0.7 h |
+| 69 | A forced import that loads every component anew | `1.0.0-rc.7` | 0.6 h |
 
 ## Outstanding work
 
