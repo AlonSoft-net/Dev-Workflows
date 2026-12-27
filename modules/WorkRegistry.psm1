@@ -80,7 +80,8 @@ function Get-SandboxLayout {
 }
 
 # The native calls the registry reads identities and processes through, defined once in the process through the
-# runtime's own emitter, which compiles nothing.
+# runtime's own emitter, which compiles nothing. A call's failure is named in the expression that reports it, before
+# any command runs, since running a command sets the error the system keeps.
 function Get-NativeMethod {
     if ($script:nativeMethods) { return $script:nativeMethods }
 
@@ -113,11 +114,6 @@ function Get-NativeMethod {
 
     $script:nativeMethods = $type.CreateType()
     $script:nativeMethods
-}
-
-# The last error a native call gave, as the system names it.
-function Get-NativeError {
-    [System.ComponentModel.Win32Exception]::new([System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()).Message
 }
 
 # A path in full, without a trailing separator, each of its components spelled as its folder lists it, so two
@@ -251,14 +247,14 @@ function Get-ItemIdentity {
                 # FILE_READ_ATTRIBUTES, every share mode, OPEN_EXISTING, and FILE_FLAG_BACKUP_SEMANTICS with
                 # FILE_FLAG_OPEN_REPARSE_POINT, so a folder opens and a link opens as the link.
                 $handle = $native::CreateFileW($extended, 0x80, 0x7, [IntPtr]::Zero, 3, 0x02000000 -bor 0x00200000, [IntPtr]::Zero)
-                if ($handle.IsInvalid) { throw "it can't be opened: $(Get-NativeError)" }
+                if ($handle.IsInvalid) { throw "it can't be opened: $([System.ComponentModel.Win32Exception]::new().Message)" }
 
                 try {
                     # FileIdInfo: the volume's serial number and the 128-bit file ID.
                     $buffer = [byte[]]::new(24)
-                    if (-not $native::GetFileInformationByHandleEx($handle, 18, $buffer, 24)) { throw "its file ID can't be read: $(Get-NativeError)" }
+                    if (-not $native::GetFileInformationByHandleEx($handle, 18, $buffer, 24)) { throw "its file ID can't be read: $([System.ComponentModel.Win32Exception]::new().Message)" }
                     $name = [uint16[]]::new(64)
-                    if (-not $native::GetVolumeInformationByHandleW($handle, [IntPtr]::Zero, 0, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero, $name, 64)) { throw "its file system can't be read: $(Get-NativeError)" }
+                    if (-not $native::GetVolumeInformationByHandleW($handle, [IntPtr]::Zero, 0, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero, $name, 64)) { throw "its file system can't be read: $([System.ComponentModel.Win32Exception]::new().Message)" }
                 }
                 finally {
                     $handle.Dispose()
@@ -278,12 +274,12 @@ function Get-ItemIdentity {
             else {
                 $buffer = [byte[]]::new(256)
                 # AT_FDCWD, AT_SYMLINK_NOFOLLOW, and STATX_BASIC_STATS with STATX_BTIME.
-                if ($native::statx(-100, $each, 0x100, 0xFFF, $buffer) -ne 0) { throw "statx can't read it: $(Get-NativeError)" }
+                if ($native::statx(-100, $each, 0x100, 0xFFF, $buffer) -ne 0) { throw "statx can't read it: $([System.ComponentModel.Win32Exception]::new().Message)" }
                 $parent = [System.IO.Path]::GetDirectoryName($each)
 
                 if (-not $fileSystems.ContainsKey($parent)) {
                     $system = [byte[]]::new(256)
-                    if ($native::statfs($parent, $system) -ne 0) { throw "statfs can't read its file system: $(Get-NativeError)" }
+                    if ($native::statfs($parent, $system) -ne 0) { throw "statfs can't read its file system: $([System.ComponentModel.Win32Exception]::new().Message)" }
                     $type = [BitConverter]::ToInt64($system, 0)
                     $typeName = if ($linuxFileSystems.ContainsKey([long] $type)) { $linuxFileSystems[[long] $type] } else { 'type' + $type.ToString('x') }
                     $fileSystems[$parent] = "$typeName-$([Convert]::ToHexString($system, 56, 8).ToLowerInvariant())"
@@ -861,8 +857,8 @@ function Get-ProcessStamp {
         try {
             $created = [long[]]::new(1)
             $exitCode = [int[]]::new(1)
-            if (-not $native::GetProcessTimes($handle, $created, [long[]]::new(1), [long[]]::new(1), [long[]]::new(1))) { throw "process $Id's start can't be read: $(Get-NativeError)" }
-            if (-not $native::GetExitCodeProcess($handle, $exitCode)) { throw "process $Id's state can't be read: $(Get-NativeError)" }
+            if (-not $native::GetProcessTimes($handle, $created, [long[]]::new(1), [long[]]::new(1), [long[]]::new(1))) { throw "process $Id's start can't be read: $([System.ComponentModel.Win32Exception]::new().Message)" }
+            if (-not $native::GetExitCodeProcess($handle, $exitCode)) { throw "process $Id's state can't be read: $([System.ComponentModel.Win32Exception]::new().Message)" }
         }
         finally {
             $null = $native::CloseHandle($handle)

@@ -258,7 +258,8 @@ $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 function New-ShareJob {
     if (-not $IsWindows) { return $null }
 
-    # The calls are defined through the runtime's own emitter, which compiles nothing.
+    # The calls are defined through the runtime's own emitter, which compiles nothing. A call's failure is named in the
+    # expression that reports it, before any command runs, since running a command sets the error the system keeps.
     $name = [System.Reflection.AssemblyName]::new("DevWorkflowsGate$([guid]::NewGuid().ToString('N'))")
     $assembly = [System.Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly($name, [System.Reflection.Emit.AssemblyBuilderAccess]::Run)
     $type = $assembly.DefineDynamicModule($name.Name).DefineType('DevWorkflows.GateJob', [System.Reflection.TypeAttributes]'Public, Class, Sealed, Abstract')
@@ -281,7 +282,7 @@ function New-ShareJob {
     $handle = $native::CreateJobObjectW([IntPtr]::Zero, [NullString]::Value)
 
     if ($handle -eq [IntPtr]::Zero) {
-        throw "The gate couldn't make the job its shares run in: $(Get-NativeError)"
+        throw "The gate couldn't make the job its shares run in: $([System.ComponentModel.Win32Exception]::new().Message)"
     }
 
     # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, whose limit flags, after its two time limits, are
@@ -290,17 +291,12 @@ function New-ShareJob {
     [System.BitConverter]::GetBytes([uint32] 0x2000).CopyTo($limits, 16)
 
     if (-not $native::SetInformationJobObject($handle, 9, $limits, [uint32] $limits.Length)) {
-        $reason = Get-NativeError
+        $reason = [System.ComponentModel.Win32Exception]::new().Message
         $null = $native::CloseHandle($handle)
         throw "The gate couldn't have the job its shares run in stop them as the gate ends: $reason"
     }
 
     [pscustomobject]@{ Native = $native; Handle = $handle }
-}
-
-# The last error a native call gave, as the system names it.
-function Get-NativeError {
-    [System.ComponentModel.Win32Exception]::new([System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()).Message
 }
 
 # Starts a share of a part's cases in a PowerShell of its own, which writes their problems as JSON to a file. Its output
@@ -356,7 +352,7 @@ function Start-GateShare {
         $native = $shareJob.Native
 
         if (-not $native::AssignProcessToJobObject($shareJob.Handle, $Share.Process.Handle)) {
-            throw "The $($Share.Part) part's PowerShell$($Share.Label) couldn't join the job that stops it as the gate ends: $(Get-NativeError)"
+            throw "The $($Share.Part) part's PowerShell$($Share.Label) couldn't join the job that stops it as the gate ends: $([System.ComponentModel.Win32Exception]::new().Message)"
         }
     }
 }
@@ -605,7 +601,7 @@ finally {
         $native = $shareJob.Native
 
         if (-not $native::CloseHandle($shareJob.Handle)) {
-            $unstopped.Add("The gate couldn't close the job its shares ran in: $([System.ComponentModel.Win32Exception]::new([System.Runtime.InteropServices.Marshal]::GetLastPInvokeError()).Message)")
+            $unstopped.Add("The gate couldn't close the job its shares ran in: $([System.ComponentModel.Win32Exception]::new().Message)")
         }
     }
 

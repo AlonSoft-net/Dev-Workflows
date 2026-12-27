@@ -6346,6 +6346,16 @@ Import-Module '$manifest' -Force
         }
     }
 
+    'an item whose identity can''t be read names the reason the system gave' = {
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $missing = Join-Path $scratch "identity-$([guid]::NewGuid().ToString('N'))"
+        $problem = & $registry { param($Path) @(Get-ItemIdentity -Path $Path)[0].Problem } $missing
+        # The system's reason for a missing file, ERROR_FILE_NOT_FOUND on Windows and ENOENT on Linux. macOS reads it
+        # through stat, which names its own.
+        $expected = if ($IsWindows) { "it can't be opened: $([System.ComponentModel.Win32Exception]::new(2).Message)" } elseif ($IsLinux) { "statx can't read it: $([System.ComponentModel.Win32Exception]::new(2).Message)" } else { $null }
+        if ($expected -and $problem -cne $expected) { "a missing item's identity read: $problem" }
+    }
+
     'a heavy run marks itself while it runs, so one nested in it, in its process or in one it starts, starts at once, and clears the mark however it ends' = {
         $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
         $saved = & $machine { $roomReadings.Clone() }
