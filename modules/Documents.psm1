@@ -4120,11 +4120,20 @@ function Update-MovedRecordLink {
         }
     }
 
-    # The folder of those given a relative link points at, or nothing.
+    # The folder of those given a relative link, or one into the repository at a branch, points at, or nothing.
     $folderOf = {
         param([string] $target)
 
-        if ($Folder.Count -eq 0 -or $target -match '^[a-z][a-z0-9+.-]*:' -or $target.StartsWith('#') -or $target.StartsWith('//')) { return }
+        if ($Folder.Count -eq 0) { return }
+        $own = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
+
+        if ($own.Success) {
+            if (-not $Repository -or $own.Groups['repository'].Value -ine $Repository -or (& $isFixed $own.Groups['ref'].Value)) { return }
+            $ownPath = [uri]::UnescapeDataString($own.Groups['path'].Value).TrimEnd('/')
+            return $Folder | Where-Object { $ownPath -ceq $_ } | Select-Object -First 1
+        }
+
+        if ($target -match '^[a-z][a-z0-9+.-]*:' -or $target.StartsWith('#') -or $target.StartsWith('//')) { return }
         $path = ($target -split '[?#]', 2)[0]
         if (-not $path) { return }
 

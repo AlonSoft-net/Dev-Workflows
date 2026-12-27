@@ -10872,7 +10872,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'docs/accepted/big/README.md' '# Big', '', 'Its [parts](parts/) and [its folder](./).'
         & $write 'docs/accepted/big/parts/one.md' '# One'
         & $write 'docs/accepted/one-design.md' '# One', '', 'See [the big idea](big/), [its parts](big/parts/#one), [its readme](big/README.md) and [this folder](./).'
-        & $write 'docs/guide.md' '# Guide', '', 'See [the big idea](accepted/big/) and [from the root](/docs/accepted/big/parts/).', '', 'Its [tree](https://github.com/sample-org/sample/tree/dev/docs/accepted/big) and [the tag''s](https://github.com/sample-org/sample/tree/v1.0.0/docs/accepted/big).'
+        & $write 'docs/guide.md' '# Guide', '', 'See [the big idea](accepted/big/) and [from the root](/docs/accepted/big/parts/).', '', 'Its [tree](https://github.com/sample-org/sample/tree/dev/docs/accepted/big), [the tag''s](https://github.com/sample-org/sample/tree/v1.0.0/docs/accepted/big) and [the folder''s](https://github.com/sample-org/sample/tree/dev/docs/accepted).'
 
         $failures = @()
         $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
@@ -10883,8 +10883,8 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (Test-Path -LiteralPath (Join-Path $directory 'docs/accepted')) { 'docs/accepted stayed, where every proposal of it moved' }
         if ((& $read 'docs/proposals/one-design.md') -cne "# One`n`nSee [the big idea](big/), [its parts](big/parts/#one), [its readme](big/README.md) and [this folder](../accepted/).") { "the moved document reads: $(& $read 'docs/proposals/one-design.md')" }
         if ((& $read 'docs/proposals/big/README.md') -cne "# Big`n`nIts [parts](parts/) and [its folder](./).") { "the moved folder's document reads: $(& $read 'docs/proposals/big/README.md')" }
-        if ((& $read 'docs/guide.md') -cne "# Guide`n`nSee [the big idea](proposals/big/) and [from the root](/docs/proposals/big/parts/).`n`nIts [tree](https://github.com/sample-org/sample/tree/dev/docs/proposals/big) and [the tag's](https://github.com/sample-org/sample/tree/v1.0.0/docs/accepted/big).") { "the guide reads: $(& $read 'docs/guide.md')" }
-        if (($notes -join ' | ') -cne 'docs/proposals/one-design.md:3 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there') { "the worklist's notes were: $($notes -join ' | ')" }
+        if ((& $read 'docs/guide.md') -cne "# Guide`n`nSee [the big idea](proposals/big/) and [from the root](/docs/proposals/big/parts/).`n`nIts [tree](https://github.com/sample-org/sample/tree/dev/docs/proposals/big), [the tag's](https://github.com/sample-org/sample/tree/v1.0.0/docs/accepted/big) and [the folder's](https://github.com/sample-org/sample/tree/dev/docs/accepted).") { "the guide reads: $(& $read 'docs/guide.md')" }
+        if (($notes -join ' | ') -cne 'docs/guide.md:5 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there | docs/proposals/one-design.md:3 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there') { "the worklist's notes were: $($notes -join ' | ')" }
 
         $still = Join-Path $scratch 'proposal-folder-unmoved'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $still 'docs' 'accepted'), (Join-Path $still 'docs' 'proposals')
