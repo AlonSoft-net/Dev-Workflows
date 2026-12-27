@@ -4499,9 +4499,12 @@ function Resolve-RoadmapTarget {
 
 # The pattern of a link or an image outside a code span, as the link check reads each form, and of a code span: an
 # inline link, its target in angle brackets or bare and an optional title, and a full, a collapsed or a shortcut
-# reference link, which a definition of its label makes a link. A label may hold code spans and brackets nested once.
-$script:LinkLabelPattern = '(?:`[^`\n]*`|\[(?:`[^`\n]*`|[^\[\]])*\]|[^\[\]])*'
-$script:RoadmapLinkPattern = "(?<code>$script:CodeSpanPattern)|" + "(?<image>!?)\[(?<label>$script:LinkLabelPattern)\]" +
+# reference link, which a definition of its label makes a link. A label may hold code spans and brackets nested once,
+# but a nested bracket a link's target or label follows, which is a link of its own. A bracket a backslash escapes
+# opens no link.
+$script:UnescapedPattern = '(?<!(?<!\\)\\(?:\\\\)*)'
+$script:LinkLabelPattern = '(?:`[^`\n]*`|\[(?:`[^`\n]*`|[^\[\]])*\](?![(\[])|[^\[\]])*'
+$script:RoadmapLinkPattern = "(?<code>$script:CodeSpanPattern)|" + "(?<image>!?)$script:UnescapedPattern\[(?<label>$script:LinkLabelPattern)\]" +
     '(?:\((?:<(?<angle>[^<>\n]*)>|' +
     '(?<target>[^)\s<][^)\s]*))(?:\s+(?<title>"[^"]*"|''[^'']*''|\([^)]*\)))?\s*\)|\[(?<reference>[^\[\]]*)\]|(?<shortcut>(?![(\[:])))'
 
@@ -4594,7 +4597,7 @@ function ConvertTo-RootLink {
         Format-InlineLink -Link $link -Target $path
     }
 
-    foreach ($opening in [regex]::Matches($Text, '\]\(')) {
+    foreach ($opening in [regex]::Matches($Text, "$script:UnescapedPattern\]\(")) {
         if (@($read | Where-Object { $opening.Index -ge $_.Index -and $opening.Index -lt $_.Index + $_.Length }).Count -eq 0) {
             $unpointed.Add($Text)
             break

@@ -11168,6 +11168,9 @@ Import-Module '$manifest' -Force
             # deeper, which the conversion can't read.
             $bracketed = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list, as [the `x[0]` call](proposals/x.md) sets out | [a [nested] label](proposals/y.md) |'))
             $deep = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [a [b [c]] label](proposals/y.md) |'))
+            # A link within another's label, which is a link of its own, and brackets a backslash escapes, which are text.
+            $inner = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [see [x](proposals/a.md) here](proposals/b.md) |'))
+            $escaped = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list, \[escaped\](proposals/e.md) | |'))
             # A released row's link whose path leaves the repository.
             $far = & $convert ([string[]] ($roadmap -replace '^\| 2 \| A list \| \|', '| 2 | A list | [far](../../outside.md) |'))
             # A row's comment within its line.
@@ -11189,6 +11192,9 @@ Import-Module '$manifest' -Force
                 Bracketed     = $bracketed.Changelog -join "`n"
                 Deep          = $deep.Changelog -join "`n"
                 DeepNote      = $deep.Note -join "`n"
+                Inner         = $inner.Changelog -join "`n"
+                InnerNote     = $inner.Note -join "`n"
+                Escaped       = $escaped.Changelog -join "`n"
                 Far           = $far.Changelog -join "`n"
                 FarNote       = $far.Note -join "`n"
                 Kept          = & $compare $roadmap $base.Roadmap $base.Changelog
@@ -11211,6 +11217,8 @@ Import-Module '$manifest' -Force
             if (-not $compared.Bracketed.Contains($link)) { "the released rows' bracketed labels reached the changelog as: $($compared.Bracketed -replace "`n", ' | ')" }
         }
         if ($compared.Deep.Contains('### Work') -or -not $compared.DeepNote.Contains('row 2''s link [a [b [c]] label](proposals/y.md) can''t be pointed from the root')) { "a label nested deeper gave: $($compared.DeepNote -replace "`n", ' | ')" }
+        if ($compared.Inner.Contains('### Work') -or -not $compared.InnerNote.Contains('row 2''s link [see [x](proposals/a.md) here](proposals/b.md) can''t be pointed from the root')) { "a link within another's label gave: $($compared.InnerNote -replace "`n", ' | ')" }
+        if (-not $compared.Escaped.Contains('| 2 | A list, \[escaped\](proposals/e.md) |')) { "escaped brackets reached the changelog as: $($compared.Escaped -replace "`n", ' | ')" }
         if ($compared.LinksCompared) { "the conversion of the released rows' links gave: $($compared.LinksCompared)" }
         if ($compared.Far.Contains('### Work') -or -not $compared.FarNote.Contains('row 2''s link [far](../../outside.md) can''t be pointed from the root, where the changelog sits')) { "a link that can't be pointed gave: $($compared.FarNote -replace "`n", ' | ')" }
         if ($compared.Kept) { "a conversion that keeps every word gave: $($compared.Kept)" }
