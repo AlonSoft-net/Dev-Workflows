@@ -5095,14 +5095,16 @@ function Compare-WordList {
 # of the roadmap stays in it, or reaches a Work table the changelog gains, but those of a rejected proposal that links a
 # decision, at one of the decision record's anchors where they're given; each word a Work table gains is one its
 # release's rows give; each row keeps its stage or its paused at; each block heading the conversion makes gives its
-# row's title; and every explicit id of the roadmap stays.
+# row's title; and every explicit id of the roadmap stays. With WorkOnly, gives the Work tables' parts alone, each as
+# the changelog's own.
 function Compare-RoadmapWord {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Before,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $After,
         [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogBefore = @(),
         [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $ChangelogAfter = @(),
-        [AllowNull()] [string[]] $DecisionAnchor = $null
+        [AllowNull()] [string[]] $DecisionAnchor = $null,
+        [switch] $WorkOnly
     )
 
     $tablesBefore = Read-ChangelogWorkSection -Line $ChangelogBefore
@@ -5127,11 +5129,14 @@ function Compare-RoadmapWord {
         $beyond = (Compare-WordList -Old $given -New $table.Gained).Gained
 
         if ($beyond.Count -gt 0) {
-            [pscustomobject]@{ Title = "its rows released in $version"; Lost = @(); Gained = $beyond }
+            $title = if ($WorkOnly) { "the changelog's Work table of $version" } else { "its rows released in $version" }
+            [pscustomobject]@{ Title = $title; Lost = @(); Gained = $beyond }
         }
 
         $reached.AddRange([string[]] $table.Gained)
     }
+
+    if ($WorkOnly) { return }
 
     $text = Compare-WordList -Old $old.Words -New (@($new.Words) + @($reached))
     if ($text.Lost.Count -gt 0 -or $text.Gained.Count -gt 0) {
@@ -6380,13 +6385,14 @@ function Convert-RecordForm {
     }
 
     # The roadmap's words are compared with the changelog's Work sections, as converted where its words stay, since a
-    # released row leaves the one for the other. A word a Work section loses is the changelog's own difference, and
-    # without a roadmap a word it gains is too, since no released row brings it.
+    # released row leaves the one for the other. A word a Work section loses is the changelog's own difference, and so
+    # is one it gains that no released row of its release brings, of the roadmap the changelog is converted beside.
     $compareRecord = {
         param([object] $result)
         if ($result.Name -ceq 'CHANGELOG.md') {
-            $work = @(Compare-RoadmapWord -Before @() -After @() -ChangelogBefore $result.Before -ChangelogAfter $result.After)
-            if ($results.Contains('docs/roadmap.md')) { $work = @($work | Where-Object { $_.Lost.Count -gt 0 }) }
+            $beside = [string[]] @(if ($result.Context.Record.Contains('docs/roadmap.md')) { $result.Context.Record['docs/roadmap.md'] })
+            $logs = @{ ChangelogBefore = $result.Before; ChangelogAfter = $result.After }
+            $work = @(Compare-RoadmapWord -Before $beside -After @() @logs -DecisionAnchor (Get-DecisionAnchor -Record $record) -WorkOnly)
             $capitalized = @($result.Context.Capitalized)
             $own = @(Compare-RecordWord -Name $result.Name -Before $result.Before -After $result.After -Capitalized $capitalized)
             return @($own + $work)

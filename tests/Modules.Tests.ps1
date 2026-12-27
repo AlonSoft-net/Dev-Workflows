@@ -11260,6 +11260,26 @@ Import-Module '$manifest' -Force
         if (-not $refusals.Contains('Convert-RecordForm leaves CHANGELOG.md as it is, since converting it would change the words of ''the changelog''s Work table of 1.0.0''') -or $refusals.Contains('leaves docs/roadmap.md')) { "a changelog beside a roadmap whose Work text is lost gave: $refusals" }
         if ([System.IO.File]::ReadAllText((Join-Path $alone 'CHANGELOG.md')) -cne $given) { 'the changelog beside a roadmap was written without its Work text' }
 
+        # Beside a roadmap, a word a Work section gains that no released row brings is the changelog's own difference too.
+        foreach ($gain in @(@('its text', '^The rows are measured\.$', 'The rows are measured well.', 'well'), @('a row''s Work', '^\| 1 \| A \|', '| 1 | A extra |', 'extra'))) {
+            try {
+                & $documents {
+                    param($pattern, $replacement)
+                    $script:PlantedGain = $pattern, $replacement
+                    $script:RecordRewrite['CHANGELOG.md'] = { param($Line, $Context) ([string[]] (ConvertTo-ChangelogForm -Line $Line -Context $Context)) -replace $script:PlantedGain[0], $script:PlantedGain[1] }
+                } $gain[1] $gain[2]
+                $refused = @()
+                $null = @(Convert-RecordForm -Path $alone -ErrorVariable refused 2>$null)
+            }
+            finally {
+                & $documents { param($kept) $script:RecordRewrite['CHANGELOG.md'] = $kept; Remove-Variable -Name PlantedGain -Scope Script -ErrorAction Ignore } $kept
+            }
+
+            $refusals = $refused -join ' | '
+            if (-not $refusals.Contains("Convert-RecordForm leaves CHANGELOG.md as it is, since converting it would change the words of 'the changelog's Work table of 1.0.0', gaining $($gain[3])") -or $refusals.Contains('leaves docs/roadmap.md')) { "a changelog beside a roadmap whose Work section gains a word in $($gain[0]) gave: $refusals" }
+            if ([System.IO.File]::ReadAllText((Join-Path $alone 'CHANGELOG.md')) -cne $given) { "the changelog beside a roadmap was written with a word gained in $($gain[0])" }
+        }
+
         # A rejected proposal whose link names no entry of the decision record stays, and its words are compared.
         $rejecting = Join-Path $scratch 'record-convert-rejected-anchor'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $rejecting 'docs')
