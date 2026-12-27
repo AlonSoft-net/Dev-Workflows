@@ -2,6 +2,17 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `1.0.0-rc.8`
+
+*Unreleased*
+
+### Fixed issues
+
+- **An import of the tooling returns the Dev-Workflows module alone, as `1.0.0-rc.6` did:** from `1.0.0-rc.7`,
+  `Import-Module` with `-PassThru` returned a module of the script that removes an earlier import's components beside
+  it, so a caller that read its commands from the result broke. The manifest now runs that script as its first nested
+  module.
+
 ## `1.0.0-rc.7`
 
 *December 27, 2026*
