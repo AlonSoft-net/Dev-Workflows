@@ -10813,7 +10813,12 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if ((& $read 'docs/proposals/collide-design.md') -cne '# Collide, proposed' -or (& $read 'docs/accepted/collide-design.md') -cne '# Collide, accepted') { 'a proposal whose new path was taken was overwritten' }
         if (((& $notesOf $worklist) -join "`n") -cne ($expectedNotes -join "`n")) { "the notes were: $((& $notesOf $worklist) -join ' | ')" }
         if ((& $snapshot) -cne $converted) { 'a second conversion changed the repository' }
-        if (((& $notesOf $again) -join "`n") -cne ($expectedNotes[1])) { "a second conversion's notes were: $((& $notesOf $again) -join ' | ')" }
+        $expectedAgain = @(
+            $expectedNotes[1]
+            'docs/guide.md:5 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there'
+            'notes/plain.txt:1 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there'
+        )
+        if (((& $notesOf $again) -join "`n") -cne ($expectedAgain -join "`n")) { "a second conversion's notes were: $((& $notesOf $again) -join ' | ')" }
     }
 
     'Convert-RecordForm moves a proposal whole or not at all: a folder whose new folder exists stays with every file, two that move to one path both stay, and each link to or mention of a retired folder is named' = {
@@ -10855,8 +10860,42 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             if ($notes -cnotcontains $expected) { "the worklist didn't name: $expected, in: $($notes -join ' | ')" }
         }
 
-        if (@($notes | Where-Object { $_ -ceq "docs/guide.md:3 $folderNote" }).Count -ne 3) { "the guide's two links to a retired folder and its mention of one were named as: $(@($notes | Where-Object { $_ -clike 'docs/guide.md*' }) -join ' | ')" }
+        if (@($notes | Where-Object { $_ -clike 'docs/guide.md*' }) -join ' | ' -cne "docs/guide.md:3 $folderNote") { "the guide's link to a retired folder and its mention of one, on one line, were named as: $(@($notes | Where-Object { $_ -clike 'docs/guide.md*' }) -join ' | ')" }
         if (-not ([System.IO.File]::ReadAllText((Join-Path $directory 'CLAUDE.md'))).Contains('[the moved one](docs/proposals/moved-design.md)')) { 'the link to the document that moved wasn''t rewritten beside the folder''s mention' }
+    }
+
+    'Convert-RecordForm points a link to a proposal''s folder at where the folder moves, from a document that moves and from one that stays, and names a retired folder where nothing moves' = {
+        $directory = Join-Path $scratch 'proposal-folder-links'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted' 'big' 'parts')
+
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'docs/accepted/big/README.md' '# Big', '', 'Its [parts](parts/) and [its folder](./).'
+        & $write 'docs/accepted/big/parts/one.md' '# One'
+        & $write 'docs/accepted/one-design.md' '# One', '', 'See [the big idea](big/), [its parts](big/parts/#one), [its readme](big/README.md) and [this folder](./).'
+        & $write 'docs/guide.md' '# Guide', '', 'See [the big idea](accepted/big/) and [from the root](/docs/accepted/big/parts/).'
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $notes = @($worklist | Where-Object Kind -CEQ 'note' | ForEach-Object Departure | Where-Object { $_ -notmatch 'navigation line|Proposal column' })
+        $read = { param($name) [System.IO.File]::ReadAllText((Join-Path $directory $name)) }
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (Test-Path -LiteralPath (Join-Path $directory 'docs/accepted')) { 'docs/accepted stayed, where every proposal of it moved' }
+        if ((& $read 'docs/proposals/one-design.md') -cne "# One`n`nSee [the big idea](big/), [its parts](big/parts/#one), [its readme](big/README.md) and [this folder](../accepted/).") { "the moved document reads: $(& $read 'docs/proposals/one-design.md')" }
+        if ((& $read 'docs/proposals/big/README.md') -cne "# Big`n`nIts [parts](parts/) and [its folder](./).") { "the moved folder's document reads: $(& $read 'docs/proposals/big/README.md')" }
+        if ((& $read 'docs/guide.md') -cne "# Guide`n`nSee [the big idea](proposals/big/) and [from the root](/docs/proposals/big/parts/).") { "the guide reads: $(& $read 'docs/guide.md')" }
+        if (($notes -join ' | ') -cne 'docs/proposals/one-design.md:3 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there') { "the worklist's notes were: $($notes -join ' | ')" }
+
+        $still = Join-Path $scratch 'proposal-folder-unmoved'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $still 'docs' 'accepted'), (Join-Path $still 'docs' 'proposals')
+        [System.IO.File]::WriteAllText((Join-Path $still 'docs/accepted/x-design.md'), '# X, approved')
+        [System.IO.File]::WriteAllText((Join-Path $still 'docs/proposals/x-design.md'), '# X, proposed')
+        [System.IO.File]::WriteAllText((Join-Path $still 'CLAUDE.md'), "# Rules`n`nApproved designs go in docs/accepted/.")
+        $failures = @()
+        $notes = @(Convert-RecordForm -Path $still -Repository 'sample-org/sample' -ErrorVariable failures | Where-Object Kind -CEQ 'note' | ForEach-Object Departure)
+
+        if ($failures.Count -gt 0) { "the conversion with nothing to move wrote errors: $($failures -join ' | ')" }
+        if ($notes -cnotcontains 'CLAUDE.md:3 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there') { "with nothing to move, the worklist's notes were: $($notes -join ' | ')" }
     }
 
     'Convert-RecordForm warns that it rewrites and names no link into the repository on GitHub where a record moves and nothing names the repository' = {

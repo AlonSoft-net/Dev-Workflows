@@ -4074,14 +4074,15 @@ function Get-RepositoryRelativePath {
     ((@('..') * ($from.Count - $common)) + @($to | Select-Object -Skip $common)) -join '/'
 }
 
-# A document's lines with each link to a record that moves pointed at the record's new path, its anchor and query
-# kept, and each relative link of a document that moves itself pointed from its new folder. A link is rewritten where
-# it's relative, from the document's folder or from the root as /<path>, or where it addresses the repository on GitHub
-# at a branch. A link at a release's tag, v<version>, keeps the path the tag holds, but at the release the root's
-# VERSION names, which is being made, and so does one at a commit. A link in code is text. Gives the lines, each
-# rewrite as line <number>: <target> to <target>, each line that names a moved record's old path outside a link's
-# target, with the path it names, and each line whose link into the repository keeps a moved record's old path at a
-# tag or a commit, with the path and the ref.
+# A document's lines with each link to a record that moves, or to a folder that moves whole or a path within it,
+# pointed at its new path, its anchor and query kept, and each relative link of a document that moves itself pointed
+# from its new folder where it no longer reaches its path. A link is rewritten where it's relative, from the document's
+# folder or from the root as /<path>, or where it addresses the repository on GitHub at a branch. A link at a release's
+# tag, v<version>, keeps the path the tag holds, but at the release the root's VERSION names, which is being made, and
+# so does one at a commit. A link in code is text. Gives the lines, each rewrite as line <number>: <target> to
+# <target>, each line that names a moved record's old path or a retired folder outside a link's target, or links the
+# folder, with the path it names, once to a line and a path, and each line whose link into the repository keeps a
+# moved record's old path at a tag or a commit, with the path and the ref.
 function Update-MovedRecordLink {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
@@ -4089,6 +4090,7 @@ function Update-MovedRecordLink {
         [Parameter(Mandatory)] [string] $To,
         [Parameter(Mandatory)] [System.Collections.IDictionary] $Move,
         [AllowEmptyCollection()] [string[]] $Folder = @(),
+        [System.Collections.IDictionary] $MovedFolder = @{},
         [AllowEmptyString()] [string] $Repository = '',
         [AllowEmptyString()] [string] $Release = ''
     )
@@ -4098,11 +4100,22 @@ function Update-MovedRecordLink {
     $lines = [string[]] @($Line)
     $rewrites = [System.Collections.Generic.List[string]]::new()
     $mentions = [System.Collections.Generic.List[object]]::new()
+    $named = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $kept = [System.Collections.Generic.List[object]]::new()
     $prose = [System.Collections.Generic.HashSet[int]]::new([int[]] @(Get-ProseLineIndex -Line $lines))
     $mentionPattern = "(?<![\w.-])(?<path>$(@(@($Move.Keys) + @($Folder) | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
 
-    # The folder of those given a relative link points at or into, where the link's target doesn't move, or nothing.
+    # The path a moved folder's path, or a path within it, now has, or nothing.
+    $folderMove = {
+        param([string] $path)
+
+        foreach ($old in $MovedFolder.Keys) {
+            if ($path -ceq $old) { return $MovedFolder[$old] }
+            if ($path.StartsWith("$old/", [System.StringComparison]::Ordinal)) { return $MovedFolder[$old] + $path.Substring($old.Length) }
+        }
+    }
+
+    # The folder of those given a relative link points at, or nothing.
     $folderOf = {
         param([string] $target)
 
@@ -4114,8 +4127,7 @@ function Update-MovedRecordLink {
         if (-not $resolved) { return }
 
         $decoded = [uri]::UnescapeDataString($resolved).TrimEnd('/')
-        if ($Move.Contains($decoded)) { return }
-        $Folder | Where-Object { $decoded -ceq $_ -or $decoded.StartsWith("$_/", [System.StringComparison]::Ordinal) } | Select-Object -First 1
+        $Folder | Where-Object { $decoded -ceq $_ } | Select-Object -First 1
     }
 
     # A ref that holds the path it was given: a release's tag other than the one being made, or a commit.
@@ -4162,9 +4174,17 @@ function Update-MovedRecordLink {
 
         $decoded = [uri]::UnescapeDataString($resolved)
         $isMoved = $Move.Contains($decoded)
-        if (-not $isMoved -and ($isRooted -or $From -ceq $To)) { return $target }
+        $folderTo = if (-not $isMoved) { & $folderMove $decoded.TrimEnd('/') }
+        if (-not $isMoved -and -not $folderTo -and ($isRooted -or $From -ceq $To)) { return $target }
 
-        $final = if ($isMoved) { $Move[$decoded] } else { $resolved }
+        $final = if ($isMoved) { $Move[$decoded] } elseif ($folderTo) { $folderTo } else { $resolved }
+
+        # A relative link that reaches the same path from where its document now is stays as it's written.
+        if (-not $isRooted -and $From -cne $To) {
+            $reached = Resolve-RepositoryPath -Folder $toFolder -Path $path
+            if ($reached -and [uri]::UnescapeDataString($reached).TrimEnd('/') -ceq [uri]::UnescapeDataString($final).TrimEnd('/')) { return $target }
+        }
+
         $written = if ($isRooted) { "/$final" } else { Get-RepositoryRelativePath -Folder $toFolder -Path $final }
         if ($path.EndsWith('/') -and -not $written.EndsWith('/')) { $written += '/' }
         $written + $parts.Groups['rest'].Value
@@ -4194,7 +4214,7 @@ function Update-MovedRecordLink {
             $at = & $keptAt $decodedOld
             if ($at) { $kept.Add([pscustomobject]@{ Line = $index + 1; Path = $at.Path; Ref = $at.Ref }) }
             $linkedFolder = & $folderOf $decodedOld
-            if ($linkedFolder) { $mentions.Add([pscustomobject]@{ Line = $index + 1; Path = $linkedFolder }) }
+            if ($linkedFolder -and $named.Add("$($index + 1) $linkedFolder")) { $mentions.Add([pscustomobject]@{ Line = $index + 1; Path = $linkedFolder }) }
 
             if (-not [string]::Equals($new, $decodedOld, [System.StringComparison]::Ordinal)) {
                 $text = $text.Substring(0, $span.Index) + $new + $text.Substring($span.Index + $span.Length)
@@ -4208,7 +4228,7 @@ function Update-MovedRecordLink {
         $rewrites.AddRange($lineRewrites)
 
         foreach ($match in [regex]::Matches($outside, $mentionPattern)) {
-            $mentions.Add([pscustomobject]@{ Line = $index + 1; Path = $match.Groups['path'].Value })
+            if ($named.Add("$($index + 1) $($match.Groups['path'].Value)")) { $mentions.Add([pscustomobject]@{ Line = $index + 1; Path = $match.Groups['path'].Value }) }
         }
     }
 
@@ -4246,7 +4266,7 @@ function Write-Utf8Document {
     $content = [System.Text.UTF8Encoding]::new($false).GetBytes(($Line -join $Newline))
     $bytes = if ($HasMark) { [byte[]] (@(0xEF, 0xBB, 0xBF) + $content) } else { $content }
     $folder = Split-Path -Parent $Path
-    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { $null = New-Item -ItemType Directory -Path $folder }
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { $null = New-Item -ItemType Directory -Path $folder -Confirm:$false }
     [System.IO.File]::WriteAllBytes($Path, $bytes)
 }
 
@@ -4394,6 +4414,7 @@ function Convert-RecordForm {
     # path holds a file or a folder already, or that another proposal moves to or into, stays, with every file of it.
     $retiredFound = @($script:RetiredFolder.Keys | Where-Object { Test-Path -LiteralPath (Join-Path $rootPath $_) -PathType Container })
     $units = [System.Collections.Generic.List[object]]::new()
+    $movedFolder = [ordered]@{}
 
     foreach ($folder in $retiredFound) {
         $from = Join-Path $rootPath $folder
@@ -4451,13 +4472,15 @@ function Convert-RecordForm {
             $move[$entry.Old] = $entry.New
             $describe[$entry.Old] = 'the document'
         }
+
+        if ($line.EndsWith('/')) { $movedFolder[$unit.Old] = $unit.New }
     }
 
     # Every link to a record or a document that moves is rewritten across the repository's documents, and the links of
     # each one that moves.
     $relinked = [ordered]@{}
 
-    if ($move.Count -gt 0) {
+    if ($move.Count -gt 0 -or $retiredFound.Count -gt 0) {
         $repositoryName = $Repository
 
         if (-not $repositoryName) {
@@ -4487,7 +4510,7 @@ function Convert-RecordForm {
                 continue
             }
 
-            $update = Update-MovedRecordLink -Line $read.Lines -From $name -To $to -Move $move -Folder $retiredFound -Repository $repositoryName -Release $release
+            $update = Update-MovedRecordLink -Line $read.Lines -From $name -To $to -Move $move -Folder $retiredFound -MovedFolder $movedFolder -Repository $repositoryName -Release $release
             $relinked[$to] = [pscustomobject]@{ From = $name; Read = $read; Update = $update }
         }
     }
@@ -4613,9 +4636,9 @@ function Convert-RecordForm {
 
     # Each mention of a moved record's old path outside a link's target, in the records as converted and in every
     # other document.
-    if ($move.Count -gt 0) {
+    if ($move.Count -gt 0 -or $retiredFound.Count -gt 0) {
         foreach ($to in $relinked.Keys) {
-            $update = if ($converted.Contains($to)) { Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move -Folder $retiredFound -Repository $repositoryName -Release $release } else { $relinked[$to].Update }
+            $update = if ($converted.Contains($to)) { Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move -Folder $retiredFound -MovedFolder $movedFolder -Repository $repositoryName -Release $release } else { $relinked[$to].Update }
 
             foreach ($mention in $update.Mentions) {
                 if ($script:RetiredFolder.Contains($mention.Path)) {
