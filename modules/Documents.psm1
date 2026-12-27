@@ -2720,6 +2720,11 @@ function Test-DocumentStandard {
                 if (-not $path) { continue }
                 $path = $path.TrimEnd('\', '/')
 
+                if ($path -ieq $proposalsPath) {
+                    $problems.Add("docs/roadmap.md's row $($row.Number) links $($link.Target) as its proposal, a folder that holds proposals rather than one")
+                    continue
+                }
+
                 if (-not $path.StartsWith($proposalsPath + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
                     $problems.Add("docs/roadmap.md's row $($row.Number) links $($link.Target) as its proposal, where a proposal sits in docs/proposals")
                     continue
@@ -4153,11 +4158,15 @@ function Update-MovedRecordLink {
         if ($own.Success) {
             $path = $own.Groups['path']
 
-            if (-not $Repository -or $own.Groups['repository'].Value -ine $Repository -or (& $isFixed $own.Groups['ref'].Value) -or -not $Move.Contains([uri]::UnescapeDataString($path.Value))) {
+            $ownPath = [uri]::UnescapeDataString($path.Value)
+            $ownTo = if ($Move.Contains($ownPath)) { $Move[$ownPath] } else { & $folderMove $ownPath.TrimEnd('/') }
+
+            if (-not $Repository -or $own.Groups['repository'].Value -ine $Repository -or (& $isFixed $own.Groups['ref'].Value) -or -not $ownTo) {
                 return $target
             }
 
-            return $target.Substring(0, $path.Index) + $Move[[uri]::UnescapeDataString($path.Value)] + $target.Substring($path.Index + $path.Length)
+            if ($ownPath.EndsWith('/') -and -not $ownTo.EndsWith('/')) { $ownTo += '/' }
+            return $target.Substring(0, $path.Index) + $ownTo + $target.Substring($path.Index + $path.Length)
         }
 
         if ($target -match '^[a-z][a-z0-9+.-]*:' -or $target.StartsWith('#') -or $target.StartsWith('//')) {
@@ -4291,11 +4300,13 @@ function Convert-RecordForm {
       ignore, which stays as it is; a file holding a NUL is binary and left out. A record the root holds at both paths
       is refused, naming both, and neither is written. Each move and each rewrite of the links to it is confirmed
       before anything is written, and one declined, as at -Confirm, leaves every file as it is.
-    - each file in docs/accepted moves to docs/proposals, and each in docs/rejected to docs/proposals/rejected, a
-      proposal's own folder with all its files, since the documentation structure keeps every proposal in
-      docs/proposals. The links to each, and its own, are rewritten as a record's are, and its mentions named the same
-      way. A file whose new path holds a file already stays where it is, on the worklist, and neither is written. A
-      folder the moves empty is removed.
+    - each proposal in docs/accepted moves to docs/proposals, and each in docs/rejected to docs/proposals/rejected,
+      whole: a file, or its own folder with every file in it, since the documentation structure keeps every proposal
+      in docs/proposals. The links to each, to a path within its folder and its own, are rewritten as a record's are,
+      and its mentions named the same way. A proposal stays where it is, with every file, on the worklist, where its
+      new path holds a file or a folder already, where another moves to or into its path, or where one of its
+      documents isn't UTF-8. Each link to a retired folder itself, and each mention of one, is on the worklist, even
+      where nothing moves. A folder the moves empty is removed.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4405,8 +4416,8 @@ function Convert-RecordForm {
         $sources[$moved.Path] = $read
     }
 
-    # Each file in docs/accepted moves to docs/proposals, and each in docs/rejected to docs/proposals/rejected, as the
-    # structure from 1.0.0-rc.7 keeps every proposal, unless a file is at its new path already, which keeps both.
+    # Each proposal in docs/accepted moves to docs/proposals, and each in docs/rejected to docs/proposals/rejected, as
+    # the structure from 1.0.0-rc.7 keeps every proposal.
     $describe = @{}
     foreach ($old in $move.Keys) { $describe[$old] = $script:MovedRecord[$old].Record }
 

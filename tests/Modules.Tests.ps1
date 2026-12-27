@@ -10160,7 +10160,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             'docs/roadmap.md''s row 3, D, is open and has no explanation in The work'
             'docs/roadmap.md''s row 1 gives ''the design'' as its proposal, where the cell links its proposals, reads Unknown, or is empty'
             'docs/roadmap.md''s row 1 links misc/note.md as its proposal, where a proposal sits in docs/proposals'
-            'docs/roadmap.md''s row 3 links proposals/ as its proposal, where a proposal sits in docs/proposals'
+            'docs/roadmap.md''s row 3 links proposals/ as its proposal, a folder that holds proposals rather than one'
             'docs/roadmap.md''s row 5 links proposals/rejected/ as its proposal, a folder that holds proposals rather than one'
             'CHANGELOG.md''s unreleased entry, 1.2.0, gives its changes outside the standard''s categories'
             'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
@@ -10872,7 +10872,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         & $write 'docs/accepted/big/README.md' '# Big', '', 'Its [parts](parts/) and [its folder](./).'
         & $write 'docs/accepted/big/parts/one.md' '# One'
         & $write 'docs/accepted/one-design.md' '# One', '', 'See [the big idea](big/), [its parts](big/parts/#one), [its readme](big/README.md) and [this folder](./).'
-        & $write 'docs/guide.md' '# Guide', '', 'See [the big idea](accepted/big/) and [from the root](/docs/accepted/big/parts/).'
+        & $write 'docs/guide.md' '# Guide', '', 'See [the big idea](accepted/big/) and [from the root](/docs/accepted/big/parts/).', '', 'Its [tree](https://github.com/sample-org/sample/tree/dev/docs/accepted/big) and [the tag''s](https://github.com/sample-org/sample/tree/v1.0.0/docs/accepted/big).'
 
         $failures = @()
         $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
@@ -10883,7 +10883,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (Test-Path -LiteralPath (Join-Path $directory 'docs/accepted')) { 'docs/accepted stayed, where every proposal of it moved' }
         if ((& $read 'docs/proposals/one-design.md') -cne "# One`n`nSee [the big idea](big/), [its parts](big/parts/#one), [its readme](big/README.md) and [this folder](../accepted/).") { "the moved document reads: $(& $read 'docs/proposals/one-design.md')" }
         if ((& $read 'docs/proposals/big/README.md') -cne "# Big`n`nIts [parts](parts/) and [its folder](./).") { "the moved folder's document reads: $(& $read 'docs/proposals/big/README.md')" }
-        if ((& $read 'docs/guide.md') -cne "# Guide`n`nSee [the big idea](proposals/big/) and [from the root](/docs/proposals/big/parts/).") { "the guide reads: $(& $read 'docs/guide.md')" }
+        if ((& $read 'docs/guide.md') -cne "# Guide`n`nSee [the big idea](proposals/big/) and [from the root](/docs/proposals/big/parts/).`n`nIts [tree](https://github.com/sample-org/sample/tree/dev/docs/proposals/big) and [the tag's](https://github.com/sample-org/sample/tree/v1.0.0/docs/accepted/big).") { "the guide reads: $(& $read 'docs/guide.md')" }
         if (($notes -join ' | ') -cne 'docs/proposals/one-design.md:3 names docs/accepted, a folder the structure no longer has, where its documents are now in docs/proposals, for its session to point there') { "the worklist's notes were: $($notes -join ' | ')" }
 
         $still = Join-Path $scratch 'proposal-folder-unmoved'
