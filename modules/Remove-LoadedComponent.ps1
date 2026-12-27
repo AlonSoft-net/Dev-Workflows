@@ -1,0 +1,8 @@
+# Removes every module an earlier import loaded from this folder, before the manifest loads its components again. A
+# forced import replaces the manifest's own components, and a component that imports another kept the instance the
+# earlier import loaded, so its calls ran that instance's code and state. The manifest runs this script in its caller's
+# scope as it loads, so it defines no variable there. A plain import of a loaded manifest doesn't run it.
+& {
+    $folder = [System.IO.Path]::TrimEndingDirectorySeparator($PSScriptRoot) + [System.IO.Path]::DirectorySeparatorChar
+    Get-Module -All | Where-Object { $_.Path -and $_.Path.StartsWith($folder, [System.StringComparison]::OrdinalIgnoreCase) } | Remove-Module -Force
+}

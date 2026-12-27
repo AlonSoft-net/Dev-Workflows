@@ -1,11 +1,13 @@
 # The Dev-Workflows module: the functions the checks, the release's packages and the release command share, and the
 # commands a session runs while it works. Each component module imports the components it calls. Each comes after the
-# components it imports, so it takes the instance the manifest loaded, and every module shares one state of each.
+# components it imports, so it takes the instance the manifest loaded, and every module shares one state of each. An
+# import first removes the modules an earlier one loaded from this folder, so a forced import loads each anew.
 @{
     ModuleVersion = '1.0.0'
     GUID = '95dcfa3b-0893-4fb3-85e4-19a119889f27'
     Description = 'The functions Dev-Workflows'' checks and commands share, and the commands a session runs.'
     PowerShellVersion = '7.6'
+    ScriptsToProcess = @('Remove-LoadedComponent.ps1')
     NestedModules = @(
         'Versions.psm1'
         'GitHub.psm1'
