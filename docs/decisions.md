@@ -57,6 +57,30 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Supersedes:** in part, [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row):
   where the total row goes, which is its release's Work table in the changelog, as `| | **Total** | | **<hours>** |`.
 
+## The roadmap's conversion reads each old row by the section its state gives, and leaves the rest to the session
+
+*December 27, 2026 · Decided by the session building the roadmap's form · Accepted · In force*
+
+- **Decision:** `Convert-RecordForm` moves a roadmap of the form before `1.0.0-rc.7` into the maintainer's form as
+  [the record form design](proposals/record-form-design.md#the-roadmap-of-100-rc7) sets out, reading the old rows
+  this way:
+  - a row of *Unknown* status goes under Blocked, paused at *Unknown.*, until the maintainer settles it;
+  - an Outstanding gap takes the next number as an item of Outstanding work, and one with a dependency goes under
+    Blocked, paused at Outstanding, its dependency what unblocks it;
+  - a row's Proposal moves to its item's Work details References, in a block made for it where the item has none,
+    and an item on dev may have a block of References alone;
+  - a row's estimate of model time goes, since the form keeps the measured time alone;
+  - Rejected proposals go only where each item links its decision, which keeps the rejection, and the decision
+    record's navigation line links the roadmap alone;
+  - each cell the form adds, such as a Next step, stays empty for the session, and the check names it.
+- **Why:** the maintainer's rules give each section the state it holds, and these readings follow from them without
+  inferring anything the old records don't give. An item whose state no record settles waits on the maintainer,
+  which is what Blocked shows.
+- **Alternatives:**
+  - an *Unknown* row under In progress, which would show work moving that may not be;
+  - a status column kept for migrated rows, which the maintainer's rules turn down;
+  - the estimate kept in a column of its own, which no project's measured time needs.
+
 ## Every proposal sits in `docs/proposals/`, and the records trace it, from `1.0.0-rc.7`
 
 *December 27, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5223,6 +5247,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 ### Documentation and records
 
 - [The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`](#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7)
+- [The roadmap's conversion reads each old row by the section its state gives, and leaves the rest to the session](#the-roadmaps-conversion-reads-each-old-row-by-the-section-its-state-gives-and-leaves-the-rest-to-the-session)
 - [Every proposal sits in `docs/proposals/`, and the records trace it, from `1.0.0-rc.7`](#every-proposal-sits-in-docsproposals-and-the-records-trace-it-from-100-rc7)
 - [Each proposal is traced from its decision, its item and its release, and an amendment is a document of its own](#each-proposal-is-traced-from-its-decision-its-item-and-its-release-and-an-amendment-is-a-document-of-its-own)
 - [The converter names old record paths in the run that moves the records, and never rewrites a link's text](#the-converter-names-old-record-paths-in-the-run-that-moves-the-records-and-never-rewrites-a-links-text)
