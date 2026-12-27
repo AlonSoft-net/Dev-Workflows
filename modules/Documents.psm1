@@ -4431,7 +4431,8 @@ function Read-ProgressStatus {
 # with # and gives a Status, in their order: the index of its header and the index after its last row, its header's
 # cells, and each row: its index, text and cells, and its kind, an item, which opens with its number, a total, which
 # opens in bold, or another. Each item gives its number, work, proposal, release, model time and status, read by the
-# header's columns, and its state.
+# header's columns, and its state. A row's comments within its line stay with it: those in its Work and its Proposal
+# where they are, and each other one at its Work's end.
 function Read-ProgressTable {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -4453,9 +4454,25 @@ function Read-ProgressTable {
             $cellOf = { param($name) if ($column.ContainsKey($name) -and $column[$name] -lt $cells.Count) { $cells[$column[$name]] } else { '' } }
             $kind = if ($cells[0] -cmatch '^\d+$') { 'item' } elseif ($cells[0] -cmatch '^\*\*.+\*\*$') { 'total' } else { 'other' }
             $status = & $cellOf 'Status'
+            $work = & $cellOf 'Work'
+            $proposal = & $cellOf 'Proposal'
+
+            # The cells of a row whose line holds a comment, read from the line itself, a bar in a comment aside.
+            if ($Line[$end] -match '<!--.*?-->') {
+                $protected = [regex]::Replace($Line[$end], '<!--.*?-->', { param($comment) $comment.Value.Replace('|', [string] [char] 0) })
+                $given = @(Split-TableRow -Row $protected | ForEach-Object { $_.Replace([string] [char] 0, '|') })
+                $givenOf = { param($name) if ($column.ContainsKey($name) -and $column[$name] -lt $given.Count) { $given[$column[$name]] } else { '' } }
+                $work = & $givenOf 'Work'
+                $proposal = & $givenOf 'Proposal'
+                $carried = @('Work', 'Proposal' | Where-Object { $column.ContainsKey($_) } | ForEach-Object { $column[$_] })
+                $others = @(for ($index = 0; $index -lt $given.Count; $index++) {
+                        if ($index -notin $carried) { [regex]::Matches($given[$index], '<!--.*?-->') | ForEach-Object { $_.Value } }
+                    })
+                if ($others.Count -gt 0) { $work = (@($work) + $others | Where-Object { $_ }) -join ' ' }
+            }
 
             $rows.Add([pscustomobject]@{
-                    At = $end; Text = $Line[$end]; Cells = $cells; Kind = $kind; Number = $cells[0]; Work = & $cellOf 'Work'; Proposal = & $cellOf 'Proposal'
+                    At = $end; Text = $Line[$end]; Cells = $cells; Kind = $kind; Number = $cells[0]; Work = $work; Proposal = $proposal
                     Release = & $cellOf 'Release'; ModelTime = & $cellOf 'Model time'; Status = $status
                     State = $(if ($kind -ceq 'item') { Read-ProgressStatus -Status $status } else { $null })
                 })
@@ -4479,9 +4496,6 @@ function Resolve-RoadmapTarget {
     $resolved = Resolve-RepositoryPath -Folder 'docs' -Path $path
     if ($resolved) { "$resolved$fragment" } else { $Target }
 }
-
-# The pattern of an inline link or image outside a code span, with its label and its target, and of a code span.
-$script:InlineLinkPattern = "(?<code>$script:CodeSpanPattern)|(?<image>!?)\[(?<label>[^\[\]]*)\]\((?<target>[^)\s]+)\)"
 
 # The pattern of a link or an image outside a code span, as the link check reads each form, and of a code span: an
 # inline link, its target in angle brackets or bare and an optional title, and a full, a collapsed or a shortcut
@@ -5168,8 +5182,8 @@ function Get-RoadmapItem {
 # becomes its Work details block's References. The work becomes Work details, each block under its anchor; outstanding
 # work takes the next numbers, a gap with a dependency under Blocked; Proposed's ideas become its table's rows; Needs a
 # decision's What it affects becomes Affects and Deferred's Reconsider when Revisit when; each rejected proposal that
-# links a decision goes, and the sections take the template's order. A row with no place in the form stays in the
-# progress table for the session, on the worklist, as does a rejected proposal that links no decision.
+# links an entry of the repository's decision record goes, and the sections take the template's order. A row with no
+# place in the form stays in the progress table for the session, on the worklist, as does any other rejected proposal.
 function ConvertTo-RoadmapForm {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
 
@@ -5186,6 +5200,15 @@ function ConvertTo-RoadmapForm {
     $part = Get-RecordPart -Masked $masked
     $changelog = [string[]] @(if ($Context.Record.Contains('CHANGELOG.md')) { $Context.Record['CHANGELOG.md'] })
     $released = @(Get-ReleasedWork -Roadmap $Line -Changelog $changelog)
+
+    # The roadmap's links in every form the link check reads, a reference link's from its definitions: a text that
+    # holds one is linked as it is, and a heading takes their labels.
+    $definitions = Read-LinkDefinition -Line $Line
+    $hasLink = { param([string] $text) @([regex]::Matches($text, $script:RoadmapLinkPattern) | Where-Object { Resolve-LinkMatch -Match $_ -Definition $definitions }).Count -gt 0 }
+    $labelsOf = {
+        param([string] $text)
+        $text -replace $script:RoadmapLinkPattern, { $link = Resolve-LinkMatch -Match $_ -Definition $definitions; if ($link) { $link.Label } else { $_.Value } }
+    }
 
     # Each section with its lines, an explicit id on the lines before a heading moved to the section it marks.
     $sections = [System.Collections.Generic.List[object]]::new()
@@ -5284,7 +5307,7 @@ function ConvertTo-RoadmapForm {
 
             # A row whose Work details block is there, or made for its proposal, links its title to it.
             $hasBlock = $details.ContainsKey($row.Number) -or $row.Proposal
-            $work = if ($hasBlock -and -not $row.Work.Contains('](')) { "[$($row.Work)](#work-$($row.Number))" } else { $row.Work }
+            $work = if ($hasBlock -and -not (& $hasLink $row.Work)) { "[$($row.Work)](#work-$($row.Number))" } else { $row.Work }
             if ($row.Proposal) { $references.Add([pscustomobject]@{ Number = $row.Number; Work = $row.Work; Text = ''; Proposal = $row.Proposal }) }
 
             $measured = if ("$($row.ModelTime)".Trim() -cmatch $script:KeptTimePattern) { $row.ModelTime.Trim() } else { '' }
@@ -5341,7 +5364,7 @@ function ConvertTo-RoadmapForm {
                 # What closes a blocked gap has no column in Blocked, so its Work details block keeps it for the session.
                 $gap = & $cellOf $cells 'Gap'
                 $closes = & $cellOf $cells 'What closes it'
-                $title = if ($closes -and -not $gap.Contains('](')) { "[$gap](#work-$highest)" } else { $gap }
+                $title = if ($closes -and -not (& $hasLink $gap)) { "[$gap](#work-$highest)" } else { $gap }
                 $rows['Blocked'].Add((& $rowOf 'Blocked' @("$highest", $title, '—', 'Outstanding', $dependency)))
                 if ($closes) { $references.Add([pscustomobject]@{ Number = "$highest"; Work = $gap; Text = $closes; Proposal = '' }) }
             }
@@ -5460,7 +5483,7 @@ function ConvertTo-RoadmapForm {
                 $content = @(for ($at = 1; $at -lt $workDetails.Lines.Count; $at++) { if ($workDetails.Lines[$at].Trim()) { $at } })
                 if ($content.Count -eq 1 -and $workDetails.Lines[$content[0]] -match $script:NonePattern) { $workDetails.Lines.RemoveAt($content[0]) }
                 while ($workDetails.Lines.Count -gt 1 -and -not $workDetails.Lines[$workDetails.Lines.Count - 1].Trim()) { $workDetails.Lines.RemoveAt($workDetails.Lines.Count - 1) }
-                $title = $reference.Work -replace $script:InlineLinkPattern, { if ($_.Groups['code'].Success) { $_.Value } else { $_.Groups['label'].Value } }
+                $title = & $labelsOf $reference.Work
                 $workDetails.Lines.AddRange([string[]] (@('', "### $($reference.Number). $title") + @(foreach ($paragraph in $body) { '', $paragraph })))
             }
 
@@ -6062,15 +6085,16 @@ function Convert-RecordForm {
       approval, Implementing or Verifying to In progress, at that stage; Next to Next; Later to Outstanding work; one
       blocked to Blocked, paused at its stage, Next or Outstanding; and one of Unknown status to Blocked, paused at
       Unknown. A row's estimate goes, an on dev row's too, since the form keeps the measured time alone. Each cell the
-      template adds stays empty for the session. A section the form gives that no row reaches holds *None.* alone.
-      A row's proposal becomes the References of its Work details block, made where it has none, and its title links
-      the block; the worklist names a proposal given as Unknown. The work becomes Work details, each block under its
-      anchor, and a None that is the section's whole content goes once it holds a block. Each outstanding gap takes
-      the next number past every number the roadmap's table rows and its blocks' headings give, outside code and
-      comments, and the changelog's Work tables, one with a dependency under Blocked. Proposed's ideas become its
-      table's rows; What it affects becomes Affects and Reconsider when Revisit when; each rejected proposal that
-      links an entry of the repository's own decision record goes, and one that links another repository's stays; and
-      the sections take the template's order.
+      template adds stays empty for the session, and a row's comments within its line move with it, a comment outside
+      its Work and its Proposal to its Work's end. A section the form gives that no row reaches holds *None.* alone.
+      A row's proposal becomes the References of its Work details block, made where it has none, and its title, where
+      it holds no link, links the block, which a link's label titles; the worklist names a proposal given as Unknown.
+      The work becomes Work details, each block under its anchor, and a None that is the section's whole content goes
+      once it holds a block. Each outstanding gap takes the next number past every number the roadmap's table rows
+      and its blocks' headings give, outside code and comments, and the changelog's Work tables, one with a dependency
+      under Blocked. Proposed's ideas become its table's rows; What it affects becomes Affects and Reconsider when
+      Revisit when; each rejected proposal that links an entry of the repository's own decision record goes, and any
+      other stays; and the sections take the template's order.
     - each released row moves to its release's changelog entry, as a Work section after the entry's categories:
       its number, its work without its link to the entry, its proposal and its model time, its links pointed from the
       root, in the order of their numbers, and the release's total row, as the roadmap gives it or the sum of its

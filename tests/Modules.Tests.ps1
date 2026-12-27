@@ -11078,6 +11078,35 @@ Import-Module '$manifest' -Force
         if (($notes -join ' | ') -cne 'docs/roadmap.md:9 keeps a rejected proposal that links no decision, for the session to record in the decision record | docs/roadmap.md:10 keeps a rejected proposal that links no decision, for the session to record in the decision record | docs/roadmap.md:11 keeps a rejected proposal that links no decision, for the session to record in the decision record') { "the notes were: $($notes -join ' | ')" }
     }
 
+    'Convert-RecordForm carries a row''s comments with it, to its section and to its release''s Work table, and titles a block by a reference link''s label' = {
+        $directory = Join-Path $scratch 'record-convert-comments'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md)', '', '## `1.1.0`', '', '*Unreleased*', '', '### Added features', '', '- **A list** is new.', '',
+        '## `1.0.0`', '', '*November 1, 2026*', '', '### Added features', '', '- **A form** is new.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', 'Work goes on.', '', '## Progress', '',
+        '| # | Work | Proposal | Release | Model time | Status |', '| --- | --- | --- | --- | --- | --- |',
+        '| 1 | A form <!-- the first --> | | `1.0.0` | 1.0 h | ☑ Released |',
+        '| 2 | [A list][list] | [The list design](proposals/list-design.md) | `1.1.0` | ~1 h | ☐ Next |',
+        '| 3 | A tab <!-- from the old list --> | | `1.1.0` | ~1 h | ☐ Next |',
+        '| 4 | A menu | | — | ~1 h | ☐ Later <!-- once the tab lands --> |', '',
+        '[list]: https://example.com/list'
+
+        $failures = @()
+        $null = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $changelog = [System.IO.File]::ReadAllText((Join-Path $directory 'CHANGELOG.md'))
+        $roadmap = [System.IO.File]::ReadAllText((Join-Path $directory 'docs/roadmap.md'))
+        $expectedChangelog = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.1.0`', '', '*Unreleased*', '', '### Added features', '', '- **A list** is new.', '', '## `1.0.0`', '', '*November 1, 2026*', '',
+        '### Added features', '', '- **A form** is new.', '', '### Work', '', '| # | Work | Proposal | Model time |', '| ---: | --- | --- | ---: |', '| 1 | A form <!-- the first --> | | 1.0 h |', '| | **Total** | | **1.0 h** |'
+        $expectedRoadmap = '# Roadmap', '', '## Progress', '', '**Current focus** Work goes on.', '', '[list]: https://example.com/list', '', '### In progress', '', '*None.*', '', '### Next', '', '| # | Work | Target | Expected outcome |', '| ---: | --- | --- | --- |',
+        '| 2 | [A list][list] | `1.1.0` | |', '| 3 | A tab <!-- from the old list --> | `1.1.0` | |', '', '### Blocked', '', '*None.*', '', '## On dev', '', '*None.*', '', '## Outstanding work', '', '| # | Work | Area | Expected outcome |',
+        '| ---: | --- | --- | --- |', '| 4 | A menu <!-- once the tab lands --> | | |', '', '## Work details', '', '<a id="work-2"></a>', '', '### 2. A list', '', '**References** [The list design](proposals/list-design.md)'
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if ($changelog -cne ($expectedChangelog -join "`n")) { "the changelog was converted to: $($changelog -replace "`n", ' | ')" }
+        if ($roadmap -cne ($expectedRoadmap -join "`n")) { "the roadmap was converted to: $($roadmap -replace "`n", ' | ')" }
+    }
+
     'Convert-RecordForm keeps a Rejected proposals section whose text lists no proposal, and names it for the session' = {
         $directory = Join-Path $scratch 'record-convert-rejected-unknown'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
