@@ -2063,7 +2063,8 @@ function Read-ChangelogWork {
 # What's wrong with a Work details block's fields, from its lines, as the label given names it, and the lines of its
 # References, from its label to the block's end: each field among Goal, Scope, Done when and References, in that order,
 # each once and its label without a colon, Done when over its list of observable results, no text before the first
-# field, a project's own subsection only after Scope, and each field required given.
+# field, a project's own subsection or table only after Scope, or after the block's last field where it gives no
+# Scope, and each field required given.
 function Read-WorkDetailField {
     param(
         [Parameter(Mandatory)] [string] $Label,
@@ -2079,6 +2080,7 @@ function Read-WorkDetailField {
     $current = ''
     $isListWanted = $false
     $previousBlank = $true
+    $ownParts = [System.Collections.Generic.List[object]]::new()
 
     foreach ($text in $Line) {
         if (-not $text.Trim() -or $text -match $script:IdsAlonePattern) {
@@ -2137,9 +2139,11 @@ function Read-WorkDetailField {
         if (-not $current -and $isStart) {
             $problems.Add("$Label gives text before its fields: $(Get-LineQuote -Text $text)")
         }
-        elseif ($isStart -and $text -match '^#{4,6}\s' -and $given -cnotcontains 'Scope') {
-            $problems.Add("$Label gives the subsection '$(Get-LineQuote -Text $text.Trim())' before Scope, where a project's own " +
-                "subsections and tables follow Scope")
+        elseif ($isStart -and $text -match '^(?:#{4,6}\s|\s*\|)') {
+            # A project's own subsection or table, and the fields given before it, placed once the block's fields are known.
+            $kind = if ($text -match '^#') { 'subsection' } else { 'table' }
+            $isAfterScope = $given -ccontains 'Scope'
+            $ownParts.Add([pscustomobject]@{ Kind = $kind; Text = $text.Trim(); Before = $given.Count; IsAfterScope = $isAfterScope })
         }
 
         if ($current -ceq 'References') {
@@ -2149,6 +2153,18 @@ function Read-WorkDetailField {
 
     if ($isListWanted) {
         $problems.Add("$Label gives Done when without its list of observable results")
+    }
+
+    foreach ($part in $ownParts) {
+        $quote = Get-LineQuote -Text $part.Text
+
+        if ($given -ccontains 'Scope' -and -not $part.IsAfterScope) {
+            $problems.Add("$Label gives the $($part.Kind) '$quote' before Scope, where a project's own subsections and tables follow Scope")
+        }
+        elseif ($given -cnotcontains 'Scope' -and $part.Before -lt $given.Count) {
+            $problems.Add("$Label gives the $($part.Kind) '$quote' before its last field, $($given[-1]), where a project's own " +
+                "subsections and tables follow it in a block that gives no Scope")
+        }
     }
 
     foreach ($field in $Required | Where-Object { $given -cnotcontains $_ }) {
@@ -2747,11 +2763,12 @@ function Test-DocumentStandard {
         <a id="work-<number>"></a> and "### <number>. <title>", its row's number and title, the text of the title's
         link to the block where it gives one. It gives its fields among Goal, Scope, Done when, over its list of
         observable results, and References, in that order, each once and its label without a colon, with no text
-        before them and a project's own subsection only after Scope. An open item's block gives Goal, Scope and Done
-        when.
+        before them. A project's own subsection or table follows Scope, or the block's last field where it gives no
+        Scope. An open item's block gives Goal, Scope and Done when.
       - A link of an active item's row or of its block's References, from the References label to the block's end,
         into docs/proposals names a proposal, never a folder that holds them. A link into the repository at a commit
-        or a release's tag holds the proposal as it was there, and is valid wherever it points.
+        or a release's tag reads as a relative link where the working tree holds its path, and is valid wherever it
+        points where the tree no longer holds it.
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change. An entry's Work is no category. Each Work table's
@@ -2820,9 +2837,9 @@ function Test-DocumentStandard {
     link of docs/roadmap.md or of a changelog entry's Work table; and the proposal an item's row or its Work details
     References link, where its item is in progress at the stage Implementing or Verifying, blocked paused at either,
     or on dev, and the proposal a released item's Proposal links, to a decision that links it. A link at a commit or a
-    release's tag names no proposal of docs/proposals. A proposal is a document directly
-    in docs/proposals or its rejected folder, or a folder of several files there, which a link to any of them counts
-    for. A document's folder is never read as its approval.
+    release's tag names the proposal the working tree holds at its path, and none where the tree no longer holds it. A
+    proposal is a document directly in docs/proposals or its rejected folder, or a folder of several files there,
+    which a link to any of them counts for. A document's folder is never read as its approval.
 
     It gives the advisory findings apart too, where a reader may struggle, which fail nothing:
 
@@ -3046,17 +3063,18 @@ function Test-DocumentStandard {
     }
     # The proposals the links of the lines given name, where each link a relative one of which points into
     # docs/proposals, its target resolved from the folder of the document given, and the problems of a link elsewhere.
-    # A reference definition given resolves a link and is no link of its own, and a link at a fixed ref is valid
-    # wherever it points.
+    # A reference definition given resolves a link and is no link of its own. A link at a fixed ref names what the
+    # working tree holds at its path, as a relative link does, and is valid wherever it points where the tree no longer
+    # holds that path.
     $proposalsOf = {
         param([string[]] $Text, [string[]] $Definitions, [string] $Folder, [string] $Owner, [switch] $AnyLink)
 
         $count = @($Text).Count
 
         foreach ($link in @(Get-MarkdownLink -Line (@($Text) + @($Definitions)) | Where-Object { $_.Line -lt $count -and -not $_.Image })) {
-            if (& $isAtFixedRef $link.Target) { continue }
             $path = & $targetOf $link.Target $Folder
             if (-not $path) { continue }
+            if ((& $isAtFixedRef $link.Target) -and -not (Test-Path -LiteralPath $path)) { continue }
             $path = $path.TrimEnd('\', '/')
 
             if ($path -ieq $proposalsPath) {
@@ -3128,6 +3146,8 @@ function Test-DocumentStandard {
                 "Blocked, in that order, each under its third-level heading")
         }
 
+        $definitions = @(& $linesOf 'docs/roadmap.md' | Where-Object { $_ -match '^ {0,3}\[[^\]]+\]:' })
+
         foreach ($title in $roadmap.Tables.Keys) {
             $columns = @($script:RoadmapTable[$title])
             $table = $roadmap.Tables[$title]
@@ -3160,7 +3180,8 @@ function Test-DocumentStandard {
                     else {
                         & $addNumber $first "docs/roadmap.md's $title"
 
-                        $toBlocks = @(Get-MarkdownLink -Line @(& $cellAt 1) | Where-Object { $_.Target -cmatch '^#work-[0-9]+$' })
+                        $toBlocks = @(Get-MarkdownLink -Line (@(& $cellAt 1) + $definitions) |
+                                Where-Object { $_.Line -eq 0 -and $_.Target -cmatch '^#work-[0-9]+$' })
 
                         foreach ($link in $toBlocks) {
                             if ((ConvertTo-ItemNumber -Text $link.Target.Substring(6)) -cne (ConvertTo-ItemNumber -Text $first)) {
@@ -3220,7 +3241,6 @@ function Test-DocumentStandard {
 
         # Each Work details block, of an item still on the roadmap, under its anchor, its row's number and title, with
         # its fields, and the proposals its References link.
-        $definitions = @(& $linesOf 'docs/roadmap.md' | Where-Object { $_ -match '^ {0,3}\[[^\]]+\]:' })
         $blocked = [System.Collections.Generic.HashSet[string]]::new()
         $blockNamed = @{}
 

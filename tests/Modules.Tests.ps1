@@ -10270,7 +10270,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         )
 
         if ((@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
-        if (@($result.Unrecorded).Count -ne 1) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where a rejected proposal is decided, docs/decisions.md is gone, and References at a commit name no proposal: $(@($result.Unrecorded) -join ' | ')" }
+        if (@($result.Unrecorded).Count -ne 2) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where a rejected proposal and the proposal References link at a commit are decided and docs/decisions.md is gone: $(@($result.Unrecorded) -join ' | ')" }
 
         & $write 'CHANGELOG.md' '# Changelog', '', 'Nothing is released yet.'
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
@@ -10368,19 +10368,23 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
         # Each departure of a block's fields and of a row's cells, and a wrong-form total row.
         & $write 'CHANGELOG.md' (& $changelogOf -Total '| | **Total** | | 2.0 h |')
-        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Designing | Design it. |', '| 6 | F | — | Designing | Go. | Extra |', '| | G | — | Designing | Go. |', '| 7 | [H](#work-9) | — | Designing | Go. |' -Next '| 8 | [I](#work-8) | — | It works. |', '| 9 | [J](#work-9) | — | It works. |' -Details (
+        & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Designing | Design it. |', '| 6 | F | — | Designing | Go. | Extra |', '| | G | — | Designing | Go. |', '| 7 | [H](#work-9) | — | Designing | Go. |' -Next '| 8 | [I](#work-8) | — | It works. |', '| 9 | [J](#work-9) | — | It works. |', '| 10 | [K][other] | — | It works. |' -OnDev '| 2 | [B](#work-2) | `1.1.0` | 1.0 h |', '| 11 | [L](#work-11) | `1.1.0` | 1.0 h |' -Details (
                 @(& $block 3 'C' '**Goal:** It works.', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
                 @('<a name="work-8"></a>', '', '### 8. I', '', '**Goal** It works.', '', '#### Notes', '', 'A note.', '', '**Scope** It changes.', '', '**Done when** it passes.', '', '- It passes.', '') +
-                @(& $open 9 'J')))
+                @(& $block 9 'J' '**Goal** It works.', '', '| Part | Owner |', '| --- | --- |', '| A | B |', '', '**Scope** It changes.', '', '**Done when**', '', '- It passes.') +
+                @(& $block 2 'B' '**References** —', '', '#### Notes', '', 'A note.') + @(& $block 11 'L' '**Goal** It works.', '', '#### Notes', '', '**References** —') + @('[other]: #work-9')))
         $result = & $check
         $expected = @(
             'docs/roadmap.md''s In progress gives item 6 a row of 6 cells, where its table has 5 columns'
             'docs/roadmap.md''s In progress has a row with no number, ''G | — | Designing | Go.'', where each row gives its item''s number'
             'docs/roadmap.md''s In progress gives item 7 a link to #work-9, where an item''s title links its own block, #work-7'
+            'docs/roadmap.md''s Next gives item 10 a link to #work-9, where an item''s title links its own block, #work-10'
             'docs/roadmap.md''s Work details block of item 3 writes the label of Goal as ''**Goal:**'', where it''s **Goal**, without a colon'
             'docs/roadmap.md''s Work details block of item 8 opens with the anchor ''<a name="work-8"></a>'', where it opens with <a id="work-8"></a>'
-            'docs/roadmap.md''s Work details block of item 8 gives the subsection ''#### Notes'' before Scope, where a project''s own subsections and tables follow Scope'
             'docs/roadmap.md''s Work details block of item 8 gives text after Done when, where a list of observable results follows it: Done when it passes.'
+            'docs/roadmap.md''s Work details block of item 8 gives the subsection ''#### Notes'' before Scope, where a project''s own subsections and tables follow Scope'
+            'docs/roadmap.md''s Work details block of item 9 gives the table ''| Part | Owner |'' before Scope, where a project''s own subsections and tables follow Scope'
+            'docs/roadmap.md''s Work details block of item 11 gives the subsection ''#### Notes'' before its last field, References, where a project''s own subsections and tables follow it in a block that gives no Scope'
         )
 
         if (@(& $problemsOf $result) -join "`n" -cne ($expected -join "`n")) { "the departures named were: $(@(& $problemsOf $result) -join ' | ')" }
@@ -10388,15 +10392,16 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 
         if (@($result.Problems) -cnotcontains $wrongTotal) { "the wrong-form total row gave: $(@($result.Problems) -join ' | ')" }
 
-        # A row and References at a fixed ref link wherever the ref held the proposal, and an item paused at Designing
-        # needs no link.
+        # A link at a fixed ref names the proposal the working tree holds at its path, and is valid wherever it points
+        # where the tree no longer holds it. An item paused at Designing needs no link.
         & $write 'CHANGELOG.md' (& $changelogOf -Rows '| 1 | A | [The old design](https://github.com/sample-org/sample/blob/v1.0.0-rc.6/docs/accepted/old-design.md) | 2.0 h |')
         & $write 'docs/roadmap.md' (& $roadmapOf -InProgress '| 3 | [C](#work-3) | `1.1.0` | Implementing | Land it. |' -Blocked '| 6 | F | — | Designing | Its design is approved. |' -Details (
-                & $open 3 'C' '**References** [The first design](https://github.com/sample-org/sample/blob/0123abc/docs/proposals/first-design.md)'))
+                & $open 3 'C' '**References** [The first design](https://github.com/sample-org/sample/blob/0123abc/docs/proposals/first-design.md) · [the gone design](https://github.com/sample-org/sample/blob/0123abc/docs/proposals/gone-design.md)'))
         $result = & $check
+        $named = @($result.Unrecorded | Where-Object { $_ -clike '*is the proposal of*' })
 
         if (@(& $problemsOf $result).Count -gt 0) { "the links at a fixed ref gave: $(@(& $problemsOf $result) -join ' | ')" }
-        if (@($result.Unrecorded | Where-Object { $_ -clike '*first-design.md is the proposal*' }).Count -gt 0) { "a References link at a commit named a proposal of docs/proposals: $(@($result.Unrecorded) -join ' | ')" }
+        if (($named -join "`n") -cne 'docs/proposals/first-design.md is the proposal of docs/roadmap.md''s item 3, at the stage Implementing, and no decision in docs/decisions.md links it') { "the proposals References link at a commit named were: $($named -join ' | ')" }
         if (@($result.Findings | Where-Object { $_ -clike '*item 6, F, links no design*' }).Count -gt 0) { "an item paused at Designing gave: $(@($result.Findings) -join ' | ')" }
 
         # A number of any size, in the order of the numbers.
