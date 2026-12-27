@@ -155,13 +155,13 @@ A link from outside the repository names a release or a commit, so it keeps work
 
 **The five records take the form their templates give them, every entry included,** a published one too:
 `README.md`, `CHANGELOG.md`, `docs/decisions.md`, `docs/requests.md` and `docs/roadmap.md`, as
-[the record form design](proposals/record-form-design.md) sets out. A record kept in another form is converted as the
-project takes `1.0.0-rc.7`, in a commit of its own before its take. The tooling's `Convert-RecordForm` makes the
+[the record form design](proposals/record-form-design.md) sets out. A record kept in another form is converted in the
+commit that takes `1.0.0-rc.7`. The tooling's `Convert-RecordForm` makes the
 mechanical part of the change, layout and labels alone, verifies that every entry's words stay and returns what's
 left for the session's hand.
 
 **Every proposal sits in `docs/proposals/`, and the roadmap takes [its sections](#the-roadmap), from `1.0.0-rc.7`
-on.** A project makes both changes in the same commit before its take. `Convert-RecordForm` moves each proposal of
+on.** A project makes both changes in the commit that takes `1.0.0-rc.7`. `Convert-RecordForm` moves each proposal of
 `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/`, with every link to them.
 It moves each roadmap row to the section its status gives, each released row to its changelog entry's Work table,
 and each explanation to Work details, as

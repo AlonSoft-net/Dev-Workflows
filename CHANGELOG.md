@@ -23,19 +23,17 @@
   `- **Why:** Not recorded.`, as [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
   - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
     pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
-    project's line. The take makes the conversion in a commit of its own, `docs: take the records' template form`,
-    with the released command, and lands it with the take's commit through an integration branch, since neither
-    passes the documents check without the other: `Convert-RecordForm -Path . -WhatIf` lists each change,
-    `Convert-RecordForm -Path .` makes them, and the session does each item of the worklist it returns by hand. A
-    project whose root keeps no `VERSION` gives `-Release`, the release its documents check is given, so a link at
-    that release's tag takes a moved record's or proposal's new path. A
-    project whose decisions give a field of their own gives `"records": { "decisionFields": [...] }` in
-    `dev-workflows.json` in its working tree before it runs `Convert-RecordForm`, so the command orders that field
-    after the template's. The key is committed with the take, `build: take Dev-Workflows 1.0.0-rc.7`, since
-    `1.0.0-rc.6` refuses `records`, and the converted records go in the conversion's commit. A copy of the records
-    without an origin names its repository with `-Repository`. `Convert-RecordForm` moves `DECISIONS.md` and
+    project's line. The take's commit, `build: take Dev-Workflows 1.0.0-rc.7`, makes the conversion with the released
+    command, since neither passes the documents check without the other: `Convert-RecordForm -Path . -WhatIf` lists
+    each change, `Convert-RecordForm -Path .` makes them, and the session does each item of the worklist it returns
+    by hand. Where no `VERSION` at the root names the release the project's documents check is given, the project
+    gives that release as `-Release`, so a link at its tag takes a moved record's or proposal's new path. A project
+    whose decisions give a field of their own gives `"records": { "decisionFields": [...] }` in `dev-workflows.json`
+    in its working tree before it runs `Convert-RecordForm`, so the command orders that field after the template's.
+    The key goes in the take's commit, since `1.0.0-rc.6` refuses `records`. A copy of the records without an origin
+    names its repository with `-Repository`. `Convert-RecordForm` moves `DECISIONS.md` and
     `REQUESTS.md` to `docs/decisions.md` and `docs/requests.md` and rewrites every link to them in the repository's
-    documents. A link into the repository at a release's tag other than the one `VERSION` names, or at a commit,
+    documents. A link into the repository at a release's tag other than the release being made, or at a commit,
     keeps the old path the ref holds. The worklist names each such link, and each mention of an old path outside a
     link's target, in a document or in any other text file the repository keeps, which the session points at the new
     path or keeps. A link from another repository to either record at a branch breaks with the move, and the project
@@ -53,7 +51,7 @@
   `docs/proposals/rejected/` that neither the roadmap nor a Work table links, a link into a proposal's own folder
   counting for the folder. A change to an approved proposal is proposed in a document of its own, so the approved
   version stays.
-  - **Migration** — in the conversion's commit, `docs: take the records' template form`, `Convert-RecordForm` moves each
+  - **Migration** — in the take's commit, `Convert-RecordForm` moves each
     proposal of `docs/accepted/` to `docs/proposals/` and of `docs/rejected/` to `docs/proposals/rejected/` whole, a
     file or its own folder, with every link to them. Its worklist names each link at a tag and each mention of an old
     path, as for the records, and each link to or mention of a retired folder, such as a project rule that says where an
@@ -71,7 +69,7 @@
   its On dev rows move to its changelog entry's new Work table, `# · Work · Proposal · Model time` with a total row,
   and a rejected proposal leaves the roadmap for the decision record. The progress table, its statuses, The work and
   Rejected proposals go, and the decision record's navigation line links the roadmap alone.
-  - **Migration** — in the conversion's commit, `docs: take the records' template form`, `Convert-RecordForm` moves
+  - **Migration** — in the take's commit, `Convert-RecordForm` moves
     each progress row to the section its status gives, each released row to its release's Work table with the
     release's total row, The work to Work details and each row's proposals to its References, and removes Rejected
     proposals where each links its decision. A row of *Unknown* status goes under Blocked, paused at *Unknown.* The
