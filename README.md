@@ -292,7 +292,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, the decision record's entries and index, and the five root records' form, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
 | `Convert-RecordForm` | Moves a repository's decision record and record of requests from `DECISIONS.md` and `REQUESTS.md` at the root to `docs/decisions.md` and `docs/requests.md`, rewriting every link to them in its documents, and converts its five records to the form their templates give them, as far as a script can without changing a word, refuses a record whose words would change, and returns the editorial worklist, each departure left by record and line. `-WhatIf` lists each change and writes nothing, and `-Repository` names the repository a copy's `dev-workflows.json` is read for |
-| `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/proposals/readable-records-design.md#measuring-model-time) records it |
+| `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the roadmap's On dev and the changelog's Work tables [record it](docs/proposals/readable-records-design.md#measuring-model-time) |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Watch-Work` | Watches the work in flight on the machine, as the [work watchdog](#the-work-watchdog) sets out, and returns once it holds a stall to tell the calling session, with its report |
@@ -352,8 +352,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   only where a document holds a diagram.
 - **`Test-DocumentStandard` gives the problems, the unrecorded documents and the findings apart.** A proposal its
   records don't trace is unrecorded, for the maintainer to decide, since the check never reads a folder as an
-  approval: a rejected proposal no decision in `docs/decisions.md` links, the proposal of a row in work or done that
-  no decision links, and a proposal outside `docs/proposals/rejected/` the roadmap doesn't link. Either fails
+  approval: a rejected proposal no decision in `docs/decisions.md` links, the proposal of an item being implemented
+  or verified, on dev or released, that no decision links, and a proposal outside `docs/proposals/rejected/` that
+  neither the roadmap nor a changelog's Work table links. Either fails
   `actions/documents`. A finding marks where a reader may struggle, such as a large document with few headings or a
   long explanation, and fails nothing, since whether text reads well is a reviewer's judgment. A decision held as a table's row, a large record without an
   index and a table cell over 400 characters are problems. `actions/documents` and the gate list each one.
@@ -1213,8 +1214,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **Its requests,** those other projects file with it, are recorded in [`docs/requests.md`](docs/requests.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
   [`docs/decisions.md`](docs/decisions.md).
-- **Its roadmap,** where it stands and what comes next, each piece of work with its state and time, the decisions
-  open and the work outstanding, is [`docs/roadmap.md`](docs/roadmap.md).
+- **Its roadmap,** where it stands, the work in progress, next and blocked, what's on dev, the decisions open and the
+  work outstanding, is [`docs/roadmap.md`](docs/roadmap.md). Each release's changelog entry keeps the work it
+  delivered.
 - **Its designs** are in `docs/proposals/`, approved or not, each as `<area>-design.md`, with its
   `<area>-implementation-plan.md` while it's built, as
   [Where each document lives](docs/records.md#where-each-document-lives) sets out.

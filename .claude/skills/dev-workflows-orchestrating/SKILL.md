@@ -181,7 +181,7 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
    Give it the settings the gate's documents check takes, `-Release`, `-PinnedPath` and `-Exclude`, where the
    project's links or its documents' exclusions need them, so the rebased tip's documents are checked as the gate
-   checks them. Then mark the work done in the roadmap, with its model time.
+   checks them. Then move the work's row to the roadmap's On dev, with its model time.
 
    It refuses where a condition fails, and each refusal has its own remedy:
 

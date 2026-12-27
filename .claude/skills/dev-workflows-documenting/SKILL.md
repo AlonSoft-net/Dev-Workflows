@@ -17,7 +17,7 @@ the documents a project keeps and the one standard they're written to. This skil
 | A design | The design | The state of the code, what has been built, what changed since |
 | An implementation plan | The steps, their gates, what landed and where it departed from the design, what's open | The design itself, restated |
 | A catalog | What exists, one line each | Parameters, approach, technical design, anything not started |
-| The roadmap | Where the project stands and what comes next: each piece of agreed work with its state and time, a short explanation of each open one, the open decisions and the gaps | The design, the steps of a plan under way, the detail of work done |
+| The roadmap | Where the project stands and what comes next: each open piece of agreed work in the section its state gives, what's on dev, the open decisions and the outstanding work | The design, the steps of a plan under way, released work |
 | The decision record | Each decision a later session must keep, newest first: what was decided, who decided it, why, what was turned down, and when | The discussion that led to it, the rule or design it changed |
 | The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, a fix nothing relied on |
 | A README | What its project is, what it's useful for, and how to use it | Who consumes it, how it works inside, what may happen |
@@ -176,11 +176,12 @@ who consumes the project, what may or may not happen, internals the reader didn'
 ## Catalogs, the roadmap, the decision record and the changelog
 
 - **A catalog** keeps each entry to its name and one line of what it is, and refers to an entry by name, never by
-  position. A capability joins the catalog when its roadmap row is done.
+  position. A capability joins the catalog when its roadmap item lands.
 - **The roadmap changes in the change that changes what it records:** work agreed, started, blocked, landed or
-  released, a decision opened or taken, work deferred or taken up. A row keeps its number for good. Its explanation
-  under The work is two or three sentences, and leaves when the row is done. Every open decision carries a
-  recommendation. A decision taken moves into the decision record and into the document it changes.
+  released, a decision opened or taken, work deferred or taken up. Each item has one row, which moves as its state
+  changes, and keeps its number for good. A simple item fits its row, and one that needs more links its Work details
+  block, which goes once the item is released. Every open decision carries a recommendation. A decision taken moves
+  into the decision record and into the document it changes.
 - **A decision record's entry is written in the session where the decision is taken,** newest first. It has a heading
   that states the decision, its date and who took it, then why and what was turned down, each in a sentence or two.
   It never retells the discussion. Where the decision changed a rule or a design, the entry links the document that
@@ -223,15 +224,16 @@ sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev
   and a rejected one worth keeping in `docs/proposals/rejected/`. A general document is at the root of `docs/`. A
   design, a plan or a specification is named `<subject>-design.md`, `<subject>-implementation-plan.md` or
   `<subject>-specification.md`. A proposal's place never says its status: the decision that approves or rejects it
-  links it, and the roadmap's Proposal column links it from each row that builds it, once released too.
+  links it, an open item's Work details link it from the roadmap, and a released item's row in its changelog entry's
+  Work table links it.
 - **The README's four links:** Roadmap, Changelog, Decisions and Requests.
-- **The roadmap:** Progress, Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals,
-  each its table or *None*. Progress is a table of # · Work · Proposal · Release · Model time · Status, its Proposal
-  linking each proposal that sets out the row's work, and the roadmap links every proposal that isn't rejected. A
-  status is ☑ Released,
-  ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with *· Blocked* and
-  its condition after work not done. A migration marks a state or a section no record settles *Unknown*. A deferral
-  gives its reason and the trigger that reopens it.
+- **The roadmap:** Progress, Needs a decision, On dev, Outstanding work, Work details, Proposed and Deferred, each
+  its table or *None.* Progress opens with the latest release, what's on dev and the current focus, then its In
+  progress, Next and Blocked tables. Each item has one row, in the section its state gives, numbered for good and
+  ordered by priority. Stage is Designing, Awaiting approval, Implementing or Verifying, and a blocked item names the
+  stage it's paused at and what unblocks it. *Unknown.* is for what a migration's records don't settle. Work deferred
+  for one reason is one row, with its reason and the condition that reopens it. The roadmap links every proposal
+  that isn't rejected, and released work leaves it for its changelog entry's Work table.
 - **The decision record:** each entry states one force, each supersession links both ways, and a large record has
   its index.
 - **The changelog's entry in categories,** in this order, each once: Breaking changes, Security, Added features,

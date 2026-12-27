@@ -349,8 +349,8 @@ branches from `dev` and names for the work it merges.
      the run passed on and the run, and pushes the note with `dev` in one push, so a later candidate
      [counts its reach](verification.md#a-candidate-runs-what-its-change-reaches) from that commit;
    - by anything else, the integration branch is rebased onto it and pushed again, and the run repeats.
-6. The primary session marks the work done in the roadmap in the commit that follows the landing, with its model
-   time.
+6. The primary session moves the work's row to the roadmap's On dev in the commit that follows the landing, with its
+   model time.
 
 A failure in the integration run goes back to the agent whose change it reaches, reproduced in a
 [probe](verification.md#a-failure), and is never studied by running the run again. An open item of an agent's report

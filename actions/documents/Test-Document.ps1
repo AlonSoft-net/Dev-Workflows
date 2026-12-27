@@ -25,8 +25,8 @@ Node.js runs, installed into the root's .sandbox/tools only where a document hol
 The documents are held to the documentation standard too, as Test-DocumentStandard sets out: the
 structure's places and filenames, and the shape of the README's links, the roadmap and the changelog, and the
 decision record's entries and index. A proposal its records don't trace is listed apart, as unrecorded: a rejected
-one no decision links, one a row in work or done links that no decision links, and one outside
-docs/proposals/rejected the roadmap doesn't link.
+one no decision links, one of an item being implemented or verified, on dev or released, that no decision links,
+and one outside docs/proposals/rejected that neither the roadmap nor a changelog's Work table links.
 
 Every problem and every unrecorded document is listed, and any of them fails the check. Each advisory finding, where a
 reader may struggle, is listed after them, and fails nothing.

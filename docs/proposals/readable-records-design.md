@@ -227,12 +227,12 @@ A finished delivery history leaves the active records once everything live in it
 1. List what the history still holds that's live: open tasks, questions, dependencies, enduring rationale and
    requirements.
 2. Give each one a home. Each active phase that has a design gets a plan holding its open tasks verbatim, its
-   objective and its dependencies. A phase with none gives each open task a row of the progress table, with a whole
-   number of its own and an explanation under The work that names the task's old number. A question goes to Needs a
+   objective and its dependencies. A phase with none gives each open task a row in the roadmap's section its state
+   gives, with a whole number of its own and Work details that name the task's old number. A question goes to Needs a
    decision, and rationale and requirements go to a design or a decision.
 3. Verify by script that each open item has exactly one home.
-4. Keep the history's finished items as rows of the progress table, one line each, and link the history at its last
-   commit from the roadmap's header.
+4. Keep the history's finished items as rows of their releases' Work tables in the changelog, one line each, and link
+   the history at its last commit from the changelog.
 5. Re-point the inbound links: a link that cites the history goes to the pinned copy, and one that cites live work
    goes to its new home.
 
@@ -290,19 +290,19 @@ standard, and every caller of `Test-DocumentStandard`.
 
 ### Moving to one roadmap
 
-1. Measure the project's history by release, between its release tags, and write a row for each release, or for each
-   piece of work where the history separates them.
-2. Make each In progress row, and each Next and Later item, a row of the progress table with its explanation under
-   The work.
-3. Make each Awaiting release row a *☑ On dev* row.
-4. Make what Available lists released rows, or move it to the catalog the header links.
-5. Move Needs a decision, Outstanding work, Proposed, Deferred and Rejected proposals as they are.
+1. Measure the project's history by release, between its release tags, and write a row of each released version's
+   Work table in the changelog for each release, or for each piece of work where the history separates them.
+2. Make each In progress row a row of In progress at its stage, each Next item a row of Next, and each Later item a
+   row of Outstanding work, each with Work details where its row isn't enough.
+3. Make each Awaiting release row a row of On dev.
+4. Make what Available lists rows of its releases' Work tables, or move it to the catalog the README links.
+5. Move Needs a decision, Outstanding work, Proposed and Deferred as they are, and leave each rejected proposal to the
+   decision that rejects it.
 6. Move each live item the steps above don't name to its home, wherever the old records keep it: in a section of
-   another name, in prose, or in another document, such as a second roadmap or a history. Done work becomes a
-   released or *☑ On dev* row, open work a row with its explanation under The work or a Deferred item, an open
-   decision a row of Needs a decision, and a request an entry of `docs/requests.md`. A list of what's built goes to the
-   catalog the header links, and a history retires as [Retiring a delivery history](#retiring-a-delivery-history)
-   sets out.
+   another name, in prose, or in another document, such as a second roadmap or a history. Done work becomes a row of
+   a Work table or of On dev, open work a row in the section its state gives or of Deferred, an open decision a row
+   of Needs a decision, and a request an entry of `docs/requests.md`. A list of what's built goes to the catalog the
+   README links, and a history retires as [Retiring a delivery history](#retiring-a-delivery-history) sets out.
 7. Re-point each link to the features status and to each document the roadmap replaces: one that cites its history
    goes to the copy at the last commit that held it, and one that cites live work goes to the roadmap. Then remove
    them.
