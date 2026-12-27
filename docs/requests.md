@@ -7,7 +7,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 39. A decision entry carries a field its project's own rules require
 
-*Planned · `1.0.0-rc.7`*
+*Answered · `1.0.0-rc.7`*
 
 - **Need** — an entry of the decision record can give a field its project's own rules require of it, after the
   template's six, while the documents check holds the rest of the record's form:
@@ -20,6 +20,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Related record** — [its
   decision](decisions.md#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares) sets out the
   plan.
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7): a project declares such fields in `dev-workflows.json`, as
+  `"records": { "decisionFields": [...] }`, and the documents check allows each after Supersedes, as
+  [The decision record](proposals/record-form-design.md#the-decision-record) sets out.
 
 ## 38. The tooling checks every link a project's documents give
 

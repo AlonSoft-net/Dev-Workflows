@@ -246,6 +246,34 @@
   opens with `<`, and cut a definition at its first space. A package's fingerprint reads an inline one at the release's
   tag as version-neutral, as it reads every other link there.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 41 | Requests 17 to 20 | | 0.3 h |
+| 42 | A tip build in two jobs | [Two-job tip builds](docs/proposals/two-job-tip-build-design.md) | 0.4 h |
+| 43 | The lowest runtime a project declares, tested in CI | | 0.3 h |
+| 44 | The pre-test configuration built through NuGet's own implementation | [The pre-test's NuGet configuration](docs/proposals/pre-test-nuget-configuration-design.md) | 0.5 h |
+| 50 | Request 33's watchdog | [The work watchdog](docs/proposals/work-watchdog-design.md) | 0.9 h |
+| 51 | Request 34: CI caches its pinned downloads | [The download cache](docs/proposals/download-cache-design.md) | 0.3 h |
+| 52 | The gate within two minutes | [Fast and full gates](docs/proposals/fast-and-full-gates-design.md) | 3.0 h |
+| 54 | Per-package versioning for every project | [Individual versions for every project](docs/proposals/individual-versions-for-every-project-design.md) and [package versions](docs/proposals/package-versions-design.md) | 2.5 h |
+| 56 | Request 36: a stable package pins another exactly | [Exact dependency pins](docs/proposals/exact-dependency-pins-design.md) and [package versions](docs/proposals/package-versions-design.md) | 0.4 h |
+| 57 | Each known consumer asked what it needs before a candidate | | 0.3 h |
+| 58 | Request 37: work time measured from where the work starts | [Readable records](docs/proposals/readable-records-design.md) | 0.5 h |
+| 59 | Request 38: every link checked through the tooling | | 0.6 h |
+| 60 | A decision record's old shape fails the documents check | [Readable records](docs/proposals/readable-records-design.md) | 0.0 h |
+| 61 | Workflows linted by actionlint | | 0.4 h |
+| 62 | A link's problem names its line | | 0.3 h |
+| 63 | Every project's records in their templates' form | [The record form](docs/proposals/record-form-design.md) | 6.0 h |
+| 64 | Merged branches removed on a retention of their own | [The cleanup](docs/proposals/cleanup-design.md) | 0.2 h |
+| 65 | Every proposal in `docs/proposals/`, traced from its records | [The documentation structure](docs/proposals/documentation-structure-design.md) | 1.6 h |
+| 66 | The roadmap by the work's state | [The readable records design](docs/proposals/readable-records-design.md#the-roadmap) and [the record form](docs/proposals/record-form-design.md#the-roadmap-of-100-rc7) | 4.5 h |
+| 68 | Each gate share on a console of its own, ended with the gate | | 0.7 h |
+| 69 | A forced import that loads every component anew | | 0.6 h |
+| 70 | A candidate's checkout installed in a project | | 0.5 h |
+| | **Total** | | **24.8 h** |
+
 ## `1.0.0-rc.6`
 
 *December 25, 2026*
