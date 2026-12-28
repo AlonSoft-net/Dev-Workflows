@@ -25,6 +25,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A batch's affected set runs beside its integration run, in `1.0.0-rc.9`
+
+*December 28, 2026 · Decided by the maintainer, on [request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run) · Accepted · In force*
+
+- **Decision:** the orchestrator pushes the integration branch as it starts the combined result's affected set on
+  the machine, and cancels the integration run as soon as the machine's run fails. `dev` moves once both pass on the
+  branch's tip. `1.0.0-rc.9` is opened to carry it.
+- **Why:** where the affected set is close to the full gate, the machine's run and the integration run check the
+  same things, and running them one after the other adds the machine's run to every batch's wait: about 40 minutes
+  in the request's case. A failure the machine finds still cancels the CI run before it costs more than the
+  machine's run takes.
+- **Alternatives:** the machine's run before the push, as request 29 set, which spends no CI minutes on a batch the
+  machine fails, at the cost of the wait.
+- **Applies to:** [The integration run](verification.md#the-integration-run) and [Landing several agents'
+  work](agents.md#landing-several-agents-work)
+- **Supersedes:** in part, [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole): the
+  orchestrator's affected set before CI.
+
 ## Dev-Workflows verifies its own changes, and a candidate is released on its own gate
 
 *December 27, 2026 · Decided by the maintainer · Accepted · In force*
@@ -1586,7 +1604,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## `1.0.0-rc.5` takes request 29 whole
 
-*December 23, 2026 · Decided by the maintainer · Accepted · In force*
+*December 23, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 28, 2026, by [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9): the orchestrator's affected set before CI*
 
 - **Decision:** `1.0.0-rc.5` answers
   [request 29](requests.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) whole: each
@@ -5558,6 +5576,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9)
 - [A gate's shares end with the gate's process, and a share the gate stops runs none of its own cleanup](#a-gates-shares-end-with-the-gates-process-and-a-share-the-gate-stops-runs-none-of-its-own-cleanup)
 - [Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`](#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
 - [The gate within two minutes is reached by reducing the gate's total cost, in `1.0.0-rc.7`](#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)

@@ -7,7 +7,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 40. A batch's affected set runs beside its integration run
 
-*Open · Unscheduled*
+*Planned · `1.0.0-rc.9`*
 
 - **Need** — the orchestrator pushes the integration branch as the combined result's affected set starts on the
   machine, rather than once it passes, and cancels the integration run as soon as the machine's run fails. `dev` still
@@ -20,6 +20,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     [Request 17](#17-a-batch-of-fixes-is-proven-in-two-builds) answered that in `1.0.0-rc.7`, as [A fix runs in
     minutes](verification.md#a-fix-runs-in-minutes) sets out.
 - **Current workaround** — the project runs the two at once where its maintainer approves it for a batch.
+- **Related record** — [its decision](decisions.md#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9).
 - **Acceptance** — a release's [integration run](verification.md#the-integration-run), [landing
   steps](agents.md#landing-several-agents-work) and orchestrating skill say so, and the project verifies a batch that
   way.

@@ -22,13 +22,14 @@
 
 | Question | Recommendation | Affects |
 | --- | --- | --- |
-| Should a batch's affected set run beside its integration run, as [request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run) asks? Today the branch is pushed once the machine's run passes. | Yes: push the branch as the machine's run starts, and cancel the integration run when the machine's run fails. `dev` still moves only on CI's pass, and the batch saves the wait for the machine's run. A failure costs the CI minutes spent until the machine finds it. | [The integration run](verification.md#the-integration-run), [Landing several agents' work](agents.md#landing-several-agents-work) and the orchestrating skill |
 | Which items built [the development cycle design](proposals/development-cycle-design.md)? The decisions that link it record work four releases carried, and no changelog entry links it. | Link items 19, 21, 23 and 29, whose releases carried those decisions: the automation in a repository of its own, releasing the commit the consumers tested, one cycle for every project, and the SDK taker's run for each owner. Leave items 26, 27, 31 and 45 without it, since their commits brought the design up to date with work of their own. | The Proposal cells of the changelog's Work rows 19, 21, 23, 26, 27, 29 and 45, and whether row 31's links it too |
 | Does item 53, every project held to the documentation standard, build [the readable records design](proposals/readable-records-design.md)? The changelog's section for its release links the design's compatibility, and the item for its work links the documentation standard alone. | Link it, since the design's compatibility sets out how every project meets the standard in its readable form, which is the item's work. | The Proposal cell of the changelog's Work row 53 |
 
 ## On dev
 
-*None.*
+| # | Change | Target | Model time |
+| ---: | --- | --- | ---: |
+| 73 | [Request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run): a batch's affected set beside its integration run | `1.0.0-rc.9` | 0.4 h |
 
 ## Outstanding work
 

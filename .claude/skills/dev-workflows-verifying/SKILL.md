@@ -31,8 +31,8 @@ the commands that run them.
   previous pass on the same commit, inputs and configuration counts, and so does a broader run that includes every
   fast-gate check. A check's pass on an earlier commit counts too, under the same configuration, where a map of what
   each check reads shows nothing changed since reaches it. On an integration branch, each agent passes its changes'
-  affected set, the orchestrator passes the combined result's affected set on the machine before the one push, and
-  the integration run verifies it in CI. Every commit still builds on its own.
+  affected set, and the orchestrator passes the combined result's affected set on the machine while the integration
+  run verifies it in CI, cancelling that run where the machine's fails. Every commit still builds on its own.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.

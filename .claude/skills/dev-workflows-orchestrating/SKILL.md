@@ -158,22 +158,25 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
    A push to the repository itself moves the branch only by fast-forward, so an agent that finds it moved rebases
    again. The integration branch is never checked out, so every agent can move it.
-3. **Pass the combined result's affected set, then push the integration branch once** every agent's branch is on
-   it. Run the affected set on the machine, counted from the commit the batch started from, and fix its failures
-   there. The agents have finished, so the run holds nothing they need. Push once, since a newer push cancels the run
-   in progress. The integration run builds, tests and checks everything at once: the project's full workflow on the
-   branch, in CI, sharded.
+3. **Push the integration branch, and pass the combined result's affected set beside its run,** once every
+   agent's branch is on it. The integration run builds, tests and checks everything at once: the project's full
+   workflow on the branch, in CI, sharded. Meanwhile run the affected set on the machine, counted from the commit the
+   batch started from. The agents have finished, so the machine's run holds nothing they need. Where the affected set
+   fails, cancel the integration run at once, fix the failures, and start both again on the fixed tip. Push each tip
+   once, since a newer push cancels the run in progress.
 
    ```powershell
-   Invoke-AffectedSet -Base <the commit the batch started from>
    git push origin integration/preview-28
+   Invoke-AffectedSet -Base <the commit the batch started from>
+   # Where the affected set fails:
+   gh run cancel (gh run list --branch integration/preview-28 --workflow full.yml --limit 1 --json databaseId --jq '.[0].databaseId')
    ```
 
-4. **Land it** once that run passes. The command reads from CI the passing run of the full workflow on the branch's
-   tip, fast-forwards the remote's `dev` to that commit, and the local `dev` with it where nothing local is lost, and
-   removes the branch. Where `dev` gained only roadmap commits meanwhile, it rebases the branch onto `dev` in a
-   worktree of its own, and lands the rebased tip once its tree differs from the passed one in the roadmap alone and
-   its documents pass the links' and the standard's checks there:
+4. **Land it** once that run and the affected set pass. The command reads from CI the passing run of the full workflow
+   on the branch's tip, fast-forwards the remote's `dev` to that commit, and the local `dev` with it where nothing local
+   is lost, and removes the branch. Where `dev` gained only roadmap commits meanwhile, it rebases the branch onto `dev`
+   in a worktree of its own, and lands the rebased tip once its tree differs from the passed one in the roadmap alone
+   and its documents pass the links' and the standard's checks there:
 
    ```powershell
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
