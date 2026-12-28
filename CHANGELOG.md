@@ -4,7 +4,7 @@
 
 ## `1.0.0-rc.9`
 
-*Unreleased*
+*December 28, 2026*
 
 ### Changed behavior
 
