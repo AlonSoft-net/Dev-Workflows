@@ -4,13 +4,13 @@
 
 **Latest release** [`1.0.0-rc.9`](../CHANGELOG.md#100-rc9) · **[On dev](#on-dev)** —
 
-**Current focus** Trace the Linux checks' stack overflow to the host it crashes on.
+**Current focus** Trace the Linux checks' bare stack overflow to the host it crashes on.
 
 ### In progress
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
-| 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run that crashes, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394) |
+| 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
 
 ### Next
 
@@ -29,7 +29,9 @@
 
 ## On dev
 
-*None.*
+| # | Change | Target | Model time |
+| ---: | --- | --- | ---: |
+| 75 | [A share that fails beside the .NET runtime's bare stack overflow alone runs once more](decisions.md#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more) | — | 0.2 h |
 
 ## Outstanding work
 

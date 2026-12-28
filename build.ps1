@@ -225,7 +225,7 @@ foreach ($name in $order) {
             # its group too, even where it's the part's one share.
             $patterns = @($(if ($_.Case.Count -gt 0) { $_.Case } else { $_.Except }) | ForEach-Object { "'$_'" }) -join ', '
             $where = if ($_.Group) { " for the $($_.Group) group's share of $patterns" } elseif ($planned.Count -eq 1) { '' } elseif ($_.Case.Count -gt 0) { " for the share of $patterns" } else { " for the share without $patterns" }
-            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; StartedAt = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false }
+            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; StartedAt = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false; Crashed = $null; FirstRun = $null }
         })
 }
 
@@ -330,6 +330,12 @@ function Start-GateShare {
     $Share.OutputStream = [System.IO.FileStream]::new($Share.OutputFile, 'Create', 'Write', 'ReadWrite', 1)
     $Share.ErrorsStream = [System.IO.FileStream]::new($Share.ErrorsFile, 'Create', 'Write', 'ReadWrite', 1)
 
+    # A share that runs once more lets its first run's process go.
+    if ($Share.Process) {
+        $Share.Process.Dispose()
+        $Share.Process = $null
+    }
+
     try {
         $Share.Process = [System.Diagnostics.Process]::Start($info)
     }
@@ -341,7 +347,8 @@ function Start-GateShare {
 
     # Its time runs to its process's exit time, both in UTC, so a share that ends while the gate's own thread is busy, as
     # in the documents' check, is timed to its end.
-    $Share.StartedAt = [DateTime]::UtcNow
+    # A share that runs once more keeps its first start, so its time holds both runs.
+    if ($null -eq $Share.StartedAt) { $Share.StartedAt = [DateTime]::UtcNow }
     $Share.Output = $Share.Process.StandardOutput.BaseStream.CopyToAsync($Share.OutputStream)
     $Share.Errors = $Share.Process.StandardError.BaseStream.CopyToAsync($Share.ErrorsStream)
     $Share.Exited = $Share.Process.WaitForExitAsync()
@@ -388,6 +395,72 @@ function Write-ShareText {
     }
 }
 
+# The problems a share's result holds, or, where it gave none or gave one that can't be read, why, in Fault.
+function Read-ShareResult {
+    param([Parameter(Mandatory)] [object] $Share)
+
+    if (-not [System.IO.File]::Exists($Share.Result)) {
+        return [pscustomobject]@{ Problems = $null; Fault = "ended with exit code $($Share.Process.ExitCode) and gave no result." }
+    }
+
+    $json = [System.IO.File]::ReadAllText($Share.Result)
+
+    if ([string]::IsNullOrWhiteSpace($json)) {
+        return [pscustomobject]@{ Problems = $null; Fault = "ended with exit code $($Share.Process.ExitCode) and gave an empty result, $($Share.Result)." }
+    }
+
+    try {
+        [pscustomobject]@{ Problems = @(ConvertFrom-Json -InputObject $json -ErrorAction Stop); Fault = $null }
+    }
+    catch {
+        [pscustomobject]@{ Problems = $null; Fault = "ended with exit code $($Share.Process.ExitCode) and gave a result that can't be read, $($Share.Result): $($_.Exception.Message)" }
+    }
+}
+
+# The lines of a text that are, or end with, the .NET runtime's bare "Stack overflow.": no frame follows them, as the
+# frames it repeated follow an overflow in managed code.
+function Select-BareOverflow {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $lines = @($Text -split '\r?\n')
+
+    for ($index = 0; $index -lt $lines.Count; $index++) {
+        $framed = $index + 1 -lt $lines.Count -and $lines[$index + 1] -match '^(\s*Repeat(ed)? \d+ times:|\s+at )'
+
+        if ($lines[$index].TrimEnd() -match '(^\s*|: )Stack overflow\.$' -and -not $framed) {
+            $lines[$index].Trim()
+        }
+    }
+}
+
+# The lines that show a share failed beside the .NET runtime's bare stack overflow alone, as docs/verification.md's
+# "The .NET runtime's bare stack overflow" sets out: its own, where it gave no result and no case failed before the
+# crash, or its problems', where each one shows it. A share that passed, or found a problem of another kind, gives none.
+function Get-RuntimeCrash {
+    param([Parameter(Mandatory)] [object] $Share)
+
+    $result = Read-ShareResult -Share $Share
+
+    if ($null -eq $result.Problems) {
+        # A case that failed before the crash, which its line in the share's output names, fails the share at once.
+        $text = Read-ShareText -Share $Share
+
+        if ($text -notmatch '(?m)^  FAIL ') {
+            Select-BareOverflow -Text $text
+        }
+    }
+    elseif ($result.Problems.Count -gt 0 -and @($result.Problems | Where-Object { @(Select-BareOverflow -Text "$_").Count -eq 0 }).Count -eq 0) {
+        foreach ($problem in $result.Problems) { Select-BareOverflow -Text "$problem" }
+    }
+}
+
+# Names a share that runs once more after the .NET runtime's bare stack overflow, with the lines that showed it.
+function Get-RerunNotice {
+    param([Parameter(Mandatory)] [object] $Share, [switch] $Waiting)
+
+    "The $($Share.Part) part's PowerShell$($Share.Label) $(if ($Waiting) { 'was waiting to run' } else { 'ran' }) once more, after the .NET runtime's bare stack overflow in its first run: $($Share.Crashed -join ' | ')"
+}
+
 # Starts shares while fewer than $partsAtOnce run.
 function Start-WaitingShare {
     while ($waiting.Count -gt 0 -and $running.Count -lt $partsAtOnce) {
@@ -404,21 +477,39 @@ function Write-GatePart {
     $found = [System.Collections.Generic.List[string]]::new()
 
     foreach ($share in $shares[$Name]) {
+        # A share that ran once more gives its first run's output too, so nothing that run found is lost.
+        if ($share.Crashed) {
+            if ($share.FirstRun) {
+                foreach ($line in $share.FirstRun -split '\r?\n') {
+                    Write-Host $line
+                }
+            }
+
+            Write-Host (Get-RerunNotice -Share $share)
+
+            # In GitHub Actions, it's a warning in the run's summary too, so a run that passed after it is found.
+            if ($env:GITHUB_ACTIONS -eq 'true') {
+                Write-Host "::warning title=The .NET runtime's bare stack overflow::$((Get-RerunNotice -Share $share).Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A'))"
+            }
+        }
+
         Write-ShareText -Share $share
 
         if ($share.Held) {
             $found.Add("The $Name part's PowerShell$($share.Label) ended, and a process its cases started still held its output open $($outputGrace.TotalSeconds) s later.")
         }
 
-        if (Test-Path -LiteralPath $share.Result -PathType Leaf) {
-            # A problem two shares find, such as a full-tier pattern that names no case, which each share leaves out, is
-            # the part's once.
-            foreach ($problem in @(ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($share.Result)))) {
-                if (-not $found.Contains("$problem")) { $found.Add("$problem") }
-            }
+        $result = Read-ShareResult -Share $share
+
+        if ($result.Fault) {
+            $found.Add("The $Name part's PowerShell$($share.Label) $($result.Fault)")
         }
         else {
-            $found.Add("The $Name part's PowerShell$($share.Label) ended with exit code $($share.Process.ExitCode) and gave no result.")
+            # A problem two shares find, such as a full-tier pattern that names no case, which each share leaves out, is
+            # the part's once.
+            foreach ($problem in $result.Problems) {
+                if (-not $found.Contains("$problem")) { $found.Add("$problem") }
+            }
         }
     }
 
@@ -507,8 +598,20 @@ try {
                     $share.Held = -not $closed
                     $share.OutputStream.Dispose()
                     $share.ErrorsStream.Dispose()
-                    $share.Ended = $true
                     $null = $running.Remove($share)
+                    # A share that failed beside the .NET runtime's bare stack overflow alone runs once more, and its second
+                    # run's result is the share's.
+                    $crash = @(if (-not $share.Held -and $null -eq $share.Crashed) { Get-RuntimeCrash -Share $share })
+
+                    if ($crash.Count -gt 0) {
+                        $share.Crashed = $crash
+                        $share.FirstRun = Read-ShareText -Share $share
+                        $share.Finished = $null
+                        $waiting.Enqueue($share)
+                    }
+                    else {
+                        $share.Ended = $true
+                    }
                 }
             }
         }
@@ -573,6 +676,18 @@ finally {
                     [Console]::Out.WriteLine("The $name part's PowerShell$($share.Label) didn't start.")
                 }
                 else {
+                    # A share waiting to run once more holds its first run's output, and one that ran once more gives its
+                    # first run's before its second's.
+                    $again = $waiting.Contains($share)
+
+                    if ($share.Crashed -and -not $again) {
+                        if ($share.FirstRun) {
+                            [Console]::Out.WriteLine($share.FirstRun)
+                        }
+
+                        [Console]::Out.WriteLine((Get-RerunNotice -Share $share))
+                    }
+
                     try {
                         $text = Read-ShareText -Share $share
                     }
@@ -584,7 +699,10 @@ finally {
                         [Console]::Out.WriteLine($text)
                     }
 
-                    if ($share.Stopped -or ($share.Process.HasExited -and -not [System.IO.File]::Exists($share.Result))) {
+                    if ($again) {
+                        [Console]::Out.WriteLine((Get-RerunNotice -Share $share -Waiting))
+                    }
+                    elseif ($share.Stopped -or ($share.Process.HasExited -and -not [System.IO.File]::Exists($share.Result))) {
                         [Console]::Out.WriteLine("The $name part's PowerShell$($share.Label) was stopped before it ended.")
                     }
                 }

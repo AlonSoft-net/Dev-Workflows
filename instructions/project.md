@@ -119,7 +119,9 @@ in full.
 
 ## Verifying
 
-- **A check fails only for a bug or a change.** A flaky check is a bug, never noise, and it's fixed, never retried.
+- **A check fails only for a bug or a change.** A flaky check is a bug, never noise, and it's fixed, never retried,
+  except once after
+  [the .NET runtime's bare stack overflow](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-net-runtimes-bare-stack-overflow).
 - **Check in tiers:** the narrowest check while you work, the change's
   [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-affected-set)
   before it lands, on a snapshot while you go on working, and the full gate in CI.

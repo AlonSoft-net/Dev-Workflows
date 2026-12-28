@@ -25,9 +25,28 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A check that fails beside the .NET runtime's bare stack overflow runs once more
+
+*December 28, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** a check that fails beside the .NET runtime's bare `Stack overflow.` alone, every problem it found
+  showing it, runs once more, and its second run decides. Dev-Workflows' gate runs each such share of its cases once
+  more, writing both runs' output and naming the crash between them. It's the one exception to never retrying a check,
+  and it goes once the crash is traced and its .NET fix is taken.
+- **Why:** the crash comes from the runtime, on some of CI's Linux hosts, so no change to a project removes it, and a
+  check that fails on it holds a release for nothing. The bare message, with no frames after it, tells it apart from
+  an overflow in managed code, and a failure of another kind beside it fails at once.
+- **Alternatives:** Dev-Workflows' Linux checks on ARM hosts, which have no AVX-512, at the cost of the x64 Linux hosts
+  every project's CI runs on; a library loaded into PowerShell that enlarges the runtime's alternate stack, as the
+  issue's reproduction does for each thread, which is fragile and hard to maintain; and the rerun on Linux alone,
+  which the message makes needless, since it tells the crash apart from an overflow in managed code on every platform,
+  and which would leave the rerun unchecked on Windows.
+- **Applies to:** [The .NET runtime's bare stack overflow](verification.md#the-net-runtimes-bare-stack-overflow)
+- **Supersedes:** in part, [The Linux checks' stack overflow is traced to its host before the code changes](#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes): the code left as it is.
+
 ## The Linux checks' stack overflow is traced to its host before the code changes
 
-*December 28, 2026 · Decided by a session · Accepted · In force*
+*December 28, 2026 · Decided by a session · Accepted · Superseded in part on December 28, 2026, by [A check that fails beside the .NET runtime's bare stack overflow runs once more](#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more): the code left as it is*
 
 - **Decision:** the stack overflows of nightly run 52271193082 leave the code as it is. The Linux job that crashed
   names its host's processor, whether it has AVX-512, the signal stack its kernel asks for and the kernel's version,
@@ -5597,6 +5616,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [A check that fails beside the .NET runtime's bare stack overflow runs once more](#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more)
 - [The Linux checks' stack overflow is traced to its host before the code changes](#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes)
 - [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9)
 - [A gate's shares end with the gate's process, and a share the gate stops runs none of its own cleanup](#a-gates-shares-end-with-the-gates-process-and-a-share-the-gate-stops-runs-none-of-its-own-cleanup)

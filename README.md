@@ -1264,15 +1264,21 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     so the output keeps the parts' order whichever part ends first;
   - the gate lists the problems in the parts' order, gives each part's time from its first share's start to its last
     one's end, and gives its own time after them;
-  - a share whose cases stop, whose PowerShell ends without giving its result, or whose output a process its cases
-    started holds open ten seconds after its PowerShell ends, fails the gate, naming its part, a divided part's share
-    by its patterns and a group's share by its group too, and a share's or the full tier's pattern that names no case
-    is a problem, in either gate, named once;
+  - a share whose cases stop, whose PowerShell ends without giving its result or gives one that can't be read, or
+    whose output a process its cases started holds open ten seconds after its PowerShell ends, fails the gate, naming
+    its part, a divided part's share by its patterns and a group's share by its group too, and a share's or the full
+    tier's pattern that names no case is a problem, in either gate, named once;
+  - a share that fails beside the .NET runtime's bare `Stack overflow.` alone, its PowerShell ending without its
+    result and with no case failed, or each of its problems showing it, runs once more, and its second run's result is
+    the share's. The part's output gives the first run's output, names the share it ran once more with the lines that
+    showed the crash, and then gives the second run's, and in GitHub Actions the run's summary warns of it, as
+    [The .NET runtime's bare stack overflow](docs/verification.md#the-net-runtimes-bare-stack-overflow) sets out. A
+    share whose output stays held runs once;
   - a gate stopped while its shares run, as by an interruption or a failure of its own, gives each share three seconds
     to end, stops the rest with every process they started, and writes what each part not yet written ran, naming
-    each share it stopped and each one it hadn't started. On Windows an interruption reaches the gate's console alone,
-    so a share it stops runs none of its own cleanup, and the scratch its cases made stays in `.sandbox/tmp` for the
-    cleanup;
+    each share it stopped, each one waiting to run once more and each one it hadn't started. On Windows an
+    interruption reaches the gate's console alone, so a share it stops runs none of its own cleanup, and the scratch
+    its cases made stays in `.sandbox/tmp` for the cleanup;
   - `-Part` works as it does with the parts run in turn. A part divided keeps its reach, since its cases stay in its
     one file, and the divided parts' files reach the gate's own cases too, which read them.
 - **Its affected set is its check map's,** [`.config/checks.json`](.config/checks.json), of one check. `Gate` is the

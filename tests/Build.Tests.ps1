@@ -117,7 +117,8 @@ function Invoke-Build {
     param([Parameter(Mandatory)] [string] $Path, [string] $Arguments = '', [string] $Script = (Join-Path $Path 'build.ps1'))
 
     # A refusal's message is written whole, where PowerShell's view of an error would wrap it.
-    $output = @(& $pwsh -NoProfile -NonInteractive -Command "try { & '$Script' $Arguments; exit `$LASTEXITCODE } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }" 2>&1 | ForEach-Object { "$_" })
+    # The gate runs outside GitHub Actions, so a case's output carries none of its workflow commands into CI's log.
+    $output = @(& $pwsh -NoProfile -NonInteractive -Command "`$env:GITHUB_ACTIONS = `$null; try { & '$Script' $Arguments; exit `$LASTEXITCODE } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }" 2>&1 | ForEach-Object { "$_" })
     [pscustomobject]@{ Text = $output -join "`n"; Code = $LASTEXITCODE; Ran = @($parts | Where-Object { $output -ccontains "ran $_" }) }
 }
 
@@ -171,6 +172,8 @@ function Start-Build {
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
+    # The gate runs outside GitHub Actions, as Invoke-Build's does.
+    $null = $info.Environment.Remove('GITHUB_ACTIONS')
     $process = [System.Diagnostics.Process]::Start($info)
     [pscustomobject]@{ Process = $process; Output = $process.StandardOutput.ReadToEndAsync(); Errors = $process.StandardError.ReadToEndAsync() }
 }
@@ -763,6 +766,97 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
         if (-not $run.Text.Contains('The gate failed: 4 problems.')) { "the run whose parts stopped passed: $($run.Text)" }
     }
 
+    'a share that fails beside the .NET runtime''s bare stack overflow alone runs once more, its first run''s output kept and its second run deciding, and every other share runs once' = {
+        $path = New-BuildRepository -Name 'runtime-crash'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # Every part is one share, so each part's stand-in runs once in each of its share's runs, and the gate runs as
+        # in GitHub Actions.
+        $undivided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{}').Replace('$gateClock = [System.Diagnostics.Stopwatch]::StartNew()', "`$env:GITHUB_ACTIONS = 'true'`n`$gateClock = [System.Diagnostics.Stopwatch]::StartNew()")
+        # Each stand-in counts its runs in a file. It prints its crash and exits with 134, the runtime's code, on as
+        # many runs as it's given, and gives its problems on its first run alone.
+        $standIn = {
+            param([string] $Part, [int] $Crashes = 0, [string] $Crash = 'Stack overflow.', [string[]] $Problems = @(), [string] $Line = '', [switch] $Empties)
+            $quoted = { param([string] $Text) "'" + ($Text -replace "'", "''") + "'" }
+            $lines = @(
+                "Write-Host 'ran $Part'"
+                if ($Line) { "Write-Host $(& $quoted $Line)" }
+                "`$runs = Join-Path `$PSScriptRoot '..' '.sandbox' 'runs-$Part'"
+                "`$null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent `$runs)"
+                "Add-Content -LiteralPath `$runs -Value 'run'"
+                "`$run = @(Get-Content -LiteralPath `$runs).Count"
+                # It leaves its result empty, as a crash while the result is written does.
+                if ($Empties) {
+                    "`$out = @(Get-ChildItem -LiteralPath (Join-Path `$PSScriptRoot '..' '.sandbox' 'tmp') -Recurse -Filter '$Part-*.out')"
+                    "if (`$run -le $Crashes -and `$out.Count -eq 1) { [System.IO.File]::WriteAllText([System.IO.Path]::ChangeExtension(`$out[0].FullName, '.json'), ''); Set-Content -LiteralPath (Join-Path `$PSScriptRoot '..' '.sandbox' 'emptied-$Part') -Value 'emptied' }"
+                }
+                "if (`$run -le $Crashes) { [Console]::Error.WriteLine($(& $quoted $Crash)); [Environment]::Exit(134) }"
+                foreach ($problem in $Problems) { "if (`$run -eq 1) { $(& $quoted $problem) }" }
+            )
+            ($lines -join "`n") + "`n"
+        }
+        $runsOf = {
+            param([string] $Part)
+            $file = Join-Path $path '.sandbox' "runs-$Part"
+            if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file).Count } else { 0 }
+        }
+        $notice = { param([string] $Part, [string] $Lines) "The $Part part's PowerShell ran once more, after the .NET runtime's bare stack overflow in its first run: $Lines`n" }
+        # Modules passes beside the bare line. Actions overflows in managed code, which prints its frames. Commands'
+        # problems each show a child's crash. Watcher's PowerShell crashes once, leaving its result empty, and Taker's
+        # crashes twice. Build finds a problem of another kind beside one that shows the crash.
+        $null = New-BuildCommit -Path $path -File @{
+            'build.ps1'               = $undivided
+            'tests/Modules.Tests.ps1' = & $standIn 'Modules' -Line 'Stack overflow.'
+            'tests/Actions.Tests.ps1' = & $standIn 'Actions' -Crashes 2 -Crash "Stack overflow.`nRepeated 3 times:`n   at Probe.Recurse()"
+            'tests/Commands.Tests.ps1' = & $standIn 'Commands' -Problems "case C: the release check read: Stack overflow.", "case D: the version command read: Stack overflow.`nException: The version command exited with 134."
+            'tests/Watcher.Tests.ps1' = & $standIn 'Watcher' -Crashes 1 -Empties
+            'tests/Taker.Tests.ps1'   = & $standIn 'Taker' -Crashes 2
+            'tests/Build.Tests.ps1'   = & $standIn 'Build' -Problems 'case A: Stack overflow.', 'case B: a real failure'
+        }
+        $run = Invoke-Build -Path $path
+        $listed = @($run.Text -split "`n" | Where-Object { $_.StartsWith('  ') })
+
+        if ($undivided -ceq $build) { 'the gate divides no part into shares, so the case undivides none' }
+
+        foreach ($expected in ([ordered]@{ Modules = 1; Actions = 1; Commands = 2; Watcher = 2; Taker = 2; Build = 1 }).GetEnumerator()) {
+            if ((& $runsOf $expected.Key) -ne $expected.Value) { "the $($expected.Key) part's stand-in ran $(& $runsOf $expected.Key) times, where it runs $($expected.Value): $($run.Text)" }
+        }
+
+        if (-not (Test-Path -LiteralPath (Join-Path $path '.sandbox' 'emptied-Watcher'))) { "the Watcher part's stand-in didn't find its result to leave it empty: $($run.Text)" }
+        if (-not $run.Text.Contains("ran Watcher`nStack overflow.`n$(& $notice 'Watcher' 'Stack overflow.')::warning title=The .NET runtime's bare stack overflow::$(& $notice 'Watcher' 'Stack overflow.')ran Watcher`n")) { "the Watcher part's two runs weren't written in turn, with the crash named and warned of between them: $($run.Text)" }
+        if (-not $run.Text.Contains((& $notice 'Taker' 'Stack overflow.')) -or $listed -cnotcontains "  The Taker part's PowerShell ended with exit code 134 and gave no result.") { "the Taker part's second crash wasn't its result: $($run.Text)" }
+        if (-not $run.Text.Contains((& $notice 'Commands' 'case C: the release check read: Stack overflow. | case D: the version command read: Stack overflow.')) -or @($listed | Where-Object { $_ -clike '  case [CD]:*' }).Count -gt 0) { "the Commands part's problems that each show a child's crash didn't run it once more: $($run.Text)" }
+        if ($listed -cnotcontains "  The Actions part's PowerShell ended with exit code 134 and gave no result.") { "the overflow in managed code didn't fail the gate: $($run.Text)" }
+        if ($listed -cnotcontains '  case A: Stack overflow.' -or $listed -cnotcontains '  case B: a real failure') { "the problem of another kind beside the crash wasn't listed with it: $($run.Text)" }
+
+        foreach ($part in 'Modules', 'Actions', 'Build') {
+            if ($run.Text.Contains("The $part part's PowerShell ran once more")) { "the $part part ran once more: $($run.Text)" }
+        }
+
+        if ($run.Code -ne 1 -or -not $run.Text.Contains('The gate failed: 4 problems.')) { "the gate ended $($run.Code), where Actions' overflow, Taker's second crash and Build's two problems fail it: $($run.Text)" }
+
+        # A case that fails before the PowerShell crashes fails the share at once.
+        $null = New-BuildCommit -Path $path -File @{ 'tests/Modules.Tests.ps1' = & $standIn 'Modules' -Line '  FAIL case E (2.0 s)' -Crashes 2 }
+        $failed = Invoke-Build -Path $path -Arguments '-Part Modules'
+
+        if ((& $runsOf 'Modules') -ne 2 -or $failed.Text.Contains("The Modules part's PowerShell ran once more") -or $failed.Code -ne 1 -or -not $failed.Text.Contains("  The Modules part's PowerShell ended with exit code 134 and gave no result.`n")) { "the share whose case failed before its PowerShell crashed ran $((& $runsOf 'Modules') - 1) times and ended $($failed.Code): $($failed.Text)" }
+    }
+
+    'a gate stopped while a share waits to run once more after the .NET runtime''s bare stack overflow writes its first run''s output and names it as waiting' = {
+        $path = New-BuildRepository -Name 'crash-waiting'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # The gate breaks as it queues the share's second run, so the share is still waiting as the gate ends.
+        $broken = $build.Replace('$waiting.Enqueue($share)', '$waiting.Enqueue($share); throw ''the gate broke while a share waited''')
+        $standIn = "Write-Host 'ran Watcher'`n[Console]::Error.WriteLine('Stack overflow.')`n[Environment]::Exit(134)`n"
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $broken; 'tests/Watcher.Tests.ps1' = $standIn }
+        $run = Invoke-Build -Path $path
+
+        if ($broken -ceq $build) { 'the gate queues no second run, so the case breaks none' }
+        if ($run.Code -eq 0 -or -not $run.Text.Contains('the gate broke while a share waited')) { "the gate that broke ended $($run.Code): $($run.Text)" }
+        if (-not $run.Text.Contains("The cases of the CI watcher:`nran Watcher`nStack overflow.`nThe Watcher part's PowerShell was waiting to run once more, after the .NET runtime's bare stack overflow in its first run: Stack overflow.`n")) { "the share waiting to run once more wasn't written and named: $($run.Text)" }
+        if ($run.Text.Contains("The Watcher part's PowerShell was stopped before it ended.")) { "the share waiting to run once more was named as stopped: $($run.Text)" }
+        if ($run.Text.Contains('::warning')) { "the gate outside GitHub Actions wrote a warning for it: $($run.Text)" }
+    }
+
     'a share whose output a process its cases started holds open past its end fails the gate, naming the share, and the gate ends' = {
         $path = New-BuildRepository -Name 'held-output'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
@@ -774,6 +868,9 @@ Write-Host 'ran Watcher'
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 $holder = Start-Process -FilePath $pwsh -ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 60' -NoNewWindow -PassThru
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot '..' '.sandbox' 'holder'), "$($holder.Id)")
+# Its PowerShell crashes as the .NET runtime's bare stack overflow does, and a share whose output is held runs once.
+[Console]::Error.WriteLine('Stack overflow.')
+[Environment]::Exit(134)
 '@
         $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $shortened; 'tests/Watcher.Tests.ps1' = $standIn }
 
@@ -795,6 +892,7 @@ $holder = Start-Process -FilePath $pwsh -ArgumentList '-NoProfile', '-NonInterac
         if (-not (Test-Path -LiteralPath $holderFile)) { "the stand-in started no PowerShell to hold its output: $text" }
         if (-not $ended) { 'the gate waited on the process that held a share''s output' }
         elseif ($gate.Process.ExitCode -ne 1 -or -not $text.Contains("  The Watcher part's PowerShell ended, and a process its cases started still held its output open 2 s later.`n") -or -not $text.Contains("ran Watcher`n")) { "the run whose share's output was held ended $($gate.Process.ExitCode): $text" }
+        if (@($text -split "`n" | Where-Object { $_ -ceq 'ran Watcher' }).Count -ne 1) { "the share whose output was held ran once more after the runtime's crash: $text" }
     }
 
     'a gate stopped while its shares run writes what each part''s shares wrote, names each one that didn''t end or start, and stops them' = {

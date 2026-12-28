@@ -39,7 +39,9 @@ Anything else includes the machine's load, its clock, its language and what an e
 - **A test pins what it reads from the machine:** the culture, the time zone, the clock, line endings and paths, so
   it runs the same on every machine and platform.
 - **A flaky check is a bug,** in the test or in the code, never noise. A retry or a widened timeout hides the
-  failure rather than removing it.
+  failure rather than removing it. The one exception is
+  [the .NET runtime's bare stack overflow](#the-net-runtimes-bare-stack-overflow), which no change to a project
+  removes.
 
 ### A failure
 
@@ -57,6 +59,29 @@ Anything else includes the machine's load, its clock, its language and what an e
 - **A failure that shows only in CI is explained:** why the machine can't reproduce it, the diagnostics added so the
   next run shows its cause, and a deterministic reproduction wherever one can be made. An intermittent failure that
   can't be reproduced stays open, whatever later runs show.
+
+### The .NET runtime's bare stack overflow
+
+The .NET runtime that PowerShell runs on crashes now and then on CI's Linux hosts. The process prints a bare
+`Stack overflow.`, with no frames after it, and exits with code 134. Its cause isn't traced. The open issues
+[dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394) and
+[dotnet/runtime#139803](https://github.com/dotnet/runtime/issues/139803) show the runtime's alternate signal stack, at
+16 KB, too small on x64 hosts with AVX-512, though the crashes they describe differ: a SIGSEGV with exit code 139, and
+the runtime's crash reporter failing.
+
+- **It's known by its message:** a line that is, or ends with, `Stack overflow.`, with no frame after it, in the
+  check's own output or in a child process's output that a problem quotes. An overflow in managed code prints the
+  frames it repeated after that line. An overflow in a project's own native code prints the bare line too, and a
+  deterministic one meets it again on its second run.
+- **A check that fails beside that message alone runs once more, and its second run decides.** It runs again only
+  where every problem its first run found shows the message, and a case that failed before a crash is one of them, so
+  a failure of another kind fails at once. Dev-Workflows' gate does this for each share of its cases: it writes the
+  share's first run's output, names the share it ran once more with the lines that showed the crash, and then writes
+  its second run's output. In GitHub Actions, it also warns of the share in the run's summary.
+- **A check the gate's shares don't hold runs once more by hand,** through a dispatch, as
+  [Repetition is by hand](#repetition-is-by-hand) sets out: the documents' check, which runs in the gate's own
+  PowerShell, another job's step, or a project's own checks.
+- **The rerun goes once the crash is traced and its .NET fix is taken,** as Dev-Workflows' roadmap records.
 
 ## The gates
 
@@ -462,11 +487,13 @@ scheduled run's checks. The CI watcher's report of [the nightly run](#the-nightl
 The nightly run runs each check once. A flaky check is a bug, and one failure finds it, so repeating every check every
 night spends minutes and finds nothing more.
 
-A run is dispatched again only for one of two failures:
+A run is dispatched again only for one of three failures:
 
 - **an intermittent failure,** through a dispatch input that repeats the failing check and measures how often it
   fails;
-- **a failure in the infrastructure,** such as a runner lost partway through a run.
+- **a failure in the infrastructure,** such as a runner lost partway through a run;
+- **the .NET runtime's bare stack overflow** in a check the gate's shares don't hold, once, as
+  [The .NET runtime's bare stack overflow](#the-net-runtimes-bare-stack-overflow) sets out.
 
 ### A newer run cancels the one it supersedes
 
