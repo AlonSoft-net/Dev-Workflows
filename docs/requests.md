@@ -7,7 +7,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 40. A batch's affected set runs beside its integration run
 
-*Planned · `1.0.0-rc.9`*
+*Answered · `1.0.0-rc.9`*
 
 - **Need** — the orchestrator pushes the integration branch as the combined result's affected set starts on the
   machine, rather than once it passes, and cancels the integration run as soon as the machine's run fails. `dev` still
@@ -24,6 +24,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Acceptance** — a release's [integration run](verification.md#the-integration-run), [landing
   steps](agents.md#landing-several-agents-work) and orchestrating skill say so, and the project verifies a batch that
   way.
+- **Answered in** — [`1.0.0-rc.9`](../CHANGELOG.md#100-rc9), as [The integration
+  run](verification.md#the-integration-run) and [Landing several agents' work](agents.md#landing-several-agents-work)
+  set out.
 
 ## 39. A decision entry carries a field its project's own rules require
 

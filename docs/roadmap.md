@@ -2,9 +2,9 @@
 
 ## Progress
 
-**Latest release** [`1.0.0-rc.8`](../CHANGELOG.md#100-rc8) · **[On dev](#on-dev)** `1.0.0-rc.9`
+**Latest release** [`1.0.0-rc.9`](../CHANGELOG.md#100-rc9) · **[On dev](#on-dev)** —
 
-**Current focus** Release `1.0.0-rc.9`, so a batch's affected set runs beside its integration run.
+**Current focus** Trace the Linux checks' stack overflow to the host it crashes on.
 
 ### In progress
 
@@ -29,9 +29,7 @@
 
 ## On dev
 
-| # | Change | Target | Model time |
-| ---: | --- | --- | ---: |
-| 73 | [Request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run): a batch's affected set beside its integration run | `1.0.0-rc.9` | 0.4 h |
+*None.*
 
 ## Outstanding work
 

@@ -13,6 +13,13 @@
   the combined result's affected set, and cancels the integration run as soon as the machine's run fails. `dev` moves
   only once the integration run passes, and a failure the machine's run finds holds the landing. Answers request 40.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 73 | Request 40: a batch's affected set beside its integration run | | 1.0 h |
+| | **Total** | | **1.0 h** |
+
 ## `1.0.0-rc.8`
 
 *December 27, 2026*
