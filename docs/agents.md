@@ -341,9 +341,9 @@ branches from `dev` and names for the work it merges.
    run](verification.md#the-integration-run) builds, tests and checks everything meanwhile: the project's full workflow
    on the branch, in CI, sharded. Where the machine's run fails, the orchestrator cancels the integration run at once,
    or holds the landing where that run already passed, fixes the failures, and starts both again on the new tip. A
-   landing doesn't wait for the machine's run to end, and a failure it finds once `dev` moved is fixed on `dev`. The
-   independent reviewer reads the batch's risky work meanwhile. Its fixes join the branch, and both runs repeat on the
-   new tip.
+   landing doesn't wait for the machine's run to end, and a failure the machine's run finds once `dev` moved is fixed on
+   `dev`. The independent reviewer reads the batch's risky work meanwhile. Its fixes join the branch, and both runs
+   repeat on the new tip.
 5. `dev` fast-forwards to the commit that run passed on, the branch's tip, once it passes and the review is done.
    Where `dev` moved meanwhile:
    - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run

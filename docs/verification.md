@@ -175,8 +175,8 @@ Once every agent's branch is on the integration branch, everything is built, tes
   on the machine, counted from the commit the batch started from. The agents have finished by then, so the machine's run
   holds nothing an agent needs. Where the machine's run fails, the orchestrator cancels the integration run at once, or
   holds the landing where that run already passed, fixes the failures, and starts both again on the fixed tip. A landing
-  doesn't wait for the machine's run to end, and a failure it finds once `dev` moved is fixed on `dev`. Each tip is
-  pushed once, since a newer push cancels the run in progress.
+  doesn't wait for the machine's run to end, and a failure the machine's run finds once `dev` moved is fixed on `dev`.
+  Each tip is pushed once, since a newer push cancels the run in progress.
 - **Where it runs:** the project's full workflow runs on the pushed branch in CI, sharded across runners. It checks
   what the affected sets miss: the interactions between changes, and the faults that show only under CI's load.
 - **When `dev` moves:** only once that run passes on the branch's tip, by fast-forward to that exact commit, as

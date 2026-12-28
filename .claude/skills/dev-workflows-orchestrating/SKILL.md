@@ -165,8 +165,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    from, in the gate slot at the pushed tip. The agents have finished, so the machine's run holds nothing they need.
    Where the affected set fails, cancel the integration run at once, or hold the landing where that run already passed,
    fix the failures, and start both again on the fixed tip. A landing doesn't wait for the affected set to end, and a
-   failure it finds once `dev` moved is fixed on `dev`. Push each tip once, since a newer push cancels the run in
-   progress.
+   failure the affected set finds once `dev` moved is fixed on `dev`. Push each tip once, since a newer push cancels the
+   run in progress.
 
    ```powershell
    git push origin integration/preview-28

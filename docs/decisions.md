@@ -31,14 +31,16 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** the orchestrator pushes the integration branch as it starts the combined result's affected set on the
   machine, and cancels the integration run as soon as the machine's run fails. `dev` moves only once the integration run
-  passes on the branch's tip, and a failure the machine's run finds holds the landing. `1.0.0-rc.9` is opened to carry
-  it.
+  passes on the branch's tip, and a failure the machine's run finds holds the landing. A landing doesn't wait for the
+  machine's run to end, and a failure the machine's run finds once `dev` moved is fixed on `dev`. `1.0.0-rc.9` is opened
+  to carry it.
 - **Why:** where the affected set is close to the full gate, the machine's run and the integration run check the
   same things, and running them one after the other adds the machine's run to every batch's wait: about 40 minutes
   in the request's case. A failure the machine finds still cancels the CI run before it costs more than the
   machine's run takes.
 - **Alternatives:** the machine's run before the push, as request 29 set, which spends no CI minutes on a batch the
-  machine fails, at the cost of the wait.
+  machine fails, at the cost of the wait; and a landing that waits for the machine's run to end, which adds the rest of
+  that run to every batch whose integration run passes first.
 - **Applies to:** [The integration run](verification.md#the-integration-run) and [Landing several agents'
   work](agents.md#landing-several-agents-work)
 - **Supersedes:** in part, [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole): the
