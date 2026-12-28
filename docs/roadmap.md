@@ -2,9 +2,9 @@
 
 ## Progress
 
-**Latest release** [`1.0.0-rc.8`](../CHANGELOG.md#100-rc8) · **[On dev](#on-dev)** —
+**Latest release** [`1.0.0-rc.8`](../CHANGELOG.md#100-rc8) · **[On dev](#on-dev)** `1.0.0-rc.9`
 
-**Current focus** Move every project's records to their templates' form as it takes `1.0.0-rc.8`.
+**Current focus** Release `1.0.0-rc.9`, so a batch's affected set runs beside its integration run.
 
 ### In progress
 

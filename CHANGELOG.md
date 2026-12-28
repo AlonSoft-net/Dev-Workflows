@@ -2,6 +2,17 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `1.0.0-rc.9`
+
+*Unreleased*
+
+### Changed behavior
+
+- **A batch's affected set runs on the machine beside its integration run,** as
+  [The integration run](docs/verification.md#the-integration-run) sets out: the orchestrator pushes the integration
+  branch as it starts the combined result's affected set, and cancels the integration run as soon as the machine's
+  run fails. `dev` moves once both pass on the branch's tip. Answers request 40.
+
 ## `1.0.0-rc.8`
 
 *December 27, 2026*
