@@ -8,7 +8,9 @@
 
 ### In progress
 
-*None.*
+| # | Work | Target | Stage | Next step |
+| ---: | --- | --- | --- | --- |
+| 74 | The Linux checks' PowerShell processes that crash with a stack overflow | — | Verifying | Find the cause in a Linux probe, from nightly run 52271193082 |
 
 ### Next
 
