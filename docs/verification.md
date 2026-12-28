@@ -84,7 +84,7 @@ What each way of working verifies:
 | An agent rebasing onto the integration branch | Again, each check whose inputs the rebase changed |
 | The integration branch | The combined result's affected set on the machine, and beside it the full gate on the branch's tip: [the integration run](#the-integration-run) |
 | The [SDK taker](../README.md#the-sdk-taker)'s patch | The full gate on its own integration branch |
-| `dev` advancing from an integration branch | The integration run's pass, and the machine's, on the exact commit `dev` moves to |
+| `dev` advancing from an integration branch | The integration run's pass on the exact commit `dev` moves to |
 
 The integration run verifies the branch's tip alone, and no run checks each commit before the tip on its own. Each
 of those commits still builds on its own and holds a whole change, as [Commits](commits.md#what-a-commit-holds)
@@ -171,16 +171,17 @@ a check with a limit whole or past its limit, or a check that runs only in the i
 
 Once every agent's branch is on the integration branch, everything is built, tested and checked at once, in one run.
 
-- **Beside the machine's run:** the orchestrator pushes the branch as it starts the affected set of the combined
-  result on the machine, counted from the commit the batch started from. The agents have finished by then, so the
-  machine's run holds nothing an agent needs. Where the machine's run fails, the orchestrator cancels the integration
-  run at once, fixes the failures, and starts both again on the fixed tip. Each tip is pushed once, since a newer push
-  cancels the run in progress.
+- **Beside the machine's run:** the orchestrator pushes the branch as it starts the affected set of the combined result
+  on the machine, counted from the commit the batch started from. The agents have finished by then, so the machine's run
+  holds nothing an agent needs. Where the machine's run fails, the orchestrator cancels the integration run at once, or
+  holds the landing where that run already passed, fixes the failures, and starts both again on the fixed tip. A landing
+  doesn't wait for the machine's run to end, and a failure it finds once `dev` moved is fixed on `dev`. Each tip is
+  pushed once, since a newer push cancels the run in progress.
 - **Where it runs:** the project's full workflow runs on the pushed branch in CI, sharded across runners. It checks
   what the affected sets miss: the interactions between changes, and the faults that show only under CI's load.
-- **When `dev` moves:** only once that run and the machine's run pass on the branch's tip, by fast-forward to that exact
-  commit, as [Agents](agents.md#landing-several-agents-work) sets out. A tip that changes, by a rebase or otherwise,
-  passes an integration run of its own before `dev` moves to it.
+- **When `dev` moves:** only once that run passes on the branch's tip, by fast-forward to that exact commit, as
+  [Agents](agents.md#landing-several-agents-work) sets out. A tip that changes, by a rebase or otherwise, passes an
+  integration run of its own before `dev` moves to it.
 - **When it fails:** the failure goes back to the agent whose change it reaches, reproduced in a
   [probe](#a-failure), and is never studied by running the run again.
 

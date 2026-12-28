@@ -29,9 +29,10 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 28, 2026 · Decided by the maintainer, on [request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run) · Accepted · In force*
 
-- **Decision:** the orchestrator pushes the integration branch as it starts the combined result's affected set on
-  the machine, and cancels the integration run as soon as the machine's run fails. `dev` moves once both pass on the
-  branch's tip. `1.0.0-rc.9` is opened to carry it.
+- **Decision:** the orchestrator pushes the integration branch as it starts the combined result's affected set on the
+  machine, and cancels the integration run as soon as the machine's run fails. `dev` moves only once the integration run
+  passes on the branch's tip, and a failure the machine's run finds holds the landing. `1.0.0-rc.9` is opened to carry
+  it.
 - **Why:** where the affected set is close to the full gate, the machine's run and the integration run check the
   same things, and running them one after the other adds the machine's run to every batch's wait: about 40 minutes
   in the request's case. A failure the machine finds still cancels the CI run before it costs more than the

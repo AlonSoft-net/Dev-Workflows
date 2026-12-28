@@ -336,14 +336,15 @@ branches from `dev` and names for the work it merges.
    2. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
    3. It passes its affected set again wherever the rebase brought in anything that set reads.
    4. It fast-forwards the integration branch to its head.
-4. Once every agent's branch is on it, the orchestrator pushes the integration branch and, at the same time, runs
-   the affected set of the combined result on the machine, counted from the commit the batch started from. The
-   [integration run](verification.md#the-integration-run) builds, tests and checks everything meanwhile: the
-   project's full workflow on the branch, in CI, sharded. Where the machine's run fails, the orchestrator cancels the
-   integration run at once, fixes the failures, and starts both again on the new tip. The independent reviewer reads
-   the batch's risky work meanwhile. Its fixes join the branch, and both runs repeat on the new tip.
-5. `dev` fast-forwards to the commit that run passed on, the branch's tip, once it and the machine's run pass and the
-   review is done.
+4. Once every agent's branch is on it, the orchestrator pushes the integration branch and, at the same time, runs the
+   affected set of the combined result on the machine, counted from the commit the batch started from. The [integration
+   run](verification.md#the-integration-run) builds, tests and checks everything meanwhile: the project's full workflow
+   on the branch, in CI, sharded. Where the machine's run fails, the orchestrator cancels the integration run at once,
+   or holds the landing where that run already passed, fixes the failures, and starts both again on the new tip. A
+   landing doesn't wait for the machine's run to end, and a failure it finds once `dev` moved is fixed on `dev`. The
+   independent reviewer reads the batch's risky work meanwhile. Its fixes join the branch, and both runs repeat on the
+   new tip.
+5. `dev` fast-forwards to the commit that run passed on, the branch's tip, once it passes and the review is done.
    Where `dev` moved meanwhile:
    - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
      that passed, once the rebased tree differs from the passed one in the roadmap alone and its documents pass the
