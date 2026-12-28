@@ -5,6 +5,41 @@
 The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 42. A consumer's pre-test runs what its take of the candidate reaches
+
+*Open · Unscheduled*
+
+- **Need** — a consumer pre-testing a candidate runs the checks its take of the candidate reaches, and walks the
+  screens the change touches, rather than its whole fast gate. `Invoke-PreTest` already runs the consumer's affected
+  set of the take, and a consumer testing a candidate itself would run the same.
+  - The case: a product's release carried two fixes. Its candidate's gate passed in 18 minutes, and the release then
+    waited about 75 minutes on a consumer's pre-test, which ran the consumer's whole fast gate.
+  - With [request 41](#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach), a take reaches the
+    code that uses what the release changed.
+- **Current workaround** — the consumer runs its whole fast gate.
+- **Acceptance** — [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate) asks for the
+  consumer's affected set of its take, computed the way the consumer computes it, and the walk of the screens the
+  change touches.
+
+## 41. A change to a shared build file reaches what its changed lines reach
+
+*Open · Unscheduled*
+
+- **Need** — the check map places a change to a file `everyCheck` names by the lines it changes, wherever their reach
+  is certain, so the change stops reaching every check:
+  - A version advance, a change to `Directory.Build.props` that sets only `Version`, `VersionPrefix` or
+    `VersionSuffix`, reaches the checks that pack, since nothing else reads the version.
+  - A release's take, a change to `Directory.Packages.props` that changes only package versions, reaches the .NET
+    projects that reference each package whose version changed, and what depends on them. A take's affected set, and
+    the pre-test `Invoke-PreTest` runs from it, are then the checks of the code that uses what the release changed.
+  - The case: a product's version advance reached every browser check, so its fix landed through an integration
+    branch, whose full gate ran 25 minutes in CI.
+- **Current workaround** — the project computes its own affected set, which places a version-only change to its build
+  properties itself.
+- **Acceptance** — `Get-AffectedSet` gives a version-only change to `Directory.Build.props` the checks that pack
+  alone, and a change to one package's version in `Directory.Packages.props` the checks of the projects that reference
+  it and what depends on them. Any other change to either file still reaches every check.
+
 ## 40. A batch's affected set runs beside its integration run
 
 *Answered · `1.0.0-rc.9`*
