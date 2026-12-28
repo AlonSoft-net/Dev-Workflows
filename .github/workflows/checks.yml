@@ -55,6 +55,17 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
 
+      # The host's processor, whether it has AVX-512, the signal stack its kernel asks for and the kernel's version, so a
+      # crash that only some hosts show is traced to them.
+      - name: Name the host
+        shell: bash
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          if grep -qw avx512f /proc/cpuinfo; then echo 'AVX-512: yes'; else echo 'AVX-512: no'; fi
+          LD_SHOW_AUXV=1 /bin/true | grep AT_MINSIGSTKSZ || echo 'AT_MINSIGSTKSZ: not given'
+          uname -r
+          pwsh --version
+
       # The tooling declares the lowest PowerShell it runs on, and the checks run on that version, so the version it
       # declares is one they test.
       - name: Check that the checks run on the PowerShell the tooling requires
