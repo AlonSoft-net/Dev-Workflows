@@ -5,6 +5,25 @@
 The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 40. A batch's affected set runs beside its integration run
+
+*Open · Unscheduled*
+
+- **Need** — the orchestrator pushes the integration branch as the combined result's affected set starts on the
+  machine, rather than once it passes, and cancels the integration run as soon as the machine's run fails. `dev` still
+  moves only once the integration run passes on the branch's tip.
+  - The case: a product's batch of five fixes planned a 40-minute affected set on the machine, then a 60-minute
+    integration run in CI. Where the affected set is close to the full gate, the two run the same checks one after
+    the other. Run at once, they save about 40 minutes, and a failure the machine finds still cancels the CI run
+    before it spends more than the machine's run takes.
+  - The same request asked that a batch's forced failures be proven in a few builds.
+    [Request 17](#17-a-batch-of-fixes-is-proven-in-two-builds) answered that in `1.0.0-rc.7`, as [A fix runs in
+    minutes](verification.md#a-fix-runs-in-minutes) sets out.
+- **Current workaround** — the project runs the two at once where its maintainer approves it for a batch.
+- **Acceptance** — a release's [integration run](verification.md#the-integration-run), [landing
+  steps](agents.md#landing-several-agents-work) and orchestrating skill say so, and the project verifies a batch that
+  way.
+
 ## 39. A decision entry carries a field its project's own rules require
 
 *Answered · `1.0.0-rc.7`*
