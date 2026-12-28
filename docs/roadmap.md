@@ -10,7 +10,7 @@
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
-| 74 | The Linux checks' PowerShell processes that crash with a stack overflow | — | Verifying | Read the host the Linux job names in the next run that crashes, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394) |
+| 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run that crashes, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394) |
 
 ### Next
 

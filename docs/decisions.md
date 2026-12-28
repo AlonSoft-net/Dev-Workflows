@@ -25,6 +25,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The Linux checks' stack overflow is traced to its host before the code changes
+
+*December 28, 2026 · Decided by a session · Accepted · In force*
+
+- **Decision:** the stack overflows of nightly run 52271193082 leave the code as it is. The Linux job that crashed
+  names its host's processor, whether it has AVX-512, the signal stack its kernel asks for and the kernel's version,
+  and roadmap item 74 stays open until a crash is traced to its host.
+- **Why:** four PowerShell processes crashed in that run, on code that passed the full gate twice the day before. Two
+  of them never load the Dev-Workflows module, so the module's import isn't the cause. Each printed "Stack overflow."
+  with no frames, which .NET prints for a fault in native code. Two open .NET runtime issues,
+  [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394) and
+  [dotnet/runtime#139803](https://github.com/dotnet/runtime/issues/139803), describe crashes from the alternate signal
+  stack on AVX-512 hosts. No probe reproduced the crash, in 272 PowerShell starts in WSL, on a host without AVX-512.
+- **Alternatives:** undoing `1.0.0-rc.8`'s change to how the module loads, which the evidence clears; and reporting
+  the crash to the .NET runtime now, an outside post that waits for the maintainer and for a host the crash is traced
+  to.
+- **Applies to:** [the roadmap's item 74](roadmap.md#in-progress)
+
 ## A batch's affected set runs beside its integration run, in `1.0.0-rc.9`
 
 *December 28, 2026 · Decided by the maintainer, on [request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run) · Accepted · In force*
@@ -5579,6 +5597,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [The Linux checks' stack overflow is traced to its host before the code changes](#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes)
 - [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9)
 - [A gate's shares end with the gate's process, and a share the gate stops runs none of its own cleanup](#a-gates-shares-end-with-the-gates-process-and-a-share-the-gate-stops-runs-none-of-its-own-cleanup)
 - [Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`](#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
