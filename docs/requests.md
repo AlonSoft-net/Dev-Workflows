@@ -5,6 +5,19 @@
 The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 44. `Remove-Leftover`'s help states the window its items are judged by
+
+*Open · Unscheduled*
+
+- **Need** — `Get-Help Remove-Leftover` states the window an item is judged by as [Leftovers](agents.md#leftovers)
+  does: it counts from the latest of the item's registration, its last hold's end, its work's completion and anything
+  written in it, so an item the registry doesn't know has a full window from its registration.
+  - The case: a project's first run of the cleanup with the registry kept `.sandbox` folders last written twelve days
+    before, each one "released, and its window counts from when it was registered". The help says an item is a
+    leftover once the window has passed since anything in it was written, so the run read as a fault.
+- **Current workaround** — the project reads the rule from [Leftovers](agents.md#leftovers).
+- **Acceptance** — a release whose `Remove-Leftover` help states the window as Leftovers does.
+
 ## 43. A candidate dates every file that carries the release's date
 
 *Rejected · Unscheduled*
