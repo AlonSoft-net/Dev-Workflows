@@ -25,6 +25,30 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The development cycle's time is investigated by stage before anything is cut
+
+*December 30, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** the time ordinary development takes is investigated in the development cycle itself: each change,
+  from the moment its work begins until it reaches `dev`, and each release from its candidate to `main`. A simpler
+  architecture is proposed from what that measures. The proposal names each rule it changes, the guarantee that rule
+  gives, how the guarantee is kept and the improvement the measurements predict. Nothing is built until the
+  maintainer approves its design. The design meets the maintainer's requirements:
+  - a small change stays small through every stage, with feedback from incremental builds, targeted tests and the
+    running application;
+  - neither remote CI nor a local copy of the whole CI pipeline is part of a change's ordinary iteration;
+  - several changes developed at once share their integration verification, and the number of agents never decides
+    how much verification a change gets;
+  - an integration branch adds no dependency on remote CI;
+  - CI verifies a release independently, and is never how a fix is developed, debugged or confirmed. Scheduled runs
+    may go on beside development without blocking it.
+- **Why:** Dev-Workflows changed often because the process was being improved, so its release frequency is partly a
+  consequence of the slowness rather than its cause. Freezing it might cut its upkeep, but it doesn't explain why an
+  ordinary change takes hours or days.
+- **Alternatives:** freezing Dev-Workflows and cutting its records, which a study of whole sessions' time
+  recommended first.
+- **Applies to:** [The development cycle](development-cycle.md)
+
 ## A version-only change to a shared build file reaches the checks whose paths name it
 
 *December 29, 2026 · Decided by the maintainer, on [request 41](requests.md#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach) · Accepted · In force*
@@ -5725,6 +5749,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Other
 
+- [The development cycle's time is investigated by stage before anything is cut](#the-development-cycles-time-is-investigated-by-stage-before-anything-is-cut)
 - [The manifest runs the script that removes an earlier import's components as its first nested module](#the-manifest-runs-the-script-that-removes-an-earlier-imports-components-as-its-first-nested-module)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 - [Work starts from the design's requirements and the existing code](#work-starts-from-the-designs-requirements-and-the-existing-code)
