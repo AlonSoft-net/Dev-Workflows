@@ -133,14 +133,23 @@ as XML, and compares the two with their versions set aside.
   checks that run always. A project names the file in the `paths` of each check whose result the version can change,
   such as the one that packs, or a test that reads the version.
 - **A package version's change** to `Directory.Packages.props` changes only the `Version` attribute of `PackageVersion`
-  items. It reaches each check whose `paths` names the file, whole. It also stands for a change to the
-  `packages.lock.json` of each .NET project whose lock file names a package whose version changed, its ID compared
-  without case. Those lock files' paths then reach checks by the rules above, and a `select` command is given them. A
-  project's lock file names every package the project resolves, directly or not.
-- **Where a .NET project the repository holds has no `packages.lock.json` in its folder,** a package version's change
-  reaches every check whole, since what it reaches can't be told.
-- **Any other change to either file reaches every check whole:** an element, an attribute or an item added, removed or
-  changed beyond its version, a file added or removed, and a file that isn't XML on either side.
+  items, each whose version changed naming one package: an `Include` with no `;`, `$`, `@`, `%`, `*` or `?` in it and
+  no space around it. It reaches each check whose `paths` names the file, whole. It also stands for a change to each
+  lock file the repository holds that names a package whose version changed, its ID compared without case. A lock file
+  is a `packages.lock.json`, or a `packages.<project>.lock.json`, and names every package its project resolves,
+  directly or not.
+- **The lock files it stands for reach checks by the rules above, whatever `noCheck` names,** and a `select` command is
+  given them, since `noCheck` places a change to a lock file, and a package version's change isn't one.
+- **Where a project file the repository holds has no lock file in its folder,** a package version's change reaches
+  every check whole, since what it reaches can't be told. A project file is one whose extension ends in `proj`, as
+  `.csproj`, `.wixproj` and `.proj` do.
+- **Any other change to either file reaches every check whole:** an element, an attribute, an item, a comment or
+  whitespace added, removed or changed beyond its version, whitespace before the first node included, a file added or
+  removed, and a file that isn't XML on either side. The line endings and the whitespace at the file's end are set
+  aside.
+- **A package whose version takes the product version,** as `Version="$(Version)"` does, resolves anew with each
+  product version's change, and its projects' lock files show it only once a restore rewrites them. A project names
+  `Directory.Build.props` in the `paths` of the checks of the projects that resolve such a package.
 - **A check's inputs still hold the whole file,** as [the record](#the-record-of-passes) reads them, so a pass recorded
   before a version-only change doesn't cover a check after it.
 

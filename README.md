@@ -403,6 +403,10 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.10/modules/Dev-Workflows.psd1
   names a property it doesn't take, or names a script the repository doesn't hold, naming what's wrong.
   - The change runs from the merge base of the commit checked out and `-Base`, by default the remote's `dev`, or its
     default branch where it has no `dev`, to the working tree, with what isn't committed and what git doesn't ignore.
+  - A change of versions alone to `Directory.Build.props` or `Directory.Packages.props` is placed by its versions, as
+    [A version-only change](docs/proposals/affected-set-design.md#a-version-only-change) sets out. It reaches the
+    checks whose `paths` name the file. A package version's change also reaches what the lock files that name the
+    package reach.
   - `Invoke-AffectedSet` runs each check's script in the PowerShell it runs in, in a session state of its own, from the
     repository's root, with `-Project` and `-Selection` where it has them, in strict mode, without `-WhatIf` and with
     the call's preferences. A module the script imports lands there, so a script can import the tooling again with

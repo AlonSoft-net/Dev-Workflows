@@ -15,6 +15,9 @@ $checkMapPath = '.config/checks.json'
 # The project files whose folders hold a .NET project.
 $projectExtensions = '.csproj', '.fsproj', '.vbproj'
 
+# The files a change of versions alone places by what it changes, by their names.
+$versionFileNames = 'Directory.Build.props', 'Directory.Packages.props'
+
 # The record of passes, in the main working tree's .sandbox, and how long a pass is kept once a run next writes it.
 $passRecordPath = '.sandbox', 'gate', 'check-passes.txt'
 $passLifetime = [timespan]::FromDays(14)
@@ -589,9 +592,10 @@ function Get-NarrowUser {
 # What one path reaches by the map's rules, apart from a select command's answer and a change to the map: Every, where
 # everyCheck names it; Placed, where a check places it; and Reach, each check's name with $true where the path reaches
 # it whole, or the set of the folders it's narrowed to. A check that runs always is in Reach where its paths name it,
-# for its record. A path no check places, and noCheck doesn't name, reaches every check whole.
+# for its record. A path no check places, and noCheck doesn't name, reaches every check whole. A lock file a package
+# version's change stands for, -StandIn, is placed whatever noCheck names.
 function Get-PathReach {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [object] $Set)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [object] $Set, [switch] $StandIn)
 
     $reach = @{}
     $map = $Set.Map
@@ -611,7 +615,7 @@ function Get-PathReach {
         $placed = $true
     }
 
-    $noCheck = Test-PathMatch -Path $Path -Expressions $map.NoCheck
+    $noCheck = -not $StandIn -and (Test-PathMatch -Path $Path -Expressions $map.NoCheck)
 
     if ($Set.Selects -and -not $noCheck) {
         $placed = $true
@@ -685,6 +689,142 @@ function Get-PathReach {
     }
 
     [pscustomobject]@{ Every = $false; Placed = $placed; Unplaced = $false; Reach = $reach }
+}
+
+# An MSBuild file's XML with its versions set aside, and the versions it held, in the file's order: for
+# Directory.Build.props, the text of each Version, VersionPrefix and VersionSuffix element of a PropertyGroup, and for
+# Directory.Packages.props, each PackageVersion item's Version attribute, with the package its Include names. The line
+# endings and the whitespace at the text's end are set aside too, a byte order mark with them. Nothing where the text
+# isn't XML or holds a DTD.
+function Get-VersionlessXml {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [Parameter(Mandatory)] [string] $Name)
+
+    $settings = [System.Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $document = [System.Xml.XmlDocument]::new()
+    $document.PreserveWhitespace = $true
+    $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($Text.TrimStart([char] 0xFEFF).Replace("`r`n", "`n").TrimEnd()), $settings)
+
+    try {
+        $document.Load($reader)
+    }
+    catch [System.Xml.XmlException] {
+        return $null
+    }
+    finally {
+        $reader.Dispose()
+    }
+
+    $versions = [System.Collections.Generic.List[object]]::new()
+
+    if ($Name -ceq 'Directory.Build.props') {
+        foreach ($element in @($document.SelectNodes('//*[local-name()="PropertyGroup"]/*[(local-name()="Version" or local-name()="VersionPrefix" or local-name()="VersionSuffix") and not(*)]'))) {
+            $versions.Add([pscustomobject]@{ Package = $null; Version = $element.InnerText })
+            $element.InnerText = ''
+        }
+    }
+    else {
+        foreach ($item in @($document.SelectNodes('//*[local-name()="PackageVersion"][@Version]'))) {
+            $versions.Add([pscustomobject]@{ Package = $item.GetAttribute('Include'); Version = $item.GetAttribute('Version') })
+            $item.SetAttribute('Version', '')
+        }
+    }
+
+    [pscustomobject]@{ Xml = $document.OuterXml; Versions = $versions.ToArray() }
+}
+
+# What a change to a file everyCheck names reaches where it changes versions alone, beside the checks whose paths name
+# it: the lock files the repository holds that name a package whose version changed, and none for a product version's
+# change. Nothing where the file isn't Directory.Build.props or Directory.Packages.props, where it's added or removed,
+# where its change isn't one of versions alone, where a changed version's Include names something other than one
+# package, or where a package's version changed and a project file, one whose extension ends in proj, has no lock file
+# in its folder.
+function Get-VersionChange {
+    param(
+        [Parameter(Mandatory)] [string] $Root,
+        [Parameter(Mandatory)] [string] $MergeBase,
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Content
+    )
+
+    $name = $Path.Substring($Path.LastIndexOf('/') + 1)
+
+    if ($name -cnotin $versionFileNames -or -not $Content.ContainsKey($Path) -or -not (Invoke-SetGit -Root $Root -Arguments 'ls-tree', '--name-only', $MergeBase, '--', $Path)) {
+        return $null
+    }
+
+    $before = Invoke-GitCommand -Path $Root -Arguments 'show', "$($MergeBase):$Path"
+
+    if ($before.Code -ne 0) {
+        throw "git show $($MergeBase):$Path failed in $Root with exit code $($before.Code): $($before.Text)"
+    }
+
+    $old = Get-VersionlessXml -Text ($before.Output -join "`n") -Name $name
+    $new = Get-VersionlessXml -Text ([System.IO.File]::ReadAllText((Join-Path $Root $Path))) -Name $name
+
+    if (-not $old -or -not $new -or $old.Xml -cne $new.Xml) {
+        return $null
+    }
+
+    $packages = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+    for ($index = 0; $index -lt $new.Versions.Count; $index++) {
+        if ($old.Versions[$index].Version -cne $new.Versions[$index].Version -and $null -ne $new.Versions[$index].Package) {
+            # MSBuild splits an Include at its semicolons, trims it, and expands its properties, items and wildcards.
+            if ($new.Versions[$index].Package -cnotmatch '^[^\s;$@%*?]+$') {
+                return $null
+            }
+
+            $null = $packages.Add($new.Versions[$index].Package)
+        }
+    }
+
+    if ($packages.Count -eq 0) {
+        return [pscustomobject]@{ LockFiles = [string[]] @() }
+    }
+
+    $lockFiles = @($Content.Keys | Where-Object { $_ -match '(^|/)packages(\.[^/]+)?\.lock\.json$' })
+
+    foreach ($projectFile in @($Content.Keys | Where-Object { $_ -match '\.[^./]*proj$' })) {
+        $prefix = $projectFile.Substring(0, $projectFile.LastIndexOf('/') + 1)
+        $own = @("$($prefix)packages.lock.json", "$($prefix)packages.$([System.IO.Path]::GetFileNameWithoutExtension($projectFile)).lock.json")
+
+        if (@($lockFiles | Where-Object { $_ -in $own }).Count -eq 0) {
+            return $null
+        }
+    }
+
+    $naming = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($lockFile in $lockFiles) {
+        $lockText = [System.IO.File]::ReadAllText((Join-Path $Root $lockFile))
+
+        try {
+            $lock = $lockText | ConvertFrom-Json -AsHashtable
+        }
+        catch {
+            throw "The lock file $lockFile isn't JSON, so the packages its project resolves can't be read: $($_.Exception.Message)"
+        }
+
+        $dependencies = if ($lock -is [System.Collections.IDictionary]) { $lock['dependencies'] }
+
+        if ($dependencies -isnot [System.Collections.IDictionary]) {
+            throw "The lock file $lockFile gives no dependencies, as NuGet writes them, so the packages its project resolves can't be read."
+        }
+
+        foreach ($framework in $dependencies.Keys) {
+            if ($dependencies[$framework] -isnot [System.Collections.IDictionary]) {
+                throw "The lock file $lockFile gives the dependencies of $framework as something other than an object, as NuGet writes them, so the packages its project resolves can't be read."
+            }
+
+            if (@($dependencies[$framework].Keys | Where-Object { $packages.Contains($_) }).Count -gt 0 -and -not $naming.Contains($lockFile)) {
+                $naming.Add($lockFile)
+            }
+        }
+    }
+
+    [pscustomobject]@{ LockFiles = $naming.ToArray() }
 }
 
 # Runs a script of the check map, a check's or its select command, given as its path, or a configuration command, given
@@ -952,23 +1092,40 @@ function Resolve-AffectedSet {
     $reached = @{}
     foreach ($unit in $units) { $reached[$unit.Name] = [pscustomobject]@{ Whole = $false; Folders = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal); Paths = [System.Collections.Generic.List[string]]::new() } }
     $given = [System.Collections.Generic.List[string]]::new()
+    # The changed path each lock file a version-only change gives stands for, by the lock file.
+    $standsFor = @{}
 
     foreach ($changedPath in $changed) {
         if ($changedPath -ceq $checkMapPath) {
             continue
         }
 
-        $pathReach = Get-PathReach -Path $changedPath -Set $set
-
-        foreach ($unitName in $pathReach.Reach.Keys) {
-            $value = $pathReach.Reach[$unitName]
-            $entry = $reached[$unitName]
-            $entry.Paths.Add($changedPath)
-            if ($value -is [bool]) { $entry.Whole = $true } else { foreach ($folder in $value) { $null = $entry.Folders.Add($folder) } }
+        # A change of versions alone to Directory.Build.props or Directory.Packages.props reaches the checks whose paths
+        # name the file, and a package version's change also what the lock files that name the package reach.
+        $versionChange = if (Test-PathMatch -Path $changedPath -Expressions $map.EveryCheck) { Get-VersionChange -Root $root -MergeBase $resolvedBase.MergeBase -Path $changedPath -Content $content }
+        $reaches = if ($versionChange) {
+            @(foreach ($unit in $units) { if (Test-PathMatch -Path $changedPath -Expressions $unit.Check.Paths) { [pscustomobject]@{ Path = $changedPath; Reach = @{ $unit.Name = $true } } } })
+            @(foreach ($lockFile in $versionChange.LockFiles) { if ($changed -cnotcontains $lockFile) { $standsFor[$lockFile] = $changedPath }; [pscustomobject]@{ Path = $lockFile; Reach = (Get-PathReach -Path $lockFile -Set $set -StandIn).Reach } })
+        }
+        else {
+            [pscustomobject]@{ Path = $changedPath; Reach = (Get-PathReach -Path $changedPath -Set $set).Reach }
         }
 
-        if ($set.Selects -and -not (Test-PathMatch -Path $changedPath -Expressions $map.NoCheck)) {
-            $given.Add($changedPath)
+        foreach ($reach in $reaches) {
+            foreach ($unitName in $reach.Reach.Keys) {
+                $value = $reach.Reach[$unitName]
+                $entry = $reached[$unitName]
+                if (-not $entry.Paths.Contains($changedPath)) { $entry.Paths.Add($changedPath) }
+                if ($value -is [bool]) { $entry.Whole = $true } else { foreach ($folder in $value) { $null = $entry.Folders.Add($folder) } }
+            }
+
+            # A select command is given a changed path noCheck doesn't name, or each lock file a version-only change stands
+            # for, whatever noCheck names.
+            $isGiven = if ($versionChange) { $reach.Path -cne $changedPath } else { -not (Test-PathMatch -Path $changedPath -Expressions $map.NoCheck) }
+
+            if ($set.Selects -and $isGiven -and -not $given.Contains($reach.Path)) {
+                $given.Add($reach.Path)
+            }
         }
     }
 
@@ -1035,7 +1192,7 @@ function Resolve-AffectedSet {
 
             if ($answer.Whole -or $answer.Selection.Count -gt 0) {
                 $isReached = $true
-                foreach ($givenPath in $given) { if (-not $entry.Paths.Contains($givenPath)) { $entry.Paths.Add($givenPath) } }
+                foreach ($givenPath in $given) { $shown = if ($standsFor.ContainsKey($givenPath)) { $standsFor[$givenPath] } else { $givenPath }; if (-not $entry.Paths.Contains($shown)) { $entry.Paths.Add($shown) } }
             }
 
             $entry.Whole = $answer.Whole
@@ -1182,7 +1339,8 @@ function Get-AffectedSet {
     the commit checked out and -Base to the working tree: the files changed since, those not committed and those git
     doesn't ignore. What each path reaches follows the rules of the affected set's design, docs/proposals/affected-set-design.md:
     everyCheck, a check's paths, a .NET project's references and its narrowing, a select command, noCheck, a path no
-    check places, and a change to the map itself.
+    check places, a change of versions alone to Directory.Build.props or Directory.Packages.props, and a change to the
+    map itself.
 
     It returns the base and the merge base, the changed paths, whether the change is wide with each check that made it
     so and why, and the checks the run would hold, in the map's order. Each check gives its name, how it runs, its

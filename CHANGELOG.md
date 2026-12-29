@@ -16,6 +16,16 @@
 - **A consumer that tests a packed candidate runs its affected set of the take,** the checks its move to the
   candidate's versions reaches, and walks the screens the change touches, rather than its whole fast gate, as [How a
   consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out. Answers request 42.
+- **A change of versions alone to `Directory.Build.props` or `Directory.Packages.props` reaches what its versions
+  reach,** as [A version-only change](docs/proposals/affected-set-design.md#a-version-only-change) sets out, rather
+  than every check. Any other change to either file still reaches every check. Answers request 41.
+  - A product version's change reaches the checks whose `paths` name the file, beside the checks that run always.
+  - A package version's change reaches those checks too, and what the lock files that name the package reach: their
+    projects' checks, the checks of the projects that depend on them, and a `select` command, which is given them.
+    Where a project file has no lock file, it still reaches every check.
+  - A project names `Directory.Build.props` in the `paths` of each check whose result the product version can change,
+    such as the one that packs. It names `Directory.Packages.props` in the `paths` of each check whose result a
+    package's version can change and that no lock file reaches, such as an analyzer's check over `**/*.cs`.
 
 ## `1.0.0-rc.9`
 

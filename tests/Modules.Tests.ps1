@@ -5614,6 +5614,99 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@(Read-AffectedRun -Path $path).Count -ne 0) { 'a check ran though its select command failed' }
     }
 
+    'a change of versions alone to Directory.Build.props reaches the checks whose paths name it, one to Directory.Packages.props also what the lock files that name its packages reach, and any other change to either every check' = {
+        $select = 'param([string[]] $Path) ConvertTo-Json -Compress -InputObject @{ selection = [string[]] @($Path); whole = $false; count = @($Path).Count }'
+        $project = { param([string[]] $Reference) '<Project><ItemGroup>' + (@($Reference | ForEach-Object { '<ProjectReference Include="{0}" />' -f $_ }) -join '') + '</ItemGroup></Project>' }
+        $lock = { param([string[]] $Package) '{ "version": 1, "dependencies": { "net10.0": { ' + (@($Package | ForEach-Object { '"{0}": {{ "type": "Direct", "resolved": "1.0.0" }}' -f $_ }) -join ', ') + ' } } }' }
+        $map = "{ `"everyCheck`": [`"Directory.Build.props`", `"Directory.Packages.props`"], `"checks`": [$(Get-AffectedCheck -Name Always -Runs always -More '"paths": ["src/**"]'), $(Get-AffectedCheck -Name Pack -Runs reached -More '"paths": ["Directory.Build.props", "Directory.Packages.props"]'), $(Get-AffectedCheck -Name Tests -Runs reached -More '"projects": "tests/*/*.csproj"'), $(Get-AffectedCheck -Name Browser -Runs reached -More '"select": { "script": "select.ps1" }')] }"
+        $buildProps = "<Project>`n  <PropertyGroup>`n    <VersionPrefix>1.2.0</VersionPrefix>`n    <VersionSuffix>preview.1</VersionSuffix>`n    <LangVersion>latest</LangVersion>`n  </PropertyGroup>`n  <ItemGroup>`n    <PackageReference Include=`"Analyzer`"><Version>1.0.0</Version></PackageReference>`n  </ItemGroup>`n</Project>`n"
+        $packagesProps = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<Project>`n  <ItemGroup>`n    <PackageVersion Include=`"Core`" Version=`"1.0.0`" />`n    <PackageVersion Include=`"Charts`" Version=`"2.0.0`" />`n    <PackageVersion Include=`"Grid;Pager`" Version=`"3.0.0`" />`n    <PackageVersion Include=`" Spaced `" Version=`"4.0.0`" />`n    <PackageVersion Include=`"`$(LoggingId)`" Version=`"5.0.0`" />`n  </ItemGroup>`n</Project>`n"
+        # App resolves Core, which each lock file names as NuGet wrote it, in another case. App.Tests resolves Core
+        # through App alone, and its lock file doesn't name it.
+        $files = [ordered]@{
+            'select.ps1' = $select; 'Directory.Build.props' = $buildProps; 'Directory.Packages.props' = $packagesProps
+            'src/Lib/Lib.csproj' = (& $project); 'src/Lib/packages.lock.json' = (& $lock 'core')
+            'src/App/App.csproj' = (& $project '..\Lib\Lib.csproj'); 'src/App/packages.lock.json' = (& $lock 'Charts', 'core', 'Grid', 'Pager', 'Spaced', 'Logging')
+            'tests/App.Tests/App.Tests.csproj' = (& $project '..\..\src\App\App.csproj'); 'tests/App.Tests/packages.lock.json' = (& $lock 'Charts')
+            'tests/Lib.Tests/Lib.Tests.csproj' = (& $project '..\..\src\Lib\Lib.csproj'); 'tests/Lib.Tests/packages.lock.json' = (& $lock 'core')
+            'tests/Other.Tests/Other.Tests.csproj' = (& $project); 'tests/Other.Tests/packages.lock.json' = (& $lock 'Other')
+        }
+        $path = New-AffectedRepository -Name 'versions' -Map $map -File $files
+        $every = 'Always: whole; Pack: whole; Tests: App.Tests: whole; Tests: Lib.Tests: whole; Tests: Other.Tests: whole; Browser: whole'
+        $version = { param([string] $Package, [string] $From, [string] $To) $packagesProps.Replace("Include=`"$Package`" Version=`"$From`"", "Include=`"$Package`" Version=`"$To`"") }
+        $charts = & $version 'Charts' '2.0.0' '2.1.0'
+        $cases = @(
+            [pscustomobject]@{ What = 'the version prefix'; Files = @{ 'Directory.Build.props' = $buildProps.Replace('1.2.0', '1.2.1') }; Remove = $null; Reaches = 'Always: whole; Pack: whole' }
+            [pscustomobject]@{ What = 'the version prefix, with CRLF line endings'; Files = @{ 'Directory.Build.props' = $buildProps.Replace('1.2.0', '1.2.1').Replace("`n", "`r`n") }; Remove = $null; Reaches = 'Always: whole; Pack: whole' }
+            [pscustomobject]@{ What = 'the version suffix'; Files = @{ 'Directory.Build.props' = $buildProps.Replace('preview.1', 'preview.2') }; Remove = $null; Reaches = 'Always: whole; Pack: whole' }
+            [pscustomobject]@{ What = 'a package reference''s Version element'; Files = @{ 'Directory.Build.props' = $buildProps.Replace('<Version>1.0.0</Version>', '<Version>1.1.0</Version>') }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'another property'; Files = @{ 'Directory.Build.props' = $buildProps.Replace('latest', 'preview') }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'a file that isn''t XML'; Files = @{ 'Directory.Build.props' = '<Project>' }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'Charts'' version'; Files = @{ 'Directory.Packages.props' = $charts }; Remove = $null; Reaches = 'Always: whole; Pack: whole; Tests: App.Tests: whole; Browser: src/App/packages.lock.json,tests/App.Tests/packages.lock.json' }
+            [pscustomobject]@{ What = 'Core''s version'; Files = @{ 'Directory.Packages.props' = (& $version 'Core' '1.0.0' '1.0.1') }; Remove = $null; Reaches = 'Always: whole; Pack: whole; Tests: App.Tests: whole; Tests: Lib.Tests: whole; Browser: src/App/packages.lock.json,src/Lib/packages.lock.json,tests/Lib.Tests/packages.lock.json' }
+            [pscustomobject]@{ What = 'the version of an Include of two packages'; Files = @{ 'Directory.Packages.props' = (& $version 'Grid;Pager' '3.0.0' '3.1.0') }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'the version of an Include with spaces around it'; Files = @{ 'Directory.Packages.props' = (& $version ' Spaced ' '4.0.0' '4.1.0') }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'the version of an Include of a property'; Files = @{ 'Directory.Packages.props' = (& $version '$(LoggingId)' '5.0.0' '5.1.0') }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'whitespace before the XML declaration'; Files = @{ 'Directory.Packages.props' = "`n$packagesProps" }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'a package added beside a version'; Files = @{ 'Directory.Packages.props' = $charts.Replace('</ItemGroup>', "  <PackageVersion Include=`"Table`" Version=`"1.0.0`" />`n  </ItemGroup>") }; Remove = $null; Reaches = $every }
+            [pscustomobject]@{ What = 'a package''s version, with a project that has no lock file'; Files = @{ 'Directory.Packages.props' = $charts; 'tests/New.Tests/New.Tests.csproj' = (& $project) }; Remove = $null; Reaches = 'Always: whole; Pack: whole; Tests: App.Tests: whole; Tests: Lib.Tests: whole; Tests: New.Tests: whole; Tests: Other.Tests: whole; Browser: whole' }
+            [pscustomobject]@{ What = 'the file removed'; Files = @{}; Remove = 'Directory.Packages.props'; Reaches = $every }
+        )
+
+        foreach ($case in $cases) {
+            Set-AffectedFile -Path $path -File $case.Files
+            if ($case.Remove) { Remove-Item -LiteralPath (Join-Path $path $case.Remove) }
+            $read = Format-AffectedCheck -Path $path
+            Set-AffectedFile -Path $path -File $files
+            foreach ($added in @($case.Files.Keys | Where-Object { -not $files.Contains($_) })) { Remove-Item -LiteralPath (Join-Path $path $added) }
+            if ($read -cne $case.Reaches) { "a change to $($case.What) read as $read, where it reaches $($case.Reaches)" }
+        }
+
+        # A package version's change is named as the path that reached each check, the lock files it stands for given to
+        # a select command alone.
+        Set-AffectedFile -Path $path -File @{ 'Directory.Packages.props' = $charts }
+        $set = Get-AffectedSet -Path $path -Base HEAD
+        $paths = @($set.Checks | ForEach-Object { "$($_.Name): $($_.Paths -join ',')" }) -join '; '
+        if ($paths -cne 'Always: Directory.Packages.props; Pack: Directory.Packages.props; Tests: App.Tests: Directory.Packages.props; Browser: Directory.Packages.props') { "the paths that reached each check read as $paths" }
+
+        # A lock file that isn't one NuGet writes is refused, naming it.
+        $refusals = [ordered]@{
+            'not JSON'         = 'The lock file tests/Other.Tests/packages.lock.json isn''t JSON, so the packages its project resolves can''t be read: '
+            '{ "version": 1 }' = 'The lock file tests/Other.Tests/packages.lock.json gives no dependencies, as NuGet writes them, so the packages its project resolves can''t be read.'
+        }
+
+        foreach ($written in $refusals.Keys) {
+            Set-AffectedFile -Path $path -File @{ 'tests/Other.Tests/packages.lock.json' = $written }
+            $refused = try { $null = Get-AffectedSet -Path $path -Base HEAD; 'nothing' } catch { "$($_.Exception.Message)" }
+            if (-not $refused.StartsWith($refusals[$written])) { "a lock file reading $written was refused as: $refused" }
+        }
+
+        # A project of another kind is read by its lock file, and one without a lock file reaches every check. A lock
+        # file a package version's change stands for is placed, and given to a select command, whatever noCheck names.
+        $map = "{ `"everyCheck`": [`"Directory.Packages.props`"], `"noCheck`": [`"**/packages.lock.json`"], `"checks`": [$(Get-AffectedCheck -Name Installer -Runs reached -More '"paths": ["installer/**"]'), $(Get-AffectedCheck -Name Browser -Runs reached -More '"select": { "script": "select.ps1" }')] }"
+        $packagesProps = "<Project>`n  <ItemGroup>`n    <PackageVersion Include=`"Wix.Ext`" Version=`"4.0.0`" />`n    <PackageVersion Include=`"Core`" Version=`"1.0.0`" />`n  </ItemGroup>`n</Project>`n"
+        $files = [ordered]@{
+            'select.ps1' = $select; 'Directory.Packages.props' = $packagesProps
+            'installer/Setup.wixproj' = '<Project Sdk="WixToolset.Sdk/4.0.0" />'; 'installer/packages.lock.json' = (& $lock 'Wix.Ext')
+            'src/App/App.csproj' = (& $project); 'src/App/packages.App.lock.json' = (& $lock 'Core')
+        }
+        $path = New-AffectedRepository -Name 'versions-other' -Map $map -File $files
+        $wix = & $version 'Wix.Ext' '4.0.0' '4.1.0'
+        $cases = @(
+            [pscustomobject]@{ What = 'the installer''s package'; Files = @{ 'Directory.Packages.props' = $wix }; Remove = $null; Reaches = 'Installer: whole; Browser: installer/packages.lock.json' }
+            [pscustomobject]@{ What = 'the app''s package, in a lock file named for the project'; Files = @{ 'Directory.Packages.props' = (& $version 'Core' '1.0.0' '1.0.1') }; Remove = $null; Reaches = 'Browser: src/App/packages.App.lock.json' }
+            [pscustomobject]@{ What = 'the installer''s package, with its lock file removed'; Files = @{ 'Directory.Packages.props' = $wix }; Remove = 'installer/packages.lock.json'; Reaches = 'Installer: whole; Browser: whole' }
+        )
+
+        foreach ($case in $cases) {
+            Set-AffectedFile -Path $path -File $case.Files
+            if ($case.Remove) { Remove-Item -LiteralPath (Join-Path $path $case.Remove) }
+            $read = Format-AffectedCheck -Path $path
+            Set-AffectedFile -Path $path -File $files
+            if ($read -cne $case.Reaches) { "a change to $($case.What) read as $read, where it reaches $($case.Reaches)" }
+        }
+    }
+
     'the affected set runs each script of its map in a session state of its own, so two checks whose scripts import the tooling again with -Force both run' = {
         $manifest = (Join-Path $root 'modules' 'Dev-Workflows.psd1') -replace "'", "''"
         $reimport = "param([Parameter(Mandatory)] [string] `$Name)`nImport-Module '$manifest' -Force`n& (Join-Path `$PSScriptRoot 'check.ps1') -Name `$Name`n"

@@ -30,16 +30,19 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 29, 2026 · Decided by the maintainer, on [request 41](requests.md#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach) · Accepted · In force*
 
 - **Decision:** a change to `Directory.Build.props` or `Directory.Packages.props` that changes only versions reaches the
-  checks whose `paths` name the file. A package version's change also stands for a change to the lock file of each
-  project that resolves a changed package, as [A version-only change](proposals/affected-set-design.md#a-version-only-change)
-  sets out. No setting marks the checks that read the version.
+  checks whose `paths` name the file. A package version's change also stands for a change to each lock file that names
+  a changed package, as [A version-only change](proposals/affected-set-design.md#a-version-only-change) sets out,
+  whatever `noCheck` names. No setting marks the checks that read the version.
 - **Why:** a check's `paths` already names what it reads, so a project names the file there for a check whose result
   the version can change, and a project that does nothing gets the default. A check a version-only change leaves out
   on `dev` still runs in CI's full gate on every candidate. A lock file names every package its project resolves,
-  directly or not, so it tells exactly what a package's change reaches.
+  directly or not, so the lock files tell what a package's change reaches, and a project file without one widens the
+  change to every check.
 - **Alternatives:** a `readsVersion` setting on a check, which gives the same reach through a property of its own; the
   checks that pack, as the request asked, which the tooling can't tell from a check's definition; and the project
-  files' package references in place of the lock files, which miss a package a project resolves through another.
+  files' package references in place of the lock files, which miss a package a project resolves through another; and
+  `noCheck` applied to the lock files a package's change stands for, which would leave the change reaching nothing
+  where `noCheck` names the lock files.
 - **Applies to:** [A version-only change](proposals/affected-set-design.md#a-version-only-change)
 
 ## A change to a shared build file reaches what its changed lines reach, in `1.0.0-rc.10`
