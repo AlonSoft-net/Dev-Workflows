@@ -2,6 +2,18 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `1.0.0-rc.10`
+
+*Unreleased*
+
+### Changed behavior
+
+- **A check that fails beside the .NET runtime's bare stack overflow alone runs once more, and its second run
+  decides,** as [The .NET runtime's bare stack overflow](docs/verification.md#the-net-runtimes-bare-stack-overflow)
+  sets out: a process that prints `Stack overflow.` with no frames after it. It's the one exception to never
+  retrying a check, until the crash's .NET fix is taken. Dev-Workflows' gate runs such a share once more itself, and
+  writes both runs and a warning of it.
+
 ## `1.0.0-rc.9`
 
 *December 28, 2026*

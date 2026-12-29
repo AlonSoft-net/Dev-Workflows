@@ -2,9 +2,9 @@
 
 ## Progress
 
-**Latest release** [`1.0.0-rc.9`](../CHANGELOG.md#100-rc9) · **[On dev](#on-dev)** —
+**Latest release** [`1.0.0-rc.9`](../CHANGELOG.md#100-rc9) · **[On dev](#on-dev)** `1.0.0-rc.10`
 
-**Current focus** Trace the Linux checks' bare stack overflow to the host it crashes on.
+**Current focus** Release `1.0.0-rc.10`: requests 41 and 42, and the rerun after the runtime's bare stack overflow.
 
 ### In progress
 
@@ -33,7 +33,7 @@
 
 | # | Change | Target | Model time |
 | ---: | --- | --- | ---: |
-| 75 | [A share that fails beside the .NET runtime's bare stack overflow alone runs once more](decisions.md#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more) | — | 0.2 h |
+| 75 | [A share that fails beside the .NET runtime's bare stack overflow alone runs once more](decisions.md#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more) | `1.0.0-rc.10` | 0.2 h |
 
 ## Outstanding work
 
