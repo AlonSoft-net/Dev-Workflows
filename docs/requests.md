@@ -5,6 +5,20 @@
 The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 43. A candidate dates every file that carries the release's date
+
+*Open · Unscheduled*
+
+- **Need** — the candidate command dates each file a project names as carrying the release's date, in the signed
+  commit that dates the changelog's entry.
+  - The case: a project ships each release's notes with its website, in a file whose date reads `null` until the
+    release is cut. A test fails the gate where that date differs from the changelog's, so the project's candidate
+    failed its gate 12 minutes in, with only the changelog dated.
+- **Current workaround** — once the candidate is cut, the notes take the date in a commit of their own on `dev`, and
+  `New-Candidate.ps1 -Replace` moves the candidate to that commit.
+- **Acceptance** — a release whose candidate command dates the files a project names beside the changelog, and a
+  candidate cut with it whose notes and changelog give the same date in one commit.
+
 ## 42. A consumer's pre-test runs what its take of the candidate reaches
 
 *Open · Unscheduled*
