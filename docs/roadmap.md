@@ -4,12 +4,14 @@
 
 **Latest release** [`1.0.0-rc.10`](../CHANGELOG.md#100-rc10) · **[On dev](#on-dev)** —
 
-**Current focus** Trace the Linux checks' bare stack overflow to the host it crashes on.
+**Current focus** Design the cycle that verifies changes locally through integration, and leaves CI to the nightly run and
+each release.
 
 ### In progress
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
+| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | — | Designing | Present the revised cycle and verification designs and their implementation plan, with the study of agent work and the corrected measurements |
 | 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
 
 ### Next
@@ -40,6 +42,26 @@
 | 67 | [The fast gate beside other projects' runs](#work-67) | Verification | The fast gate meets its two-minute aim beside other projects' runs, as well as its five-minute budget. |
 
 ## Work details
+
+<a id="work-79"></a>
+
+### 79. Changes verified locally through integration, and CI for the nightly run and releases
+
+**Goal** Ordinary development is fast, continuous and proportionate to the work it does, and keeps the product's
+quality and integrity, as [the decision](decisions.md#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release) sets out.
+
+**Scope**
+
+- The revised cycle and verification designs, with the changes they make to the tooling, the rules, the skills, the
+  templates, the workflows and the adopting projects, and their implementation plan.
+- A study of how agents' work is split, delegated, reviewed and handed back, and of whole features and fixes from
+  their request to their release.
+- The study's measurements, corrected: unique defects told apart from repeated, flaky, infrastructure and
+  environmental failures, and no saving counted twice.
+
+**Done when**
+
+- The maintainer approves the designs and the implementation plan, which then carries the work.
 
 <a id="work-67"></a>
 

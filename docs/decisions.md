@@ -25,6 +25,53 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Changes are verified locally through integration, and CI verifies the nightly run and each release
+
+*December 30, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** the development cycle's new direction and its eight rule changes are approved, with these
+  clarifications:
+  - **Development** uses targeted local builds, tests and manual checks suited to the change. **Integration**
+    verifies the combined result locally, once for each coherent change or batch. Neither depends on remote CI, and
+    the number of agents never changes what a change must verify. Development, integration and review go on
+    concurrently wherever they can.
+  - **Every commit stays buildable,** without a separate build of each intermediate commit where the verification
+    already run establishes it.
+  - **The affected set verifies the final combined state,** and reuses a pass whose complete inputs are unchanged. A
+    rebase or a further fix recomputes it against the combined result. Where dependency information is incomplete or
+    unreliable, it widens on its own. A check the machine can run stays in local integration, however expensive.
+    Only a check the machine can't run is left to CI. The definition of a wide change is revisited.
+  - **The nightly run verifies `dev` completely where it moved,** the checks the machine can't run included, and an
+    unchanged `dev` gets no second identical run. A defect only CI can catch may reach `dev` and be found there. A
+    nightly failure is reported, investigated and resolved, while unrelated work goes on.
+  - **Each candidate revision runs the complete CI pipeline on its exact commit,** and collects every independent
+    failure in one run where it can. A failure is reproduced and fixed locally and integrated into `dev`, and the
+    updated candidate is verified again. The release approvals, consumer verification, release integrity and
+    promotion requirements stay as they are, and the longer candidate run is accepted.
+  - **A project's session takes a dependency's release on its own** where it needs that release and the rules allow
+    it, never only because the release exists. A session goes on with other approved work while a decision waits,
+    and gathers related questions, telling a decision that blocks implementation from one that can wait. Release
+    authorization and design approval stay as they are. Standing permissions for actions outside the machine are
+    considered apart, and this decision grants none.
+  - **A coherent batch is reviewed once,** rather than after each component, unless later work depends on a design
+    decision, a review was asked for, or going on would cause substantial avoidable rework. A review's depth follows
+    the change's risk and complexity.
+  - **Every project's verification performance is investigated,** with requests prepared, in this order: unneeded
+    rebuilds and restores, tests run on valid existing builds, database and test environment start-up, infrastructure
+    reused with tests kept isolated, independent steps run concurrently, fewer whole-solution operations, and the
+    slowest remaining checks. Each improvement is measured in comparable runs before and after it. Parallel runs
+    account for the machine's contention across projects, and correctness, determinism, isolation and coverage are
+    kept.
+  - **The revised cycle and verification designs come with an implementation plan,** covering the tooling, the rules,
+    the skills, the templates, the workflows and the adopting projects, and are approved before anything is built.
+- **Why:** across 945 changes, the change itself was short, and its time went to waiting: on remote CI during
+  integration, on gates that repeated each other, and on decisions. CI's place is a release's independent
+  verification, not ordinary development.
+- **Alternatives:** keeping CI's integration run for changes the machine can't verify, which keeps remote CI in
+  ordinary integration; and a candidate that runs only what its change reaches, which keeps it faster but leaves the
+  release's commit verified in part.
+- **Applies to:** [The development cycle](development-cycle.md) and [Verification](verification.md)
+
 ## The development cycle's time is investigated by stage before anything is cut
 
 *December 30, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5702,6 +5749,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [Changes are verified locally through integration, and CI verifies the nightly run and each release](#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release)
 - [A version-only change to a shared build file reaches the checks whose paths name it](#a-version-only-change-to-a-shared-build-file-reaches-the-checks-whose-paths-name-it)
 - [A change to a shared build file reaches what its changed lines reach, in `1.0.0-rc.10`](#a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach-in-100-rc10)
 - [A check that fails beside the .NET runtime's bare stack overflow runs once more](#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more)
