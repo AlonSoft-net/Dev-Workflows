@@ -104,9 +104,11 @@ pinned.
 
 **A consumer tests a candidate the way it takes the producer's releases,** and commits none of it to its own line.
 
-- **A package** is packed by the producer into a local feed, a folder on the machine. The consumer runs its
-  [fast gate](verification.md#the-gates) against the packed candidate and walks the screens the change touches. For
-  that run alone, it adds the local feed as a source and moves its references to the candidate's versions.
+- **A package** is packed by the producer into a local feed, a folder on the machine. For that run alone, the
+  consumer adds the local feed as a source and moves its references to the candidate's versions. It runs its
+  [affected set](verification.md#the-affected-set) of that take against the packed candidate, the checks its move to
+  the candidate's versions reaches, computed the way it computes its own changes', and walks the screens the change
+  touches.
 
   The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
   its release will publish, so a cached copy of it would stand in for the published one afterwards. The cache is in

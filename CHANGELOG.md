@@ -13,6 +13,9 @@
   sets out: a process that prints `Stack overflow.` with no frames after it. It's the one exception to never
   retrying a check, until the crash's .NET fix is taken. Dev-Workflows' gate runs such a share once more itself, and
   writes both runs and a warning of it.
+- **A consumer that tests a packed candidate runs its affected set of the take,** the checks its move to the
+  candidate's versions reaches, and walks the screens the change touches, rather than its whole fast gate, as [How a
+  consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out. Answers request 42.
 
 ## `1.0.0-rc.9`
 

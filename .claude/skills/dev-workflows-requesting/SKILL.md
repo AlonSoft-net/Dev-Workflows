@@ -104,7 +104,8 @@ Before the producer releases a candidate, each known consumer that uses what it 
        worktree's depth stays out of its paths. The NuGet configuration that adds the feed names that folder as its
        `globalPackagesFolder`, so every restore that reads it takes the folder, unless the machine sets
        `NUGET_PACKAGES`, which NuGet reads first. The consumer removes the folder once the round ends.
-     - The consumer runs its fast gate and walks the screens the change touches.
+     - The consumer runs its affected set of the take, the checks its move to the candidate's versions reaches,
+       computed the way it computes its own changes', and walks the screens the change touches.
    - **A .NET tool,** installed from the feed through Dev-Workflows' `Install-CandidateTool` into a folder of its own
      for each build, and run by the path it returns, never through the tool manifest, whose tool resolver cache can
      run an earlier build of the same version. The consumer removes the folder once the round ends.
