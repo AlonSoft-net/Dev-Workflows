@@ -27,6 +27,15 @@
     such as the one that packs. It names `Directory.Packages.props` in the `paths` of each check whose result a
     package's version can change and that no lock file reaches, such as an analyzer's check over `**/*.cs`.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 75 | A share that fails beside the .NET runtime's bare stack overflow alone runs once more | | 0.2 h |
+| 76 | Request 42: a consumer's pre-test runs its affected set of the take | | 0.0 h |
+| 77 | Request 41: a change of versions alone to a shared build file reaches what its versions reach | [The affected set design](docs/proposals/affected-set-design.md) | 0.4 h |
+| | **Total** | | **0.6 h** |
+
 ## `1.0.0-rc.9`
 
 *December 28, 2026*

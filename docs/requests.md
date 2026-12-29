@@ -24,7 +24,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 42. A consumer's pre-test runs what its take of the candidate reaches
 
-*Planned · `1.0.0-rc.10`*
+*Answered · `1.0.0-rc.10`*
 
 - **Need** — a consumer pre-testing a candidate runs the checks its take of the candidate reaches, and walks the
   screens the change touches, rather than its whole fast gate. `Invoke-PreTest` already runs the consumer's affected
@@ -38,10 +38,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Acceptance** — [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate) asks for the
   consumer's affected set of its take, computed the way the consumer computes it, and the walk of the screens the
   change touches.
+- **Answered in** — [`1.0.0-rc.10`](../CHANGELOG.md#100-rc10), as [How a consumer tests a
+  candidate](requesting.md#how-a-consumer-tests-a-candidate) sets out.
 
 ## 41. A change to a shared build file reaches what its changed lines reach
 
-*Planned · `1.0.0-rc.10`*
+*Answered · `1.0.0-rc.10`*
 
 - **Need** — the check map places a change to a file `everyCheck` names by the lines it changes, wherever their reach
   is certain, so the change stops reaching every check:
@@ -58,6 +60,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Acceptance** — `Get-AffectedSet` gives a version-only change to `Directory.Build.props` the checks that pack
   alone, and a change to one package's version in `Directory.Packages.props` the checks of the projects that reference
   it and what depends on them. Any other change to either file still reaches every check.
+- **Answered in** — [`1.0.0-rc.10`](../CHANGELOG.md#100-rc10), as [A version-only
+  change](proposals/affected-set-design.md#a-version-only-change) sets out.
 
 ## 40. A batch's affected set runs beside its integration run
 
