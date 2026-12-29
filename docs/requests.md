@@ -14,8 +14,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The case: a project ships each release's notes with its website, in a file whose date reads `null` until the
     release is cut. A test fails the gate where that date differs from the changelog's, so the project's candidate
     failed its gate 12 minutes in, with only the changelog dated.
-- **Current workaround** — once the candidate is cut, the notes take the date in a commit of their own on `dev`, and
-  `New-Candidate.ps1 -Replace` moves the candidate to that commit.
+- **Current workaround** — from its next release, the project's build gives the notes the date of the changelog's
+  entry, and its notes file holds no date, so the project needs no change to the candidate command. Until then, once
+  the candidate is cut, the notes take the date in a commit of their own on `dev`, and `New-Candidate.ps1 -Replace`
+  moves the candidate to that commit.
 - **Acceptance** — a release whose candidate command dates the files a project names beside the changelog, and a
   candidate cut with it whose notes and changelog give the same date in one commit.
 
