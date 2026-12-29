@@ -11,7 +11,7 @@
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
 | 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
-| 77 | [A change to a shared build file reaches what its changed lines reach](requests.md#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach) | `1.0.0-rc.10` | Designing | Propose the design that places a change to `Directory.Build.props` or `Directory.Packages.props` by its changed lines |
+| 77 | [A change to a shared build file reaches what its changed lines reach](requests.md#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach) | `1.0.0-rc.10` | Implementing | Build [a version-only change](proposals/affected-set-design.md#a-version-only-change)'s reach in `Get-AffectedSet`, with its tests |
 
 ### Next
 

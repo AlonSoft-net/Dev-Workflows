@@ -85,8 +85,9 @@ in the integration run is reached. A check that runs always runs whatever the ch
 
 A path reaches a check by the first of these that holds:
 
-1. **A path `everyCheck` names reaches every check whole.** These are the shared starting points: the files the build
-   reads outside every project, and the support code every check shares.
+1. **A path `everyCheck` names reaches every check whole,** unless it's [a version-only
+   change](#a-version-only-change). These are the shared starting points: the files the build reads outside every
+   project, and the support code every check shares.
 2. **A path the check's `paths` names reaches it whole.**
 3. **A path in a .NET project's folder reaches a check that names projects,** where the check's project is that project
    or depends on it through project references, directly or not. It reaches the project whole, unless a
@@ -120,6 +121,28 @@ still reaches every check.
 alone, so adding one check reruns that check and no other.
 
 Patterns read `*` within a folder's name and `**` across folders, as GitHub's path filters do.
+
+## A version-only change
+
+A change to a file named `Directory.Build.props` or `Directory.Packages.props` that `everyCheck` names is placed by
+what it changes, where it changes versions alone. The tooling reads the file at the merge base and in the working tree
+as XML, and compares the two with their versions set aside.
+
+- **A product version's change** to `Directory.Build.props` changes only the text of `Version`, `VersionPrefix` and
+  `VersionSuffix` elements of a `PropertyGroup`. It reaches each check whose `paths` names the file, whole, beside the
+  checks that run always. A project names the file in the `paths` of each check whose result the version can change,
+  such as the one that packs, or a test that reads the version.
+- **A package version's change** to `Directory.Packages.props` changes only the `Version` attribute of `PackageVersion`
+  items. It reaches each check whose `paths` names the file, whole. It also stands for a change to the
+  `packages.lock.json` of each .NET project whose lock file names a package whose version changed, its ID compared
+  without case. Those lock files' paths then reach checks by the rules above, and a `select` command is given them. A
+  project's lock file names every package the project resolves, directly or not.
+- **Where a .NET project the repository holds has no `packages.lock.json` in its folder,** a package version's change
+  reaches every check whole, since what it reaches can't be told.
+- **Any other change to either file reaches every check whole:** an element, an attribute or an item added, removed or
+  changed beyond its version, a file added or removed, and a file that isn't XML on either side.
+- **A check's inputs still hold the whole file,** as [the record](#the-record-of-passes) reads them, so a pass recorded
+  before a version-only change doesn't cover a check after it.
 
 ## Narrowing
 
