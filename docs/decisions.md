@@ -25,6 +25,46 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A change to a shared build file reaches what its changed lines reach, in `1.0.0-rc.10`
+
+*December 29, 2026 · Decided by the maintainer, on [request 41](requests.md#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach) · Accepted · In force*
+
+- **Decision:** the check map places a change to a file `everyCheck` names by the lines it changes, where their reach
+  is certain, from a design the maintainer approves before the first change that builds it. `1.0.0-rc.10` carries it
+  in one release with request 42 and the rerun after the .NET runtime's bare stack overflow.
+- **Why:** a version advance reached every check, so a product's fix waited on a 25-minute integration run. One
+  release that carries all three spares each project a second take.
+- **Alternatives:** `1.0.0-rc.10` at once with the rerun and request 42, and request 41 in `1.0.0-rc.11`, which would
+  ship the smaller part sooner at the cost of a second release; and each project placing a version-only change
+  itself, as the request's workaround does.
+- **Applies to:** [The affected set design](proposals/affected-set-design.md) and `Get-AffectedSet`
+
+## A consumer's pre-test runs its affected set of the take, in `1.0.0-rc.10`
+
+*December 29, 2026 · Decided by the maintainer, on [request 42](requests.md#42-a-consumers-pre-test-runs-what-its-take-of-the-candidate-reaches) · Accepted · In force*
+
+- **Decision:** a consumer that tests a packed candidate runs its affected set of the take, the checks its move to the
+  candidate's versions reaches, computed the way it computes its own changes', and walks the screens the change
+  touches, rather than its whole fast gate. `1.0.0-rc.10` carries it.
+- **Why:** the take's affected set holds every check the candidate reaches, and `Invoke-PreTest` already runs it. In
+  the request's case, the whole fast gate held a release about 75 minutes after its candidate's gate passed.
+- **Alternatives:** the consumer's whole fast gate, as before, which runs checks the take can't reach.
+- **Applies to:** [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate)
+
+## A release's one dated record is its changelog's entry, and request 43 is turned down
+
+*December 29, 2026 · Decided by the maintainer, on [request 43](requests.md#43-a-candidate-dates-every-file-that-carries-the-releases-date) · Accepted · In force*
+
+- **Decision:** the candidate command dates the changelog's entry alone. A project whose other files show a release's
+  date gives them the entry's date from its build, rather than holding the date in them, and request 43 is turned
+  down.
+- **Why:** a file that holds the release's date beside the changelog is a second record of it, kept in step by hand.
+  The command would need each project's list of such files and a way to date each one's format, for one project's
+  case, and the project that asked meets its need from its build.
+- **Alternatives:** the candidate command dating each file a project names, as the request asked; and the command
+  running a step of the project's own to date them, which would run the project's code from a release command.
+- **Applies to:** [The candidate command](../README.md#the-candidate-command)
+
 ## A check that fails beside the .NET runtime's bare stack overflow runs once more
 
 *December 28, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5488,6 +5528,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Packages and pre-tests
 
+- [A consumer's pre-test runs its affected set of the take, in `1.0.0-rc.10`](#a-consumers-pre-test-runs-its-affected-set-of-the-take-in-100-rc10)
 - [A candidate's checkout renders a project's release workflow at its `HEAD`](#a-candidates-checkout-renders-a-projects-release-workflow-at-its-head)
 - [A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`](#a-dev-workflowsjson-that-sets-packageversioning-is-refused-in-100-rc7)
 - [A package's fingerprint reads its documentation's links at the release's own tag as version-neutral](#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral)
@@ -5538,6 +5579,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Releases and versions
 
+- [A release's one dated record is its changelog's entry, and request 43 is turned down](#a-releases-one-dated-record-is-its-changelogs-entry-and-request-43-is-turned-down)
 - [Dev-Workflows verifies its own changes, and a candidate is released on its own gate](#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate)
 - [A setting a release adds reaches every reader before a project gives it](#a-setting-a-release-adds-reaches-every-reader-before-a-project-gives-it)
 - [Each operation holds a project's file to what it's responsible for, and shared infrastructure serves every release a project follows](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
@@ -5616,6 +5658,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [A change to a shared build file reaches what its changed lines reach, in `1.0.0-rc.10`](#a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach-in-100-rc10)
 - [A check that fails beside the .NET runtime's bare stack overflow runs once more](#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more)
 - [The Linux checks' stack overflow is traced to its host before the code changes](#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes)
 - [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9)

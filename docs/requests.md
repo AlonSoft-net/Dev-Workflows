@@ -7,7 +7,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 43. A candidate dates every file that carries the release's date
 
-*Open · Unscheduled*
+*Rejected · Unscheduled*
 
 - **Need** — the candidate command dates each file a project names as carrying the release's date, in the signed
   commit that dates the changelog's entry.
@@ -20,10 +20,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   moves the candidate to that commit.
 - **Acceptance** — a release whose candidate command dates the files a project names beside the changelog, and a
   candidate cut with it whose notes and changelog give the same date in one commit.
+- **Answered in** — [its decision](decisions.md#a-releases-one-dated-record-is-its-changelogs-entry-and-request-43-is-turned-down)
 
 ## 42. A consumer's pre-test runs what its take of the candidate reaches
 
-*Open · Unscheduled*
+*Planned · `1.0.0-rc.10`*
 
 - **Need** — a consumer pre-testing a candidate runs the checks its take of the candidate reaches, and walks the
   screens the change touches, rather than its whole fast gate. `Invoke-PreTest` already runs the consumer's affected
@@ -33,13 +34,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - With [request 41](#41-a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach), a take reaches the
     code that uses what the release changed.
 - **Current workaround** — the consumer runs its whole fast gate.
+- **Related record** — [its decision](decisions.md#a-consumers-pre-test-runs-its-affected-set-of-the-take-in-100-rc10)
 - **Acceptance** — [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate) asks for the
   consumer's affected set of its take, computed the way the consumer computes it, and the walk of the screens the
   change touches.
 
 ## 41. A change to a shared build file reaches what its changed lines reach
 
-*Open · Unscheduled*
+*Planned · `1.0.0-rc.10`*
 
 - **Need** — the check map places a change to a file `everyCheck` names by the lines it changes, wherever their reach
   is certain, so the change stops reaching every check:
@@ -52,6 +54,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     branch, whose full gate ran 25 minutes in CI.
 - **Current workaround** — the project computes its own affected set, which places a version-only change to its build
   properties itself.
+- **Related record** — [its decision](decisions.md#a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach-in-100-rc10)
 - **Acceptance** — `Get-AffectedSet` gives a version-only change to `Directory.Build.props` the checks that pack
   alone, and a change to one package's version in `Directory.Packages.props` the checks of the projects that reference
   it and what depends on them. Any other change to either file still reaches every check.
