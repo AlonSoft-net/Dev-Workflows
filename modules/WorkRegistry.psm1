@@ -53,6 +53,8 @@ $registrySteps = @{
     BeforeHold     = { param([string] $Path) }
     # In Enter-WorkItem, between writing the hold and checking the item again.
     AfterHold      = { param([string] $Path) }
+    # In Move-FileIntoPlace, after the system refused a move and before it's tried again.
+    AfterRefusedMove = { param([string] $Path) }
 }
 
 # Reads the place this process runs in: the machine ID every process there reads, and the host name. A test replaces it
@@ -403,6 +405,48 @@ function New-RegistryFile {
     finally {
         if ([System.IO.File]::Exists($temporary)) { [System.IO.File]::Delete($temporary) }
     }
+}
+
+# Moves a file written beside its destination into place, replacing what's there, and removes it where it can't. A move
+# the system refuses is tried again for the retry window, since Windows refuses to replace a file while any process
+# holds it open, even one that shares it for deletion, as a reader or a virus scanner does. The failure names the
+# destination, and the written file too where it can't be removed.
+function Move-FileIntoPlace {
+    param([Parameter(Mandatory)] [string] $Source, [Parameter(Mandatory)] [string] $Destination)
+
+    $deadline = [datetime]::UtcNow + $retryWindow
+    $failure = $null
+
+    try {
+        while ($true) {
+            try {
+                [System.IO.File]::Move($Source, $Destination, $true)
+                return
+            }
+            catch [System.UnauthorizedAccessException], [System.IO.IOException] {
+                $cause = $_.Exception
+                if ($cause -is [System.IO.FileNotFoundException] -or $cause -is [System.IO.DirectoryNotFoundException] -or [datetime]::UtcNow -gt $deadline) {
+                    $failure = "$Destination couldn't be replaced: $($cause.Message)"
+                    break
+                }
+
+                & $registrySteps.AfterRefusedMove $Destination
+                Start-Sleep -Milliseconds 100
+            }
+            catch {
+                $failure = "$Destination couldn't be replaced: $($_.Exception.Message)"
+                break
+            }
+        }
+    }
+    finally {
+        if ([System.IO.File]::Exists($Source)) {
+            try { [System.IO.File]::Delete($Source) }
+            catch { $failure = "$failure $Source, written to replace it, stays: $(if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message })" }
+        }
+    }
+
+    throw $failure
 }
 
 # Deletes a registry file or folder, trying again where the system refuses, and passing over one already gone.
@@ -1449,5 +1493,5 @@ function Complete-WorkItem {
 Export-ModuleMember -Function Get-SandboxLayout, Resolve-PathSpelling, Resolve-LinkPath, Get-SystemKind, Get-ItemIdentity, Get-WorkItemKey,
 ConvertTo-RegistryTime, ConvertFrom-RegistryTime, Read-WorkRegistry, Compare-WorkItemIdentity, Add-WorkItemRecord, Add-WorkItemIdentity,
 Remove-WorkItemRecord, Remove-StaleWorkItemRecord, Get-CarriedGuid, Remove-RegistryEntry, Get-RegistryValue, Get-HoldObserver, Test-WorkItemHold,
-Stop-WorkItemHold, Get-NewestRegistryTime, Get-WorkSession, Get-ProcessStamp, Find-Sandbox, Test-EntryFolder, Hide-UrlUserInfo, Clear-WorkRegistry, New-WorkItem,
+Stop-WorkItemHold, Move-FileIntoPlace, Get-NewestRegistryTime, Get-WorkSession, Get-ProcessStamp, Find-Sandbox, Test-EntryFolder, Hide-UrlUserInfo, Clear-WorkRegistry, New-WorkItem,
 Enter-WorkItem, Exit-WorkItem, Complete-WorkItem

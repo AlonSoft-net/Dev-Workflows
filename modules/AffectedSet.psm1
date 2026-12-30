@@ -8,6 +8,7 @@ $WhatIfPreference = $false
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Machine.psm1')
+Import-Module (Join-Path $PSScriptRoot 'WorkRegistry.psm1')
 
 # The check map's path in its repository.
 $checkMapPath = '.config/checks.json'
@@ -1000,7 +1001,7 @@ function Add-PassRecord {
             # The record is written whole beside itself and moved into place, so a run reading it never reads it in part.
             $written = "$File.$([guid]::NewGuid().ToString('N'))"
             [System.IO.File]::WriteAllText($written, (@($kept | ForEach-Object { & $format $_ }) -join '') + $added)
-            [System.IO.File]::Move($written, $File, $true)
+            Move-FileIntoPlace -Source $written -Destination $File
         }
         else {
             [System.IO.File]::AppendAllText($File, $added)

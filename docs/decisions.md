@@ -25,6 +25,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A record replaced while another process holds it open is moved again for a few seconds
+
+*December 30, 2026 · Decided by Dev-Workflows' session, for item 80 · Accepted · In force*
+
+- **Decision:** a pin record and the record of passes are written beside themselves and moved into place, and a move
+  the system refuses is tried again for the work registry's 5 seconds. Where it's still refused, the record stays as
+  it was, the written file is removed, and the failure names the record, and the written file too where it can't be
+  removed.
+- **Why:** Windows refuses to replace a file while any process holds it open, even one that shares it for deletion. A
+  run reading the record of passes holds it so, and a fast gate on a loaded machine failed its install case where the
+  pin record it had just written was still held.
+- **Alternatives:** readers opening the record with another sharing mode, which a probe showed none helps; a rename
+  with POSIX semantics through native code, which still fails against a handle that doesn't share deletion.
+- **Applies to:** [Writing the registry](proposals/work-registry-design.md#writing-the-registry)
+
 ## The release actions read the changelog at the root, and take no changelog input
 
 *December 30, 2026 · Decided by the maintainer, on the session's report during `1.0.0-rc.11`, and extended to
@@ -5767,6 +5782,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Cleanup
 
+- [A record replaced while another process holds it open is moved again for a few seconds](#a-record-replaced-while-another-process-holds-it-open-is-moved-again-for-a-few-seconds)
 - [A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays](#a-remote-branch-goes-in-an-atomic-push-that-leases-dev-and-a-branch-with-no-reflog-stays)
 - [A merged local branch goes after 24 hours, and a merged remote branch after 21 days](#a-merged-local-branch-goes-after-24-hours-and-a-merged-remote-branch-after-21-days)
 - [The `1.0.0-rc.5` pre-tests' fixes follow the session's choices](#the-100-rc5-pre-tests-fixes-follow-the-sessions-choices)

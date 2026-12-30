@@ -93,6 +93,11 @@
 - **`Remove-Leftover`'s help states the window an item is judged by,** as [Leftovers](docs/agents.md#leftovers) does:
   from the latest of its registration, its last hold's end, its work's completion and anything written in it, an item
   the registry doesn't hold counting from the run that registers it. Answers request 44.
+- **A pin record and the record of passes are replaced once another process that held them open closes them, on
+  Windows:** `Set-ReleasePin`, which the project install runs, `Invoke-AffectedSet`, which `Complete-Landing` runs,
+  and `Add-ReviewRecord` try a refused move again for a few seconds, as
+  [the work registry](docs/proposals/work-registry-design.md#writing-the-registry) does. Where it stays refused, the
+  record stays as it was, and the failure names the record, and the file written to replace it where that stays too.
 
 ## `1.0.0-rc.10`
 

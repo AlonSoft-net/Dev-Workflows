@@ -9585,6 +9585,99 @@ Import-Module '$manifest' -Force
         if (($left -join ', ') -cne 'late.json') { "Remove-WorkItemRecord left $($left -join ', ')" }
     }
 
+    'a pin record and a record of passes replace their file once a reader that holds it open closes it, and name the file a reader keeps open, on Windows' = {
+        # Linux replaces a file another process holds open, so only Windows refuses the move.
+        if (-not $IsWindows) { return }
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $affected = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'AffectedSet'
+        $pinHome = Join-Path $scratch 'held-records' 'home'
+        $pinFile = { @(Get-ChildItem -LiteralPath (Join-Path $pinHome 'pins') -File)[0].FullName }
+        $passes = Join-Path $scratch 'held-records' 'gate' 'check-passes.txt'
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $passes)
+        # Each writer replaces its file: a pin record names its releases anew, and a record of passes whose one pass is
+        # older than 14 days is written without it.
+        $writers = [ordered]@{
+            'the pin record' = @{
+                Reset = { Set-ReleasePin -PinnedBy 'C:/held/.claude' -Release '1.0.0' -DevWorkflowsHome $pinHome; & $pinFile }
+                Write = { param([string] $Value) Set-ReleasePin -PinnedBy 'C:/held/.claude' -Release $Value -DevWorkflowsHome $pinHome }
+                Values = '1.1.0', '9.9.9'
+            }
+            'the record of passes' = @{
+                Reset = { [System.IO.File]::WriteAllText($passes, "$('a' * 64)`tCode`told.txt`t$('b' * 40)`t$([datetimeoffset]::UtcNow.AddDays(-15).ToString('o', [cultureinfo]::InvariantCulture))`n"); $passes }
+                Write = { param([string] $Value) & $affected { param($File, $Pass) Add-PassRecord -File $File -Passes $Pass } $passes ([pscustomobject]@{ Hash = 'a' * 64; Check = 'Code'; Item = $Value; Commit = 'b' * 40; Time = [datetimeoffset]::UtcNow }) }
+                Values = 'new.txt', 'never.txt'
+            }
+        }
+        $savedStep = & $registry { $registrySteps['AfterRefusedMove'] }
+        $savedWindow = & $registry { $retryWindow }
+        $reader = $null
+
+        try {
+            foreach ($what in $writers.Keys) {
+                $writer = $writers[$what]
+                $file = & $writer.Reset
+                # A reader holds the file open, sharing it for deletion too, as a virus scanner can, and closes it once
+                # the writer's move was refused, so the move is refused on every run.
+                $refused = [System.Collections.Generic.List[string]]::new()
+                $reader = [System.IO.File]::Open($file, 'Open', 'Read', [System.IO.FileShare] 'ReadWrite, Delete')
+                & $registry { param($Step) $registrySteps['AfterRefusedMove'] = $Step } { param([string] $Path) $refused.Add($Path); $reader.Dispose() }
+                $failure = try { & $writer.Write $writer.Values[0]; '' } catch { $_.Exception.Message }
+                $reader.Dispose()
+
+                if ($failure) { "$what wasn't written once its reader closed it: $failure" }
+                if (($refused -join ' | ') -cne $file) { "the move of $what was refused at $($refused -join ' | ')" }
+                if (-not [System.IO.File]::ReadAllText($file).Contains($writer.Values[0])) { "$what doesn't hold $($writer.Values[0]): $([System.IO.File]::ReadAllText($file))" }
+
+                # A reader that keeps the file open past the retry window leaves the file as it was and nothing beside it,
+                # and the failure names the file.
+                $null = & $writer.Reset
+                $before = [System.IO.File]::ReadAllText($file)
+                $folder = @(Get-ChildItem -LiteralPath (Split-Path -Parent $file) -Name)
+                & $registry { $script:retryWindow = [timespan]::FromSeconds(-1) }
+                $reader = [System.IO.File]::Open($file, 'Open', 'Read', [System.IO.FileShare] 'ReadWrite, Delete')
+                $failure = try { & $writer.Write $writer.Values[1]; '' } catch { $_.Exception.Message }
+                $reader.Dispose()
+                & $registry { param($Window) $script:retryWindow = $Window } $savedWindow
+
+                if ($failure -notlike "$file couldn't be replaced: *") { "$what kept open gave: $failure" }
+                if ([System.IO.File]::ReadAllText($file) -cne $before) { "$what kept open was changed to: $([System.IO.File]::ReadAllText($file))" }
+                $left = @(Get-ChildItem -LiteralPath (Split-Path -Parent $file) -Name)
+                if (($left -join ', ') -cne ($folder -join ', ')) { "the folder of $what held $($left -join ', '), rather than $($folder -join ', ')" }
+            }
+        }
+        finally {
+            if ($reader) { $reader.Dispose() }
+            & $registry { param($Step, $Window) $registrySteps['AfterRefusedMove'] = $Step; $script:retryWindow = $Window } $savedStep $savedWindow
+        }
+    }
+
+    'a move into place the system refuses names the file it couldn''t replace, and the file it wrote where that stays too, on Windows' = {
+        # Linux moves and removes a file another process holds open.
+        if (-not $IsWindows) { return }
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $folder = Join-Path $scratch 'held-move'
+        $null = New-Item -ItemType Directory -Path $folder
+        $destination = Join-Path $folder 'record.json'
+        $source = Join-Path $folder 'record.json.written.tmp'
+        [System.IO.File]::WriteAllText($destination, 'before')
+        [System.IO.File]::WriteAllText($source, 'after')
+        $savedWindow = & $registry { $retryWindow }
+        # Each file is held without sharing it for deletion, as a virus scanner that reads a file it opens can.
+        $held = @($destination, $source | ForEach-Object { [System.IO.File]::Open($_, 'Open', 'Read', [System.IO.FileShare]::Read) })
+
+        try {
+            & $registry { $script:retryWindow = [timespan]::FromSeconds(-1) }
+            $failure = try { & $registry { param($Source, $Destination) Move-FileIntoPlace -Source $Source -Destination $Destination } $source $destination; '' } catch { $_.Exception.Message }
+        }
+        finally {
+            $held | ForEach-Object { $_.Dispose() }
+            & $registry { param($Window) $script:retryWindow = $Window } $savedWindow
+        }
+
+        if ($failure -notlike "$destination couldn't be replaced: * $source, written to replace it, stays: *") { "the move gave: $failure" }
+        if ([System.IO.File]::ReadAllText($destination) -cne 'before') { "the record was changed to: $([System.IO.File]::ReadAllText($destination))" }
+    }
+
     'Exit-WorkItem -Hold ends only the hold its ID names exactly' = {
         $sandbox = Join-Path $scratch 'work-items-exact' '.sandbox'
         $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'

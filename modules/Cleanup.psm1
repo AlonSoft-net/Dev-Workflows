@@ -1335,7 +1335,7 @@ function Set-ReleasePin {
         $written = "$path.$([guid]::NewGuid().ToString('N')).tmp"
         # Written with LF alone, as it's stored, since ConvertTo-Json joins its lines with the platform's newline.
         [System.IO.File]::WriteAllText($written, ((ConvertTo-Json -InputObject $record) -replace '\r\n', "`n") + "`n")
-        [System.IO.File]::Move($written, $path, $true)
+        Move-FileIntoPlace -Source $written -Destination $path
     }
 }
 
