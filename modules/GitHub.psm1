@@ -287,35 +287,6 @@ function Read-RemoteRef {
     }
 }
 
-# The notes ref that records each landing an integration branch rebased: a note on the landed commit, naming the commit
-# the integration run passed on and the run, as verified <commit> and run <id> lines.
-$landingRecordRef = 'refs/notes/landings'
-
-# Makes a local ref the remote's landings' record: fetched into -Into, the local record by default, where the remote has
-# one, and -Into removed where it has none. Returns the record's ref and the commit -Into is at, empty where the remote
-# has none, and -Into.
-function Sync-LandingRecord {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Remote, [string] $Into = $landingRecordRef)
-
-    if (-not (Read-RemoteRef -Path $Path -Remote $Remote -Ref $landingRecordRef)) {
-        $removed = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', $Into
-
-        if ($removed.Code -ne 0) {
-            throw "Removing the local $Into, as $Remote has no $landingRecordRef, failed: $($removed.Text)"
-        }
-
-        return [pscustomobject]@{ Ref = $landingRecordRef; Commit = ''; Into = $Into }
-    }
-
-    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', '--no-tags', $Remote, "+${landingRecordRef}:$Into"
-
-    if ($fetched.Code -ne 0) {
-        throw "Fetching $landingRecordRef from $Remote failed with exit code $($fetched.Code): $($fetched.Text)"
-    }
-
-    [pscustomobject]@{ Ref = $landingRecordRef; Commit = (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', $Into).Text; Into = $Into }
-}
-
 # Runs a project's PowerShell command in a PowerShell of its own, as a workflow's pwsh step runs its script: it stops at
 # an error, and exits with its last native command's exit code. Its process takes the environment variables given, and
 # none of those withheld, such as the one that carries the step's token. Returns what the command wrote to its output
@@ -384,4 +355,4 @@ function Invoke-ProjectCommand {
 
 Export-ModuleMember -Function Invoke-NativeCommand, Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact,
     Read-GateRecord, Get-ReleaseAttachment, Test-ReleaseEnvironment, Invoke-GitCommand, Get-RemoteDev, Read-RemoteRef,
-    Sync-LandingRecord, Invoke-ProjectCommand
+    Invoke-ProjectCommand

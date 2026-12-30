@@ -205,10 +205,8 @@ How to read the diagrams:
 - **The release's version and its changelog entry are set on `dev`.** The candidate command dates the entry in
   a commit of its own on `dev`, and moves `dev` and `candidate` to that commit in one push, as
   [The candidate command](../README.md#the-candidate-command) sets out.
-- **The gate runs on the candidate's exact commit,** the jobs its change reaches since the workflow last passed on a
-  commit it holds, as
-  [A candidate runs what its change reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out. It
-  records the commit, the version and each package's digest, as
+- **The gate runs on the candidate's exact commit,** every job, as
+  [When CI runs each gate](verification.md#when-ci-runs-each-gate) sets out. It records the commit, the version and each package's digest, as
   [Releasing a candidate](releases.md#releasing-a-candidate) sets out.
 
 ## 5. Pre-testing it

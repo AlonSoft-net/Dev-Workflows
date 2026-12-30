@@ -386,58 +386,69 @@ function New-TestRepository {
     [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
 }
 
-# Runs the reach action's script in a clone for an event, with gh answering the workflow's runs from $global:ReachRuns,
-# each run's reach artifact from $global:ReachRecords and each run's jobs from $global:ReachJobs, and returns the commit
-# it counted from, the parts it reached and the file it recorded the commit it checked in.
-function Invoke-Reach {
-    param([string] $Clone, [string] $EventName, [string] $Ref, [string] $Commit, [string] $RunCommit = $Commit)
+# Runs the schedule plan's script for an event and the commit it checks, with gh answering the workflow's runs from
+# $global:PlanRuns, as each query filters them by event or commit, each run's schedule-plan artifact from
+# $global:PlanRecords, expired where $global:PlanExpired names its run and failing to download where
+# $global:PlanFailures does, and each run's jobs from $global:PlanJobs, and returns whether the run checks its commit,
+# the lines it recorded, joined by commas, and each call gh took.
+function Invoke-SchedulePlan {
+    param([string] $EventName, [string] $Commit)
 
-    # The branches the action reaches every part on by default, as its full-branches input gives them.
-    $reachAction = [System.IO.File]::ReadAllText((Join-Path $root 'actions' 'reach' 'action.yml'))
-    if ($reachAction -notmatch '(?m)^  full-branches:\r?\n(?:    .*\r?\n)*?    default: (?<default>.+?)\r?$') { throw "actions/reach/action.yml gives full-branches no default." }
-    $reachFullBranches = @($Matches['default'] -split '\s+' | Where-Object { $_ })
+    $global:PlanCalls = [System.Collections.Generic.List[string]]::new()
 
     function global:gh {
         $global:LASTEXITCODE = 0
+        $global:PlanCalls.Add((($args | ForEach-Object { "$_" }) -join ' '))
 
         if ($args[0] -ceq 'api' -and "$($args[1])" -match '/actions/runs/(?<run>\d+)/jobs') {
-            return @{ jobs = @($global:ReachJobs[$Matches['run']] | Where-Object { $_ }) } | ConvertTo-Json -Depth 5 -Compress
+            return @{ jobs = @($global:PlanJobs[$Matches['run']] | Where-Object { $_ }) } | ConvertTo-Json -Depth 5 -Compress
+        }
+
+        if ($args[0] -ceq 'api' -and "$($args[1])" -match '/actions/runs/(?<run>\d+)/artifacts\?name=schedule-plan$') {
+            $id = $Matches['run']
+            return @{ artifacts = @(if ($global:PlanRecords.ContainsKey($id)) { @{ name = 'schedule-plan'; expired = $global:PlanExpired -ccontains $id } }) } | ConvertTo-Json -Depth 5 -Compress
         }
 
         if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
             $directory = $args[[array]::IndexOf($args, '--dir') + 1]
 
-            if (-not $global:ReachRecords.ContainsKey("$($args[2])")) {
+            if ($global:PlanFailures -ccontains "$($args[2])") {
+                $global:LASTEXITCODE = 1
+                return 'HTTP 502: Bad Gateway'
+            }
+
+            if (-not $global:PlanRecords.ContainsKey("$($args[2])")) {
                 $global:LASTEXITCODE = 1
                 return 'no valid artifacts found to download'
             }
 
             $null = New-Item -ItemType Directory -Force -Path $directory
-            [System.IO.File]::WriteAllText((Join-Path $directory 'reach-commit.txt'), $global:ReachRecords["$($args[2])"])
+            [System.IO.File]::WriteAllText((Join-Path $directory 'schedule-commit.txt'), $global:PlanRecords["$($args[2])"])
             return
         }
 
-        @{ workflow_runs = @($global:ReachRuns) } | ConvertTo-Json -Depth 5 -Compress
+        $path = "$($args[1])"
+        $event = if ($path -match '[?&]event=(?<event>[^&]+)') { $Matches['event'] } else { '' }
+        $head = if ($path -match '[?&]head_sha=(?<head>[^&]+)') { $Matches['head'] } else { '' }
+        @{ workflow_runs = @($global:PlanRuns | Where-Object { (-not $event -or $_.event -ceq $event) -and (-not $head -or $_.head_sha -ceq $head) }) } | ConvertTo-Json -Depth 5 -Compress
     }
 
-    foreach ($name in 'ReachRecords', 'ReachJobs') {
+    foreach ($name in 'PlanRuns', 'PlanRecords', 'PlanJobs', 'PlanExpired', 'PlanFailures') {
         if (-not (Test-Path -LiteralPath "variable:global:$name")) {
-            Set-Variable -Scope Global -Name $name -Value @{}
+            Set-Variable -Scope Global -Name $name -Value $(if ($name -cin 'PlanRuns', 'PlanExpired', 'PlanFailures') { @() } else { @{} })
         }
     }
 
-    $outputPath = Join-Path $scratch "reach-$([guid]::NewGuid().ToString('N'))"
+    $outputPath = Join-Path $scratch "plan-$([guid]::NewGuid().ToString('N'))"
     $saved = @{ GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
     $env:GITHUB_OUTPUT = $outputPath
     $env:GITHUB_STEP_SUMMARY = $null
     $env:RUNNER_TEMP = $scratch
-    Push-Location -LiteralPath $Clone
 
     try {
-        $null = & (Join-Path $root 'actions' 'reach' 'Get-Reach.ps1') -Parts "documents: docs/* *.md`ncode: src/*`nbuild: build/*" -FullBranches $reachFullBranches -Repository 'sample-org/Sample' -Workflow 'ci.yml' -EventName $EventName -Ref $Ref -Commit $Commit -RunCommit $RunCommit 6>$null
+        $null = & (Join-Path $root 'actions' 'schedule-plan' 'Get-SchedulePlan.ps1') -Repository 'sample-org/Sample' -Workflow 'ci.yml' -EventName $EventName -Commit $Commit 6>$null
     }
     finally {
-        Pop-Location
         Remove-Item -Path Function:\gh
 
         foreach ($name in $saved.Keys) {
@@ -452,7 +463,7 @@ function Invoke-Reach {
         $values[$key] = $value
     }
 
-    [pscustomobject]@{ Base = $values['base']; Parts = ($values['parts'] | ConvertFrom-Json -AsHashtable); Record = $values['record'] }
+    [pscustomobject]@{ Runs = $values['runs']; Record = @(if ($values['record']) { Get-Content -LiteralPath $values['record'] }) -join ','; Calls = @($global:PlanCalls) }
 }
 
 # Runs the nightly-issues action's script for a run's jobs and their results, with gh answering the repository's
@@ -806,174 +817,32 @@ $env:GIT_CONFIG_NOSYSTEM = '1'
 # Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
-    'a change reaches the parts its files match, counted from the newest commit the workflow passed on that it holds, a push to candidate from an integration run''s' = {
-        $repository = New-TestRepository -Name 'reach'
-        $clone = $repository.Clone
-        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
-        $passed = New-TestCommit -Path $clone -Name 'docs/old'
-        $failed = New-TestCommit -Path $clone -Name 'src/code'
-        $latest = New-TestCommit -Path $clone -Name 'docs/new'
-        $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 5, 12, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
-        $run = { param($Commit, $Conclusion, $Event, $Minutes) [pscustomobject]@{ id = $Minutes; head_sha = $Commit; conclusion = $Conclusion; event = $Event; created_at = (& $at $Minutes) } }
-
-        # A run the repository holds no commit of, a pull request's run on the latest commit, and a failed run, newer
-        # than the commit the workflow last passed on.
-        $global:ReachRuns = @(
-            (& $run ('f' * 40) 'success' 'push' 40)
-            (& $run $latest 'success' 'pull_request' 30)
-            (& $run $failed 'failure' 'push' 20)
-            (& $run $passed 'success' 'push' 10)
-        )
-        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
-
-        if ($answer.Base -cne $passed) { "the change was counted from $($answer.Base), where $passed was the newest commit passed on" }
-        if (($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ',' -cne 'documents:True,code:True,build:False') { "the parts reached read as $($answer.Parts | ConvertTo-Json -Compress)" }
-
-        $global:ReachRuns = @((& $run $failed 'success' 'push' 20), (& $run $passed 'success' 'push' 10))
-        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
-
-        if ($answer.Base -cne $failed -or $answer.Parts['code'] -or -not $answer.Parts['documents']) { "a change of documents alone read as $($answer.Parts | ConvertTo-Json -Compress), from $($answer.Base)" }
-
-        # A candidate counts from the integration run that landed its work, and a roadmap commit on dev since then reaches
-        # the documents alone.
-        $global:ReachRuns = @([pscustomobject]@{ id = 50; head_sha = $failed; conclusion = 'success'; event = 'push'; created_at = (& $at 50) })
-        $candidate = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $latest
-
-        if ($candidate.Base -cne $failed -or $candidate.Parts['code'] -or -not $candidate.Parts['documents']) { "a candidate past its integration run read as $($candidate.Parts | ConvertTo-Json -Compress), from $($candidate.Base)" }
-    }
-
-    'a push counts from the commit an integration run passed on where the landing it holds rebased it, comparing trees, passes over a note that doesn''t count, and fails where the record can''t be read' = {
-        $repository = New-TestRepository -Name 'reach-landing'
-        $clone = $repository.Clone
-        $other = Join-Path $repository.Directory 'other'
-        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src'), (Join-Path $clone 'build')
-        $passed = New-TestCommit -Path $clone -Name 'src/old'
-        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
-
-        # The integration branch's tip, which its run passed on, made in another clone and gone from the remote's branches
-        # once it landed, so the clone holds it only where it fetches it by its SHA.
-        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
-        $verified = New-TestCommit -Path $other -Name 'src/code'
-        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/integration/work'
-        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', '--delete', 'integration/work'
-
-        # dev gained a roadmap commit, the landing put the same work on top of it with its note, and a later commit followed.
-        $null = New-TestCommit -Path $clone -Name 'docs/roadmap'
-        $landed = New-TestCommit -Path $clone -Name 'src/code'
-        $later = New-TestCommit -Path $clone -Name 'build/later'
-        # Makes the remote's record one note of a text, on the landed commit unless another is given.
-        $noteOn = {
-            param([string] $Text, [string] $On = $landed)
-            $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', '-d', 'refs/notes/landings'
-            $null = Invoke-TestGit -Path $clone -Arguments 'notes', '--ref=landings', 'add', '-m', $Text, $On
-            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', '+refs/notes/landings:refs/notes/landings'
-        }
-        $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 24, 12, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
-        $run = { param($Id, $Commit, $Conclusion) [pscustomobject]@{ id = $Id; head_sha = $Commit; conclusion = $Conclusion; event = 'push'; created_at = (& $at $Id) } }
-        $reached = { param($Answer) ($Answer.Parts.Keys | ForEach-Object { "${_}:$($Answer.Parts[$_])" }) -join ',' }
-        $earlier = & $run 10 $passed 'success'
-        $fromEarlier = 'documents:True,code:True,build:True'
-        $missing = 'e' * 40
-
-        $cases = @(
-            @{ Name = 'a note whose run failed'; Note = "verified $verified`nrun 60"; Runs = @((& $run 60 $verified 'failure'), $earlier) }
-            @{ Name = 'a note whose run passed on another commit'; Note = "verified $verified`nrun 60"; Runs = @((& $run 60 $passed 'success'), $earlier) }
-            @{ Name = 'a note whose run isn''t listed'; Note = "verified $verified`nrun 60"; Runs = @($earlier) }
-            @{ Name = 'a note whose commit no remote holds'; Note = "verified $missing`nrun 61"; Runs = @((& $run 61 $missing 'success'), $earlier) }
-            @{ Name = 'a note that isn''t a landing''s'; Note = "verified by hand`nrun 60"; Runs = @((& $run 60 $verified 'success'), $earlier) }
-            @{ Name = 'a note on a commit the base holds'; Note = "verified $verified`nrun 60"; On = $repository.First; Runs = @((& $run 60 $verified 'success'), $earlier) }
-        )
-
-        foreach ($case in $cases) {
-            & $noteOn $case.Note $(if ($case.ContainsKey('On')) { $case.On } else { $landed })
-            $global:ReachRuns = $case.Runs
-            $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later
-
-            if ($answer.Base -cne $passed -or (& $reached $answer) -cne $fromEarlier) { "$($case.Name) counted from $($answer.Base), reaching $(& $reached $answer), where it's passed over for $passed" }
-        }
-
-        $null = & git -C $clone cat-file -e "$verified^{commit}" 2>$null
-        if ($LASTEXITCODE -eq 0) { 'the clone held the verified commit before the reach could fetch it' }
-
-        # A record the reach can't read, where origin can't be listed or its record can't be fetched, fails the reach.
-        & $noteOn "verified $verified`nrun 60"
-        $global:ReachRuns = @((& $run 60 $verified 'success'), $earlier)
-        $unreadable = @(
-            @{ Name = 'origin can''t be listed'; Setting = 'remote.origin.url'; Value = (Join-Path $repository.Directory 'missing.git'); Expected = 'Reading refs/notes/landings on origin failed with exit code *' }
-            @{ Name = 'the record can''t be fetched'; Setting = 'fetch.negotiationAlgorithm'; Value = 'unknown'; Expected = 'Fetching refs/notes/landings from origin failed with exit code *' }
-        )
-
-        foreach ($case in $unreadable) {
-            $saved = (& git -C $clone config --get $case.Setting) -join ''
-            $null = Invoke-TestGit -Path $clone -Arguments 'config', $case.Setting, $case.Value
-
-            try {
-                $failed = try { $null = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later; $null } catch { $_.Exception.Message }
-            }
-            finally {
-                if ($saved) { $null = Invoke-TestGit -Path $clone -Arguments 'config', $case.Setting, $saved } else { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', $case.Setting }
-            }
-
-            if ($failed -notlike $case.Expected) { "a reach where $($case.Name) gave: $failed" }
-        }
-
-        # GitHub serves a commit by its SHA after its branch is gone, as git's protocol version 2 serves any commit the
-        # remote holds.
-        $null = Invoke-TestGit -Path $clone -Arguments 'config', 'protocol.version', '2'
-        & $noteOn "verified $verified`nrun 60"
-        $global:ReachRuns = @((& $run 60 $verified 'success'), $earlier)
-        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later
-
-        if ($answer.Base -cne $verified -or (& $reached $answer) -cne 'documents:True,code:False,build:True') { "a candidate holding the landed commit counted from $($answer.Base), reaching $(& $reached $answer), where it counts from $verified, reaching the roadmap and what followed it" }
-
-        # The workflow's own file still reaches every part.
-        $null = New-Item -ItemType Directory -Path (Join-Path $clone '.github' 'workflows')
-        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'ci.yml'), 'name: CI')
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/ci.yml'
-        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'workflow'
-        $workflowChange = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
-        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $workflowChange
-
-        if ($answer.Base -or @($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0) { "a change to the workflow's own file past a landing reached $(& $reached $answer), counted from $($answer.Base)" }
-    }
-
-    'a scheduled run checking dev counts from the commit the last passing run checked, and records the one it checks' = {
-        $repository = New-TestRepository -Name 'reach-schedule'
-        $clone = $repository.Clone
-        $release = $repository.First
-        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
-        $checked = New-TestCommit -Path $clone -Name 'src/code'
-        $latest = New-TestCommit -Path $clone -Name 'docs/new'
-
-        # A scheduled run carries the default branch's commit, the release, and recorded the dev commit it checked.
-        $global:ReachRuns = @([pscustomobject]@{ id = 41; head_sha = $release; conclusion = 'success'; event = 'schedule'; created_at = '2026-12-05T02:00:00Z' })
-        $global:ReachRecords = @{ '41' = $checked }
+    'a run on any event but the schedule checks its commit, reading no run and recording nothing' = {
+        $commit = 'a' * 40
+        $global:PlanRuns = @([pscustomobject]@{ id = 10; head_sha = $commit; conclusion = 'failure'; event = 'push'; created_at = '2026-12-05T02:00:00Z' })
 
         try {
-            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $latest -RunCommit $release
+            foreach ($event in 'push', 'workflow_dispatch', 'pull_request') {
+                $answer = Invoke-SchedulePlan -EventName $event -Commit $commit
+
+                if ($answer.Runs -cne 'true') { "a run on $event didn't check its commit, which a run failed on: $($answer.Runs)" }
+                if ($answer.Record) { "a run on $event recorded $($answer.Record)" }
+                if ($answer.Calls.Count -gt 0) { "a run on $event called gh: $($answer.Calls -join ' | ')" }
+            }
         }
         finally {
-            $global:ReachRecords = @{}
+            $global:PlanRuns = @()
         }
-
-        if ($answer.Base -cne $checked) { "the scheduled run counted from $($answer.Base), where the last passing run checked $checked" }
-        if ($answer.Parts['code'] -or -not $answer.Parts['documents']) { "the scheduled run reached $($answer.Parts | ConvertTo-Json -Compress), where dev changed only documents since the commit last checked" }
-        if (-not $answer.Record -or -not (Test-Path -LiteralPath $answer.Record) -or (Get-Content -LiteralPath $answer.Record -Raw).Trim() -cne $latest) { "the run didn't record the commit it checked, $latest" }
-
-        $own = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
-        if ($own.Record) { 'a run checking its own commit recorded it' }
     }
 
-    'a scheduled run skips a commit scheduled runs checked without passing on it, retries one left without a verdict once, and counts a newer commit from the last that passed' = {
-        $repository = New-TestRepository -Name 'reach-checked'
-        $clone = $repository.Clone
-        $release = $repository.First
-        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
-        $passed = New-TestCommit -Path $clone -Name 'docs/old'
-        $failed = New-TestCommit -Path $clone -Name 'src/code'
-        $latest = New-TestCommit -Path $clone -Name 'docs/new'
+    'a scheduled run checks a commit no run of its workflow settled and skips one a run passed or failed on or skipped, retries one left without a verdict once, and records the commit it checks' = {
+        $dev = 'a' * 40
+        $older = 'b' * 40
+        $main = 'c' * 40
         $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 5, 2, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
-        $run = { param($Id, $Conclusion) [pscustomobject]@{ id = $Id; head_sha = $release; conclusion = $Conclusion; event = 'schedule'; created_at = (& $at $Id) } }
+        # A scheduled run carries the default branch's commit, and records the dev commit it checked; any other run checks
+        # its own.
+        $run = { param($Id, $Conclusion, $Event = 'schedule', $Commit = $main) [pscustomobject]@{ id = $Id; head_sha = $Commit; conclusion = $Conclusion; event = $Event; created_at = (& $at $Id) } }
         $step = { param($Name, $Conclusion) [pscustomobject]@{ name = $Name; conclusion = $Conclusion } }
 
         # A check that failed, a runner lost partway through a check while the gate failed on its result, and a job whose
@@ -984,96 +853,70 @@ $cases = [ordered]@{
             [pscustomobject]@{ conclusion = 'failure'; steps = @((& $step 'Set up job' 'success'), (& $step 'Hold the run to its jobs' 'failure')) }
         )
         $setupFailed = @([pscustomobject]@{ conclusion = 'failure'; steps = @(& $step 'Set up job' 'failure') })
-        $earlier = @{ Runs = @(& $run 10 'success'); Records = @{ '10' = $passed } }
 
         $cases = @(
-            @{ Name = 'a commit a run failed on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
-            @{ Name = 'a commit a run skipped'; Commit = $failed; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped`n$passed"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
-            @{ Name = 'a commit two runs left without a verdict'; Commit = $failed; Runs = @((& $run 30 'cancelled'), (& $run 20 'failure')); Records = @{ '30' = $failed; '20' = $failed }; Jobs = @{ '20' = $runnerLost }; Skips = $true }
-            @{ Name = 'a commit a run was cancelled on'; Commit = $failed; Runs = @(& $run 20 'cancelled'); Records = @{ '20' = $failed }; Jobs = @{}; Skips = $false }
-            @{ Name = 'a commit a run lost its runner on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $runnerLost }; Skips = $false }
-            @{ Name = 'a commit a run failed to set up on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $setupFailed }; Skips = $false }
-            @{ Name = 'a newer commit past a run that skipped without recording a commit passed on'; Commit = $latest; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $false }
+            @{ Name = 'a commit dev moved to'; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = $older; '20' = $older }; Jobs = @{ '20' = $checkFailed }; Skips = $false }
+            @{ Name = 'a commit a scheduled run passed on'; Runs = @(& $run 20 'success'); Records = @{ '20' = $dev }; Jobs = @{}; Skips = $true }
+            @{ Name = 'a commit a scheduled run failed on'; Runs = @(& $run 20 'failure'); Records = @{ '20' = $dev }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
+            @{ Name = 'a commit a scheduled run skipped'; Runs = @((& $run 30 'success'), (& $run 20 'cancelled')); Records = @{ '30' = "$dev`nskipped"; '20' = $dev }; Jobs = @{}; Skips = $true }
+            @{ Name = 'a commit a candidate''s run passed on'; Runs = @((& $run 30 'success' 'push' $dev), (& $run 20 'success')); Records = @{ '20' = $older }; Jobs = @{}; Skips = $true }
+            @{ Name = 'a commit a dispatched run failed on'; Runs = @(& $run 30 'failure' 'workflow_dispatch' $dev); Records = @{}; Jobs = @{ '30' = $checkFailed }; Skips = $true }
+            @{ Name = 'a commit a pull request''s run passed on, which checked a merge'; Runs = @(& $run 30 'success' 'pull_request' $dev); Records = @{}; Jobs = @{}; Skips = $false }
+            @{ Name = 'a commit a run was cancelled on'; Runs = @(& $run 20 'cancelled'); Records = @{ '20' = $dev }; Jobs = @{}; Skips = $false }
+            @{ Name = 'a commit a run lost its runner on'; Runs = @(& $run 20 'failure'); Records = @{ '20' = $dev }; Jobs = @{ '20' = $runnerLost }; Skips = $false }
+            @{ Name = 'a commit a run failed to set up on'; Runs = @(& $run 20 'failure'); Records = @{ '20' = $dev }; Jobs = @{ '20' = $setupFailed }; Skips = $false }
+            @{ Name = 'a commit two runs of different events left without a verdict'; Runs = @((& $run 30 'cancelled'), (& $run 20 'failure' 'push' $dev)); Records = @{ '30' = $dev }; Jobs = @{ '20' = $runnerLost }; Skips = $true }
+            @{ Name = 'a commit a scheduled run passed on without recording it'; Runs = @(& $run 20 'success'); Records = @{}; Jobs = @{}; Skips = $false }
         )
 
         try {
             foreach ($case in $cases) {
-                $global:ReachRuns = @($case.Runs) + $earlier.Runs
-                $global:ReachRecords = $case.Records + $earlier.Records
-                $global:ReachJobs = $case.Jobs
-                $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $case.Commit -RunCommit $release
-                $reached = ($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ','
-                $recorded = @(if ($answer.Record) { Get-Content -LiteralPath $answer.Record }) -join ','
+                $global:PlanRuns = $case.Runs
+                $global:PlanRecords = $case.Records
+                $global:PlanJobs = $case.Jobs
+                $answer = Invoke-SchedulePlan -EventName 'schedule' -Commit $dev
+                $expected = if ($case.Skips) { "false $dev,skipped" } else { "true $dev" }
 
-                if ($case.Skips) {
-                    if ($reached -cne 'documents:False,code:False,build:False' -or $answer.Base) { "$($case.Name) reached $reached, counted from $($answer.Base), where it's checked already" }
-                    if ($recorded -cne "$($case.Commit),skipped,$passed") { "$($case.Name) was recorded as $recorded, where the run skipped it" }
-                }
-                else {
-                    $expected = if ($case.Commit -ceq $latest) { 'documents:True,code:True,build:False' } else { 'documents:False,code:True,build:False' }
-
-                    if ($answer.Base -cne $passed) { "$($case.Name) was counted from $($answer.Base), where $passed was the last commit passed on" }
-                    if ($reached -cne $expected) { "$($case.Name) reached $reached, where $expected was its change since $passed" }
-                    if ($recorded -cne $case.Commit) { "$($case.Name) was recorded as $recorded, where the run checked it" }
-                }
+                if ("$($answer.Runs) $($answer.Record)" -cne $expected) { "$($case.Name) planned runs $($answer.Runs), recorded as $($answer.Record), where $expected was due" }
             }
 
-            $global:ReachRuns = $earlier.Runs
-            $global:ReachRecords = $earlier.Records
-            $global:ReachJobs = @{}
-            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $passed -RunCommit $release
-            $recorded = @(if ($answer.Record) { Get-Content -LiteralPath $answer.Record }) -join ','
+            # The scheduled runs are read back to the first that checked another commit, and no further.
+            $global:PlanRuns = $cases[0].Runs
+            $global:PlanRecords = $cases[0].Records
+            $global:PlanJobs = $cases[0].Jobs
+            $answer = Invoke-SchedulePlan -EventName 'schedule' -Commit $dev
+            $downloads = @($answer.Calls | Where-Object { $_ -like 'run download *' })
+            if ($downloads.Count -ne 1 -or $downloads[0] -notlike 'run download 30 *') { "a commit dev moved to read the records of $($downloads -join ' | ')" }
 
-            if ($answer.Base -cne $passed -or @($answer.Parts.Values | Where-Object { $_ }).Count -gt 0) { "a commit a run passed on reached $($answer.Parts | ConvertTo-Json -Compress), counted from $($answer.Base)" }
-            if ($recorded -cne $passed) { "a commit a run passed on was recorded as $recorded, where the run checked it" }
+            # No record is read past the run that settles the commit.
+            $global:PlanRuns = @((& $run 40 'success'), (& $run 30 'success'), (& $run 20 'success'))
+            $global:PlanRecords = @{ '40' = "$dev`nskipped"; '30' = $dev; '20' = $dev }
+            $global:PlanJobs = @{}
+            $answer = Invoke-SchedulePlan -EventName 'schedule' -Commit $dev
+            $downloads = @($answer.Calls | Where-Object { $_ -like 'run download *' })
+            if ("$($answer.Runs)" -cne 'false' -or $downloads.Count -ne 1 -or $downloads[0] -notlike 'run download 40 *') { "a commit the newest scheduled run skipped planned runs $($answer.Runs), reading the records of $($downloads -join ' | ')" }
 
-            # Runs that skipped the failed commit stand where the last passing run fell out of the runs read, so only
-            # their records give the commit passed on.
-            $global:ReachRuns = @((& $run 50 'success'), (& $run 40 'success'), (& $run 30 'success'), (& $run 20 'failure'))
-            $global:ReachRecords = @{ '50' = "$failed`nskipped`n$passed"; '40' = "$failed`nskipped`n$passed"; '30' = "$failed`nskipped`n$passed"; '20' = $failed }
-            $global:ReachJobs = @{ '20' = $checkFailed }
-            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $latest -RunCommit $release
-            $reached = ($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ','
+            # A record that expired reads as no record, so the commit is checked.
+            $global:PlanRuns = @(& $run 20 'success')
+            $global:PlanRecords = @{ '20' = $dev }
+            $global:PlanExpired = @('20')
+            $answer = Invoke-SchedulePlan -EventName 'schedule' -Commit $dev
+            $downloads = @($answer.Calls | Where-Object { $_ -like 'run download *' })
+            if ("$($answer.Runs) $($answer.Record)" -cne "true $dev" -or $downloads.Count -ne 0) { "a commit whose record expired planned runs $($answer.Runs), recorded as $($answer.Record), reading $($downloads -join ' | ')" }
+            $global:PlanExpired = @()
 
-            if ($answer.Base -cne $passed -or $reached -cne 'documents:True,code:True,build:False') { "a newer commit past runs that skipped reached $reached, counted from $($answer.Base), where they recorded $passed as passed on" }
+            # A record that can't be read fails the plan, naming the run.
+            $global:PlanFailures = @('20')
+            $failed = try { $null = Invoke-SchedulePlan -EventName 'schedule' -Commit $dev; 'planned' } catch { $_.Exception.Message }
+            if ($failed -cne 'Reading the schedule-plan record of run 20 failed: HTTP 502: Bad Gateway') { "a record that couldn't be read gave: $failed" }
         }
         finally {
-            $global:ReachRecords = @{}
-            $global:ReachJobs = @{}
+            $global:PlanRuns = @()
+            $global:PlanRecords = @{}
+            $global:PlanJobs = @{}
+            $global:PlanExpired = @()
+            $global:PlanFailures = @()
         }
-    }
-
-    'a run reaches every part where dispatched, on an integration or a long-term line''s branch, with no commit passed on, or with its workflow changed; a schedule or a candidate on one reaches none' = {
-        $repository = New-TestRepository -Name 'reach-all'
-        $clone = $repository.Clone
-        $passed = $repository.First
-        $global:ReachRuns = @([pscustomobject]@{ id = 1; head_sha = $passed; conclusion = 'success'; event = 'push'; created_at = '2026-12-05T12:00:00Z' })
-
-        foreach ($case in @(
-                @{ Name = 'a dispatched run'; Event = 'workflow_dispatch'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $true }
-                @{ Name = 'a push to candidate on the commit the workflow passed on'; Event = 'push'; Ref = 'refs/heads/candidate'; Runs = $global:ReachRuns; All = $false }
-                @{ Name = 'a push of an integration branch'; Event = 'push'; Ref = 'refs/heads/integration/work'; Runs = $global:ReachRuns; All = $true }
-                @{ Name = 'a push to a long-term line''s branch'; Event = 'push'; Ref = 'refs/heads/release/1.4'; Runs = $global:ReachRuns; All = $true }
-                @{ Name = 'a push to a feature branch on the commit the workflow passed on'; Event = 'push'; Ref = 'refs/heads/feature/integration/work'; Runs = $global:ReachRuns; All = $false }
-                @{ Name = 'a push to a branch the workflow never passed on'; Event = 'push'; Ref = 'refs/heads/dev'; Runs = @(); All = $true }
-                @{ Name = 'a scheduled run on the commit it passed on'; Event = 'schedule'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $false }
-            )) {
-            $global:ReachRuns = $case.Runs
-            $answer = Invoke-Reach -Clone $clone -EventName $case.Event -Ref $case.Ref -Commit $passed
-            $values = @($answer.Parts.Values | Sort-Object -Unique)
-
-            if ($values.Count -ne 1 -or $values[0] -ne $case.All) { "$($case.Name) reached $($answer.Parts | ConvertTo-Json -Compress)" }
-            if ($case.All -and $answer.Base) { "$($case.Name) was counted from $($answer.Base)" }
-        }
-
-        $null = New-Item -ItemType Directory -Path (Join-Path $clone '.github' 'workflows')
-        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'ci.yml'), 'name: CI')
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/ci.yml'
-        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'workflow'
-        $workflowChange = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
-        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $workflowChange
-
-        if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
     }
 
     'a tip build packs its own version alone, and hands its packages and its version to the publish job' = {

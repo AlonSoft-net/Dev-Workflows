@@ -100,7 +100,7 @@ others, and the release waits for neither.
 
 ### 4. CI runs every job on every run that checks a commit
 
-*Planned*
+*Verifying*
 
 - **Change** —
   - `actions/reach` gives way to `actions/schedule-plan`. The new action decides only whether a scheduled run has a
@@ -116,6 +116,12 @@ others, and the release waits for neither.
   - a run without a verdict gets one retry.
 
   Then one dispatched run of Dev-Workflows' workflow on `dev`, which every job passes.
+- **Landed** — `actions/schedule-plan` replaces `actions/reach`, and Dev-Workflows' workflows run every job on every
+  run that checks a commit. A run of the workflow on any event but a pull request settles the commit it checked, so a
+  nightly run skips a commit its candidate's run passed on. The landings' notes and the functions that read a
+  change's reach are gone, and the superseded decisions say so. Each of the plan's cases failed on its planted defect.
+  The commit lands on `dev` as the release's candidate is cut, since the released `main`'s nightly workflow runs
+  `./actions/reach` from its checkout of `dev`, so the dispatched run waits for that push.
 
 ### 5. The candidate command checks the commit it makes
 

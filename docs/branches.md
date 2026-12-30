@@ -75,8 +75,7 @@ later.
 1. The release's version and its changelog entry's date are set on `dev`, so the commit that passes is the one `main`
    receives and the release's tag names.
 2. `dev`'s tip becomes the candidate: `candidate` fast-forwards to it, and the gate runs on that SHA and records it.
-   It runs the jobs the candidate's change reaches since the workflow last passed, as
-   [A candidate runs what its change reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out.
+   It runs every job, as [When CI runs each gate](verification.md#when-ci-runs-each-gate) sets out.
 3. The known consumers test the candidate's commit, while work goes on landing on `dev`.
 4. A fix for the candidate lands on `dev`, and `dev`'s tip replaces the candidate. The candidate command lists what
    landed on `dev` since the candidate's commit, the maintainer selects `dev`'s tip, and the replacement runs its own

@@ -145,7 +145,6 @@ $fullTier = [ordered]@{
                 'a publication goes only to a destination *')
         )
     }
-    Reach           = @{ Part = 'Actions'; Shares = @(, @('a push counts *')) }
     Comparison      = @{ Part = 'Actions'; Shares = @(, @('the comparison pass packs twice *')) }
     Sync            = @{ Part = 'Commands'; Shares = @(, @('the automation sync command *')) }
     ReleaseCommand  = @{ Part = 'Commands'; Shares = @(

@@ -5071,8 +5071,8 @@ jobs:
                 if ($listed.Output -cnotcontains "worktree $($worktree -replace '\\', '/')" -or $listed.Output -cnotcontains "branch refs/heads/$branch") { "under $name, the worktrees read: $($listed.Text)" }
                 $top = Invoke-GitCommand -Path $worktree -Arguments 'rev-parse', '--show-toplevel'
                 if (($top.Output -join '') -cne ($worktree -replace '\\', '/')) { "under $name, the worktree's top read as $($top.Text)" }
-                $changed = @(Get-ChangedFile -Path $worktree -Base 'dev' -Commit 'HEAD')
-                if (($changed -join ', ') -cne $file) { "under $name, the files changed read as $($changed -join ', ')" }
+                $changed = Invoke-GitCommand -Path $worktree -Arguments 'diff', '--name-only', 'dev', 'HEAD'
+                if (($changed.Output -join ', ') -cne $file) { "under $name, the files changed read as $($changed.Output -join ', ')" }
 
                 # An exit code that answers a question, and failures that keep git's own words and code.
                 $absent = Invoke-GitCommand -Path $repository -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/absent'
@@ -5081,8 +5081,6 @@ jobs:
                 $refused = Invoke-GitCommand -Path $worktree -Arguments 'checkout', '--quiet', $missingBranch
                 if ($refused.Code -ne 1 -or ($refused.ErrorOutput -join ' ') -cnotlike "*'$missingBranch'*") { "under $name, a checkout of a branch that doesn't exist read as $($refused.Code): $($refused.ErrorOutput -join ' ')" }
                 & $unchanged 'a call that failed'
-                $stopped = try { $null = Get-ChangedFile -Path $worktree -Base $missingBranch -Commit 'HEAD'; '' } catch { $_.Exception.Message }
-                if ($stopped -cnotlike "Listing the files changed since $missingBranch failed with exit code 128: *'$missingBranch'*") { "under $name, a failed diff stopped with: $stopped" }
 
                 # A command that isn't there fails, naming it, whatever exit code an earlier command left.
                 $global:LASTEXITCODE = 7
@@ -10062,37 +10060,6 @@ Import-Module '$manifest' -Force
         }
     }
 
-    'a workflow''s parts are read one a line, and a line that isn''t a part is refused' = {
-        $parts = Read-ReachPart -Text "# the parts`n`ndocuments: docs/* *.md`ncode:src/*  tests/*"
-
-        if (($parts.Keys -join ',') -cne 'documents,code') { "the parts read as $($parts.Keys -join ',')" }
-        elseif (($parts['code'] -join ',') -cne 'src/*,tests/*') { "a part's patterns read as $($parts['code'] -join ',')" }
-
-        foreach ($text in 'documents', "code: src/*`ncode: tests/*", '# no part', ': src/*') {
-            $refused = try { $null = Read-ReachPart -Text $text } catch { $_.Exception.Message }
-            if (-not $refused) { "'$text' was read as parts" }
-        }
-
-        $reached = Get-ReachedPart -Parts $parts -File 'src/deep/folder/file.cs', 'README.md'
-        $missed = Get-ReachedPart -Parts $parts -File 'SRC/file.cs', 'build/out.txt'
-
-        if (-not $reached['code'] -or -not $reached['documents']) { 'a pattern''s * didn''t cross folders' }
-        if ($missed['code'] -or $missed['documents']) { 'a file reached a part its patterns don''t match, as their case differs' }
-    }
-
-    'with -UnnamedReachesAll, a file no part names reaches every part, and a file a part names reaches that part alone' = {
-        $parts = Read-ReachPart -Text "documents: docs/*`ncode: src/*"
-        $named = Get-ReachedPart -Parts $parts -File 'docs/guide.md' -UnnamedReachesAll
-        $unnamed = Get-ReachedPart -Parts $parts -File 'docs/guide.md', 'build/script.ps1' -UnnamedReachesAll
-        $none = Get-ReachedPart -Parts $parts -File @() -UnnamedReachesAll
-        $without = Get-ReachedPart -Parts $parts -File 'build/script.ps1'
-
-        if (-not $named['documents'] -or $named['code']) { "a file the documents name reached $(@($named.Keys | Where-Object { $named[$_] }) -join ', ')" }
-        if (-not $unnamed['documents'] -or -not $unnamed['code']) { "a file no part names reached $(@($unnamed.Keys | Where-Object { $unnamed[$_] }) -join ', ') alone" }
-        if ($none['documents'] -or $none['code']) { 'a change of no file reached a part' }
-        if ($without['documents'] -or $without['code']) { 'without -UnnamedReachesAll, a file no part names reached a part' }
-    }
-
     'a tip build''s version follows the release in development and the run, below its every pre-release and release' = {
         $date = [datetimeoffset]::new(2026, 12, 5, 23, 30, 0, [timespan]::FromHours(-3))
 
@@ -13184,8 +13151,8 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
                     '  check:'
                     '    steps:'
                     "      - uses: AlonSoft-net/Dev-Workflows/actions/documents@$toolingCommit # $followed"
-                    "      - uses: AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit"
-                    '      # - uses: AlonSoft-net/Dev-Workflows/actions/reach@main'
+                    "      - uses: AlonSoft-net/Dev-Workflows/actions/documents@$toolingCommit"
+                    '      # - uses: AlonSoft-net/Dev-Workflows/actions/documents@main'
                     '      - uses: actions/checkout@0000000000000000000000000000000000000000 # v9'
                     '  call:'
                     "    uses: 'AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111' # $followed"
@@ -13213,7 +13180,7 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
             "VERSION-HISTORY.md:3 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             "docs/OLD-HISTORY.md:5 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             "Notes-History.md:5 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
-            ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit, $pinning"
+            ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/documents@$toolingCommit, $pinning"
             ".github/workflows/ci.yml:9 calls AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111 # $followed, $pinning"
         )
 
@@ -13234,7 +13201,7 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         $calls = @(& $pwsh -NoProfile -NonInteractive -Command "Import-Module $(& $quoted (Join-Path $copy 'modules' 'Dev-Workflows.psd1')); (Test-DocumentLink -Root $(& $quoted $project) -Repository 'sample-org/sample').Problems | Where-Object { `$_.StartsWith('.github/') }" 2>&1 | ForEach-Object { "$_" })
         $agreeing = "where a call pins the release the project follows, $followed, by one commit, $toolingCommit, which most calls name, with the tag in a comment beside it"
         $expectedCalls = @(
-            ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit, $agreeing"
+            ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/documents@$toolingCommit, $agreeing"
             ".github/workflows/ci.yml:9 calls AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111 # $followed, $agreeing"
         )
 

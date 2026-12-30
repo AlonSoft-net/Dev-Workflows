@@ -64,8 +64,6 @@ $groupReach = [ordered]@{
     ReleasePipeline = 'actions/release-check/*', 'actions/gate-record/*', 'actions/publish-packages/*',
         'actions/release-packages/*', 'actions/release-manifest/*', 'templates/release.yml', 'modules/*', 'rulesets/*',
         'tests/Actions.Tests.ps1'
-    Reach           = 'actions/reach/*', 'actions/release-manifest/*', 'templates/release.yml', 'modules/*',
-        'rulesets/*', 'tests/Actions.Tests.ps1'
     Comparison      = 'actions/comparison-pass/*', 'modules/*', 'rulesets/*', 'tests/Actions.Tests.ps1'
     Sync            = 'commands/Sync-Automation.ps1', 'commands/Set-Rulesets.ps1', 'commands/New-Release.ps1',
         'automation/taker/Taker.psm1', 'automation/workflows/*', 'rulesets/*', 'modules/*', 'tests/Commands.Tests.ps1'
@@ -81,7 +79,8 @@ $noGroup = @(
     'instructions/*', 'LICENSE', 'NOTICE', '.editorconfig', '.gitignore', 'Dev-Workflows.code-workspace', '.github/*'
     'build.ps1', '.config/*', 'tests/Build.Tests.ps1', 'tests/Watcher.Tests.ps1', 'tests/Taker.Tests.ps1'
     'automation/watcher/*', 'automation/taker/*.ps1', 'actions/documents/*', 'actions/download-cache/*', 'actions/fill-check/*'
-    'actions/nightly-issues/*', 'actions/sdk-locks/*', 'actions/tip-pack/*', 'actions/tip-publish/*'
+    'actions/nightly-issues/*', 'actions/schedule-plan/*', 'actions/sdk-locks/*', 'actions/tip-pack/*',
+    'actions/tip-publish/*'
     'commands/Install-Instructions.ps1'
 )
 

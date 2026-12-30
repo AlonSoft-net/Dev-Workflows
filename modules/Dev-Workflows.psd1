@@ -17,7 +17,7 @@
         'Documents.psm1'
         'Releases.psm1'
         'Packages.psm1'
-        'Reach.psm1'
+        'SchedulePlan.psm1'
         'Rulesets.psm1'
         'Checks.psm1'
         'WorkRegistry.psm1'
@@ -43,9 +43,8 @@
         'New-WorkItem', 'Enter-WorkItem', 'Exit-WorkItem', 'Complete-WorkItem', 'Get-WorkItem',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Resolve-ListedDestination', 'Get-DefaultPublishing',
         'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'New-CredentialFile', 'Get-NpmCredentialLine',
-        'ConvertFrom-ProjectFile', 'Assert-CurrentProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Read-ReachPart', 'Test-BranchPattern',
-        'Find-ReachBase', 'Find-LandingBase',
-        'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
+        'ConvertFrom-ProjectFile', 'Assert-CurrentProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Test-BranchPattern',
+        'Find-SettlingRun', 'Test-InfrastructureFailure',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
         'Test-DocumentLink', 'Test-DocumentDiagram', 'Test-DocumentStandard', 'Convert-RecordForm', 'Measure-WorkTime', 'Get-TipVersion', 'Test-TipPackage',
         'Test-LineVersion',

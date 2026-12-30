@@ -32,6 +32,20 @@
   since the documents check reads only that file, as [The candidate command](README.md#the-candidate-command) sets out.
   - **Migration** — move a changelog kept elsewhere to `CHANGELOG.md` at the root, and name it there in the release
     workflow.
+- **`actions/schedule-plan` replaces `actions/reach`,** as [Every run that checks a commit runs every
+  job](docs/verification.md#every-run-that-checks-a-commit-runs-every-job) and [The checks](README.md#the-checks) set
+  out. It decides only whether a scheduled run checks its commit: a scheduled run skips a commit a run of the workflow
+  settled, one that passed or failed on it on any event but a pull request, or that a scheduled run skipped, and gives
+  one retry to a run that was cancelled or failed in the infrastructure. It takes the commit the run checks, and records
+  the one a scheduled run checks as the artifact `schedule-plan`. A run whose artifact is gone recorded nothing, and an
+  artifact the action can't read fails the run. No run filters its jobs, so a candidate's run, like every run that
+  checks a commit, runs every job. The landings' notes go, and so do the module's `Read-ReachPart`, `Find-ReachBase`,
+  `Find-LandingBase`, `Get-ChangedFile` and `Get-ReachedPart`. `Find-EarlierCheck` becomes `Find-SettlingRun`.
+  - **Migration** — in the plan job, call `actions/schedule-plan` with the commit the run checks in place of
+    `actions/reach`, keep `actions: read`, and drop the history and the git access only `actions/reach` needed. Take
+    each job's condition on the reach out, and the inputs that carried it to a checks workflow, once the default
+    branch's workflow no longer passes them. The first scheduled run after the take checks its commit, since no earlier
+    run recorded it.
 
 ### Added features
 
@@ -510,12 +524,12 @@ and a decision record whose every entry says whether it holds, as
 
 - **A push to `candidate` runs the jobs its change reaches,** counted from the newest commit the candidate holds that
   the workflow passed on, such as the integration run that landed it, where it reached every job. `actions/reach`'s
-  `full-branches` defaults to `integration/** release/**`, without `candidate`. The jobs that pack a release's
-  packages and record the gate still run on every push to `candidate`, and the full gate runs where the workflow never
-  passed on a commit the candidate holds, as
-  [A candidate runs what its change reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out.
-  A run whose packing reads the reach holds no packages where its change leaves the packing out, and the release
-  refuses it. Answers request 21.
+  `full-branches` defaults to `integration/** release/**`, without `candidate`. The jobs that pack a release's packages
+  and record the gate still run on every push to `candidate`, and the full gate runs where the workflow never passed on
+  a commit the candidate holds, as
+  [A candidate runs what its change reaches](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#a-candidate-runs-what-its-change-reaches)
+  sets out. A run whose packing reads the reach holds no packages where its change leaves the packing out, and the
+  release refuses it. Answers request 21.
   - **Migration** — call `actions/reach` on a push to `candidate`, as on a schedule, and run each check job where it's
     reached. Give the jobs that pack the release's packages and record the gate a condition on the event and the branch,
     never on the reach.
@@ -585,11 +599,11 @@ and a decision record whose every entry says whether it holds, as
 
 ### Changed behavior
 
-- **`actions/reach` counts a push past a rebased landing from the commit its integration run passed on,** comparing
-  that commit's tree with the checked commit's, so a candidate after the landing runs only what changed since, as
-  [A candidate runs what its change reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out.
-  Its `base` output can then name a commit the checked commit doesn't hold, which the action fetches, so a step that
-  reads `base` diffs against it rather than walking the history between the two. A push's reach reads
+- **`actions/reach` counts a push past a rebased landing from the commit its integration run passed on,** comparing that
+  commit's tree with the checked commit's, so a candidate after the landing runs only what changed since, as
+  [A candidate runs what its change reaches](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#a-candidate-runs-what-its-change-reaches)
+  sets out. Its `base` output can then name a commit the checked commit doesn't hold, which the action fetches, so a
+  step that reads `base` diffs against it rather than walking the history between the two. A push's reach reads
   `refs/notes/landings` from `origin`, so the checkout keeps the credentials it fetches with.
 - **`Remove-Leftover` registers each item it finds,** and an item's window counts from the latest of its
   registration, its last hold's end, its completion and its newest write, and on Linux and macOS its top's status
@@ -1831,8 +1845,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 
 ### Changed behavior
 
-- **[`actions/reach`](actions/reach/action.yml) works out which of a workflow's parts a change reaches,** counting from
-  the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
+- **[`actions/reach`](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/actions/reach/action.yml) works out
+  which of a workflow's parts a change reaches,** counting from the newest commit the workflow passed on that the change
+  holds, so each job runs only where the change reaches it.
 - **[What CI runs, and when](docs/verification.md#what-ci-runs-and-when) sets out what a project's CI runs:** each job
   where a change reaches it, a schedule only where its branch moved, repetition only by hand, a newer run cancelling
   the one it supersedes, a dispatched run's reason, and a private project's Linux runners and monthly budget of

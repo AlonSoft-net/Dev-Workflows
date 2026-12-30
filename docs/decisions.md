@@ -25,6 +25,35 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`
+
+*December 30, 2026 · Decided by the maintainer, in the local integration design, and in its details by Dev-Workflows' session · Accepted · In force*
+
+- **Decision:**
+  - every run that checks a commit runs every job, a candidate's among them, and no job is filtered by what its
+    change reaches, as [the local integration design](proposals/local-integration-design.md#ci) sets out;
+  - `actions/schedule-plan` replaces `actions/reach`: it decides only whether a scheduled run checks its commit, and
+    records the commit a scheduled run checks;
+  - a run of the workflow settles a commit on any event but a pull request, whose run checks a merge: where it passed
+    or failed on it, or skipped it as a scheduled run, and two runs that ended without a verdict settle it too;
+  - the landings' notes, `refs/notes/landings`, go, and with them the functions that read a change's reach;
+  - the action keeps its record as the artifact `schedule-plan` and reads no `reach` artifact, so each project's first
+    scheduled run after it takes the release checks its commit;
+  - Dev-Workflows' own change lands on `dev` as the release's candidate is cut, and no earlier, since the released
+    `main`'s nightly workflow runs `./actions/reach` from its checkout of `dev`.
+- **Why:**
+  - a filter leaves a job out on a path its patterns don't name, where the machine's check map would have widened;
+  - a run that passed or failed on the commit, on any event, gave the verdict a scheduled run would give it again;
+  - reading the old artifact would keep code for one run in each project;
+  - removing `actions/reach` from `dev` before `main` takes the release would fail each nightly run until then.
+- **Alternatives:** counting only scheduled runs as settling a commit, which checks again a commit its candidate's run
+  passed on; reading the `reach` artifact too; keeping `actions/reach` on `dev` until the release after this one.
+- **Applies to:** [Verification](verification.md#every-run-that-checks-a-commit-runs-every-job) and
+  [the README's checks](../README.md#the-checks)
+- **Supersedes:** [A candidate's gate runs only what its change reaches, for every project](#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
+- **Supersedes:** in part, [`1.0.0-rc.5` takes the session's recommendations on its six open questions](#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions):
+  a candidate's reach after a rebased landing.
+
 ## Dev-Workflows' own candidates take no pre-tests, and an agent runs no checks of its own again after a rebase
 
 *December 30, 2026 · Decided by Dev-Workflows' session, on the review of the records · Accepted · In force*
@@ -1622,7 +1651,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## `1.0.0-rc.5` takes the session's recommendations on its six open questions
 
-*December 24, 2026 · Decided by the maintainer · Accepted · In force*
+*December 24, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 30, 2026, by [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach): a candidate's reach after a rebased landing*
 
 - **Decision:**
   - requests 30 and 31 are answered in `1.0.0-rc.5`, each by a rule in verification and the verifying skill;
@@ -1822,7 +1851,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A candidate's gate runs only what its change reaches, for every project
 
-*December 23, 2026 · Decided by the maintainer · Accepted · In force*
+*December 23, 2026 · Decided by the maintainer · Accepted · Superseded on December 30, 2026, by [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)*
 
 - **Decision:** for [request 21](requests.md#21-a-candidates-gate-runs-what-its-change-reaches), as
   [the candidate reach design](proposals/candidate-reach-design.md) sets out:
@@ -5839,6 +5868,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)
 - [The local integration design and its plan are approved, with amendments](#the-local-integration-design-and-its-plan-are-approved-with-amendments)
 - [Changes are verified locally through integration, and CI verifies the nightly run and each release](#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release)
 - [A version-only change to a shared build file reaches the checks whose paths name it](#a-version-only-change-to-a-shared-build-file-reaches-the-checks-whose-paths-name-it)
@@ -5856,7 +5886,6 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
 - [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
 - [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it)
-- [A candidate's gate runs only what its change reaches, for every project](#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
 - [Landing an integration branch moves the local `dev` too](#landing-an-integration-branch-moves-the-local-dev-too)
 - [The lowest runtime a project declares is tested in CI, from `1.1.0`](#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
 - [A check's pass on an earlier commit counts where nothing changed since reaches it](#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)

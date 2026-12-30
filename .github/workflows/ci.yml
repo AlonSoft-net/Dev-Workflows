@@ -1,13 +1,13 @@
 name: CI
 run-name: ${{ inputs.reason }}
 
-# The gate on the triggers that run it here: a push of an integration branch, of candidate or of a long-term line's
-# branch, the nightly schedule where dev moved since the gate last passed on it, a dispatch with its reason, and an
-# outside contributor's pull request. A push to dev or to a fix or feature branch runs nothing here, since its gate
-# ran before the push.
+# The gate on the triggers that run it here: a push of candidate, of a long-term line's branch or of the SDK taker's
+# integration branch, the nightly schedule where dev moved to a commit no run settled, a dispatch with its reason, and
+# an outside contributor's pull request. Each runs every job. A push to dev or to any other branch runs nothing here,
+# since its gate ran before the push.
 on:
   push:
-    branches: [candidate, 'integration/**', 'release/**']
+    branches: [candidate, 'integration/sdk-**', 'release/**']
   pull_request:
   schedule:
     - cron: '23 2 * * *'
@@ -31,80 +31,33 @@ concurrency:
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:
-  # What the run checks, and which of its jobs run: every job, except on a push to candidate, which runs the jobs the
-  # change reaches since the newest commit the workflow passed on that it holds, and on the schedule, which runs nothing
-  # where dev hasn't moved since then. A pull request from the repository's own branches runs nothing, their gate having
-  # run before their push.
+  # What the run checks, and whether it runs: every job on every trigger, but on the schedule only where dev moved to a
+  # commit no run of the workflow settled. A pull request from the repository's own branches runs nothing, their gate
+  # having run before their push.
   plan:
     name: Plan
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      COUNTED: ${{ github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/candidate') }}
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
-      runs: ${{ steps.jobs.outputs.runs || 'true' }}
-      jobs: ${{ steps.jobs.outputs.jobs }}
+      runs: ${{ steps.plan.outputs.runs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
-          fetch-depth: ${{ env.COUNTED == 'true' && '0' || '1' }}
-          filter: ${{ env.COUNTED == 'true' && 'blob:none' || '' }}
 
       - name: Read the commit the run checks
         id: commit
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "commit=$(git rev-parse HEAD)"
 
-      # The schedule runs main's workflow, so it names the dev commit it checks, and counts from the last one it passed.
-      - name: Work out what changed
-        id: reach
-        if: env.COUNTED == 'true'
-        uses: ./actions/reach
+      # The schedule runs main's workflow, so it names the dev commit it checks, which the action records.
+      - name: Decide whether the run checks its commit
+        id: plan
+        uses: ./actions/schedule-plan
         with:
-          parts: 'gate: *'
           commit: ${{ steps.commit.outputs.commit }}
-          ref: ${{ github.event_name == 'schedule' && 'refs/heads/dev' || github.ref }}
-
-      # On a push to candidate, the gate's own map of the paths each part reads gives the parts the change reaches, and
-      # each job runs where it holds one of them. A change to checks.yml, the jobs' own file, reaches every job, as one
-      # to ci.yml does. A change counted from no commit, and on the schedule one where dev moved, reaches every job, and
-      # none reaches a run that skips its commit.
-      - name: Work out the jobs the change reaches
-        id: jobs
-        if: env.COUNTED == 'true'
-        shell: pwsh
-        env:
-          BASE: ${{ steps.reach.outputs.base }}
-          PARTS: ${{ steps.reach.outputs.parts }}
-          COMMIT: ${{ steps.commit.outputs.commit }}
-        run: |
-          $every = 'Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build'
-          $parts = if ($env:BASE -and $env:GITHUB_EVENT_NAME -cne 'schedule') {
-              Import-Module ./modules/Dev-Workflows.psd1
-              $changed = @(Get-ChangedFile -Path . -Base $env:BASE -Commit $env:COMMIT)
-
-              if ($changed -ccontains '.github/workflows/checks.yml') { $every }
-              else { (./.config/select-parts.ps1 -Path $changed | ConvertFrom-Json).selection }
-          }
-          elseif (($env:PARTS | ConvertFrom-Json).gate) {
-              $every
-          }
-
-          $jobs = [ordered]@{
-              documents = $parts -ccontains 'Documents'
-              module    = @($parts | Where-Object { $_ -cin 'Modules', 'Actions', 'Commands', 'Build' }).Count -gt 0
-              watcher   = $parts -ccontains 'Watcher'
-              taker     = $parts -ccontains 'Taker'
-          }
-
-          foreach ($job in $jobs.Keys) {
-              Write-Host ('  {0,-8} {1}' -f $(if ($jobs[$job]) { 'runs' } else { 'skipped' }), $job)
-          }
-
-          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "jobs=$($jobs | ConvertTo-Json -Compress)", "runs=$(([bool[]] $jobs.Values) -contains $true ? 'true' : 'false')"
 
   # The checks of the commit the run checks: from this commit, or on the nightly run from dev, so the jobs that check
   # dev are dev's own and a change to them reaches the nightly run before its release. A schedule runs the default
@@ -119,7 +72,6 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       commit: ${{ needs.plan.outputs.commit }}
-      jobs: ${{ needs.plan.outputs.jobs }}
       # An outside contributor's pull request runs the fast gate, since nobody ran its gate before it, and every other
       # trigger the full gate.
       gate: ${{ github.event_name == 'pull_request' && 'Fast' || 'Full' }}
@@ -136,7 +88,7 @@ jobs:
       commit: ${{ needs.plan.outputs.commit }}
 
   # The record of a candidate's commit and the version it declares, which the release command and the release check
-  # read: on every push to candidate or to a long-term line's branch, whatever jobs its change reaches.
+  # read: on every push to candidate or to a long-term line's branch.
   record:
     name: Record
     needs: plan

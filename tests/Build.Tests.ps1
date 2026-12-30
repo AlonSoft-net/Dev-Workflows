@@ -278,13 +278,13 @@ $cases = [ordered]@{
         $integration = Join-Path $path 'modules' 'Integration.psm1'
         [System.IO.File]::WriteAllText($integration, [System.IO.File]::ReadAllText($integration) + "# Changed.`n")
         $first = Invoke-BuildSet -Path $path
-        # A file the reach action's group alone reads, which changes none of the other groups' inputs.
-        $null = New-Item -ItemType Directory -Force -Path (Join-Path $path 'actions' 'reach')
-        [System.IO.File]::WriteAllText((Join-Path $path 'actions' 'reach' 'Get-Reach.ps1'), "'the reach action'`n")
+        # A file the comparison pass's group alone reads, which changes none of the other groups' inputs.
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $path 'actions' 'comparison-pass')
+        [System.IO.File]::WriteAllText((Join-Path $path 'actions' 'comparison-pass' 'Changed.ps1'), "'the comparison pass'`n")
         $second = Invoke-BuildSet -Path $path
 
-        if ($first.Code -ne 0 -or -not $first.Text.Contains('Gate runs for Documents, Modules, Actions, Commands, Watcher, Taker, Build, Leftover, Landing, ReleasePipeline, Reach, Comparison, Sync, ReleaseCommand.') -or @($first.Text -split "`n" | Where-Object { $_ -ceq 'The gate passed.' }).Count -ne 1) { "the run after a change to the integration module ended $($first.Code): $($first.Text)" }
-        if ($second.Code -ne 0 -or -not $second.Text.Contains('Gate skips Comparison, Landing, Leftover, ReleaseCommand, ReleasePipeline, Sync: their inputs match the passes recorded on ') -or -not $second.Text.Contains('Gate runs for Documents, Modules, Actions, Commands, Watcher, Taker, Build, Reach.')) { "the run after a change to the reach action ended $($second.Code): $($second.Text)" }
+        if ($first.Code -ne 0 -or -not $first.Text.Contains('Gate runs for Documents, Modules, Actions, Commands, Watcher, Taker, Build, Leftover, Landing, ReleasePipeline, Comparison, Sync, ReleaseCommand.') -or @($first.Text -split "`n" | Where-Object { $_ -ceq 'The gate passed.' }).Count -ne 1) { "the run after a change to the integration module ended $($first.Code): $($first.Text)" }
+        if ($second.Code -ne 0 -or -not $second.Text.Contains('Gate skips Landing, Leftover, ReleaseCommand, ReleasePipeline, Sync: their inputs match the passes recorded on ') -or -not $second.Text.Contains('Gate runs for Documents, Modules, Actions, Commands, Watcher, Taker, Build, Comparison.')) { "the run after a change to the comparison pass ended $($second.Code): $($second.Text)" }
     }
 
     'the affected set runs the gate whole, every part and every group, where a change reaches the gate''s own entry of the check map' = {
@@ -600,15 +600,16 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
 
     'the groups'' select command selects each group a path''s patterns name, none for a path only the patterns of no group name, and every group for a path no pattern names, and changes a group''s digest exactly where a path that reaches it changes' = {
         $path = New-BuildRepository -Name 'select-groups'
-        $every = 'Upgrade,Leftover,Landing,ReleasePass,ReleasePipeline,Reach,Comparison,Sync,ReleaseCommand'
+        $every = 'Upgrade,Leftover,Landing,ReleasePass,ReleasePipeline,Comparison,Sync,ReleaseCommand'
         $cases = [ordered]@{
-            'modules/Upgrade.psm1'                 = 'Upgrade,Leftover,ReleasePass,ReleasePipeline,Reach,Comparison,Sync,ReleaseCommand'
-            'modules/Integration.psm1'             = 'Leftover,Landing,ReleasePipeline,Reach,Comparison,Sync,ReleaseCommand'
-            'actions/reach/Get-Reach.ps1'          = 'Reach'
+            'modules/Upgrade.psm1'                 = 'Upgrade,Leftover,ReleasePass,ReleasePipeline,Comparison,Sync,ReleaseCommand'
+            'modules/Integration.psm1'             = 'Leftover,Landing,ReleasePipeline,Comparison,Sync,ReleaseCommand'
+            'actions/comparison-pass/action.yml'   = 'Comparison'
             'tests/Commands.Tests.ps1'             = 'Sync,ReleaseCommand'
             'docs/guide.md'                        = ''
             'tests/Watcher.Tests.ps1'              = ''
             'actions/tip-pack/Save-TipPackage.ps1' = ''
+            'actions/schedule-plan/action.yml'     = ''
             'automation/taker/Take-Sdk.ps1'        = ''
             'modules/Dev-Workflows.psd1'           = $every
             'templates/release.md'                 = $every
@@ -620,8 +621,8 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
             if (($answer.selection -join ',') -cne $cases[$changed] -or $answer.whole -or $answer.count -ne $answer.selection.Count) { "$changed selected $($answer.selection -join ', '), whole $($answer.whole), count $($answer.count), where it reaches $($cases[$changed])" }
         }
 
-        $both = Select-BuildGroup -Path $path -Changed 'tests/Commands.Tests.ps1', 'actions/reach/Get-Reach.ps1'
-        if (($both.selection -join ',') -cne 'Reach,Sync,ReleaseCommand') { "two paths selected $($both.selection -join ', '), out of build.ps1's order or with a group neither reaches" }
+        $both = Select-BuildGroup -Path $path -Changed 'tests/Commands.Tests.ps1', 'actions/comparison-pass/action.yml'
+        if (($both.selection -join ',') -cne 'Comparison,Sync,ReleaseCommand') { "two paths selected $($both.selection -join ', '), out of build.ps1's order or with a group neither reaches" }
 
         $changes = [ordered]@{
             'modules/Integration.psm1' = $null

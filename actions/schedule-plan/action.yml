@@ -1,0 +1,37 @@
+name: Schedule plan
+description: Decides whether a run checks its commit, which every run does but a scheduled one whose commit a run of its workflow settled, passing or failing on it, skipping it as settled, or ending twice without a verdict, the second as the first's retry. A scheduled run records the commit it checks, for a later one to read.
+
+inputs:
+  commit:
+    description: The commit the run checks, its own unless it names another, as a scheduled run checking dev does.
+    default: ${{ github.sha }}
+  token:
+    description: A token that reads the workflow's runs.
+    default: ${{ github.token }}
+
+outputs:
+  runs:
+    description: Whether the run checks its commit, true or false.
+    value: ${{ steps.plan.outputs.runs }}
+
+runs:
+  using: composite
+  steps:
+    # The input reaches the script through the environment, so none of it is read as script.
+    - name: Decide whether the run checks its commit
+      id: plan
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PLAN_COMMIT: ${{ inputs.commit }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH ''Get-SchedulePlan.ps1'') -Commit $env:PLAN_COMMIT'
+
+    # A scheduled run keeps the commit it checks, and whether it skipped it, for a later scheduled run to read.
+    - name: Record the commit the run checks
+      if: steps.plan.outputs.record != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: schedule-plan
+        path: ${{ steps.plan.outputs.record }}
+        overwrite: true
+        if-no-files-found: error

@@ -5,8 +5,6 @@ Set-StrictMode -Version Latest
 # This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
 $WhatIfPreference = $false
 
-Import-Module (Join-Path $PSScriptRoot 'Reach.psm1')
-
 $rulesetDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'rulesets'
 
 # The rulesets Dev-Workflows defines, read from rulesets/, with the project's own names for its gate's and its
@@ -204,4 +202,13 @@ function Compare-Ruleset {
     }
 }
 
-Export-ModuleMember -Function Get-RulesetDefinition, Test-PullRequestToDev, Format-RulesetSummary, Compare-Ruleset
+# Whether a branch matches a pattern as GitHub's branch filters read one: * stands for any characters but /, ** for
+# any characters, / among them, and every other character for itself.
+function Test-BranchPattern {
+    param([Parameter(Mandatory)] [string] $Branch, [Parameter(Mandatory)] [string] $Pattern)
+
+    $expression = [regex]::Escape($Pattern) -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*'
+    $Branch -cmatch "^$expression$"
+}
+
+Export-ModuleMember -Function Get-RulesetDefinition, Test-PullRequestToDev, Format-RulesetSummary, Compare-Ruleset, Test-BranchPattern

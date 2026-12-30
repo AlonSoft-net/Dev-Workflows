@@ -293,11 +293,8 @@ The nightly run verifies `dev` completely, where it moved, including every check
   product's integration branches took 2,263 of the 3,231 minutes its CI workflow ran, and its nightly run of every job
   takes about 64 minutes.
 
-Today [a schedule's rules](../verification.md#a-schedule-runs-where-its-branch-moved) filter a scheduled run's jobs
-by reach, counted from the newest commit the workflow passed on. Dev-Workflows' own workflow departs from them and runs
-every job on a schedule where `dev` moved, and each product's workflow decides in its own way. This design makes it one
-rule for every project: every job. A filter would leave a job out on a path its patterns don't name, where the
-machine's check map would have widened.
+A scheduled run runs every job in every project, by one rule. A filter would leave a job out on a path its patterns
+don't name, where the machine's check map would have widened.
 
 ## Release
 

@@ -540,7 +540,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
-| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, git access to `origin`, as the checkout's persisted credentials give it, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
+| [`actions/schedule-plan`](actions/schedule-plan/action.yml) | In a first job of each CI workflow, with `actions: read`, given the commit the run checks | Decides whether the run checks its commit: [every run does](docs/verification.md#every-run-that-checks-a-commit-runs-every-job), but a scheduled one whose commit a run of the workflow settled. A scheduled run records the commit it checks |
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit, and a checkout of each other repository whose links it checks | Checks that every Markdown document's relative links, anchors and links into GitHub repositories resolve, that each link into Dev-Workflows and each call of its actions name the release the project follows, and that each Mermaid diagram the documents hold parses. It holds the documents to the documentation standard too |
 | [`actions/tip-pack`](actions/tip-pack/action.yml) | In the nightly workflow's pack job, once its run passed where `dev` moved, with the commit it checked checked out and `contents: read` alone | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and keeps its packages with the run as the artifact `tip-build` |
 | [`actions/tip-publish`](actions/tip-publish/action.yml) | In the nightly workflow's publish job, which needs the pack job, with `packages: write` alone and nothing checked out | Publishes the tip build the pack job kept to the owner's GitHub feed alone |
@@ -555,19 +555,16 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | [`actions/publish-packages`](actions/publish-packages/action.yml) | In the release workflow, after `release-packages`, and in its fill | Publishes the saved packages in [dependency order](docs/packages.md#publication) to every destination the configuration lists, or to the fill's one, past what each already holds, and checks the release's whole set at each |
 | [`actions/fill-check`](actions/fill-check/action.yml) | First in the release workflow's fill | Holds a dispatch of the fill to its rules, and saves the released version's files for `publish-packages` |
 
-- **`actions/reach` counts from the newest commit the workflow passed on that the change holds.**
-  - A push to `candidate` counts that way too, since `full-branches` names `integration/** release/**` by default, so a
-    candidate runs what changed since the integration run that landed it, as
-    [A candidate runs what its change reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out.
-    Where the landing rebased the branch, a push counts from the commit that run passed on, which the landing's note
-    names.
-  - A run that checks another commit than its own, as a scheduled run checking `dev` does, names that commit and its
-    ref as the `commit` and `ref` inputs. The action records the commit for a later run to
-    [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved).
-  - A scheduled run skips a commit earlier scheduled runs
-    [checked without passing on it](docs/verification.md#a-schedule-runs-where-its-branch-moved). It gives one retry
-    to a run that was cancelled or failed in the infrastructure. It records the commit as skipped, with the newest
-    commit passed on for a later run to count from.
+- **`actions/schedule-plan` decides only whether a scheduled run checks its commit.** A run on any other event
+  checks its commit, reads no run and records nothing.
+  - A scheduled run skips a commit a run of the workflow
+    [settled](docs/verification.md#a-schedule-runs-where-its-branch-moved): one passed or failed on it, on any event
+    but a pull request, or a scheduled run skipped it. It gives one retry to a run that was cancelled or failed in the
+    infrastructure.
+  - A scheduled run that checks another commit than its own, as a nightly run checking `dev` does, names that commit
+    as the `commit` input. The action records it with the run as the artifact `schedule-plan`, with whether the run
+    skipped it, for a later scheduled run to read. A run whose artifact is gone, expired or never made, recorded
+    nothing, and an artifact the action can't read fails the run, naming it.
 - **`actions/documents` checks relative links and anchors in folders whose names start with a dot too,** and each link
   into the repository.
   - In a git working tree, it reads the documents git doesn't ignore: each one git tracks, and each untracked one it
@@ -1263,10 +1260,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
   alone with `-Part`. `ci.yml` runs them through `checks.yml`, in four jobs, each the full gate of its parts, or on an
   outside contributor's pull request the fast gate: the documents, the module's parts (`Modules`, `Actions`,
-  `Commands` and `Build`), the watcher and the taker. A push to
-  `candidate` runs the jobs whose parts the change reaches since the workflow last passed on a commit it holds, as
-  [`.config/select-parts.ps1`](.config/select-parts.ps1) maps them, and every other trigger runs every job. The
-  nightly run runs only where `dev` moved since the workflow last passed on it, and with `dev`'s own `checks.yml`.
+  `Commands` and `Build`), the watcher and the taker. Every run that checks a commit runs every job. The nightly run
+  runs only where `dev` moved to a commit no run settled, and with `dev`'s own `checks.yml`.
 - **The gate runs its parts side by side, as one heavy run.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
   parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. On

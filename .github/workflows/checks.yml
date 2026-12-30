@@ -12,11 +12,6 @@ on:
         description: The commit the checks check
         required: true
         type: string
-      jobs:
-        description: Each job's name and whether it runs, as a JSON object; every job runs where it's empty
-        required: false
-        type: string
-        default: ''
       gate:
         description: The gate each job runs of its parts, Fast or Full
         required: false
@@ -29,7 +24,6 @@ permissions:
 jobs:
   documents:
     name: Documents
-    if: inputs.jobs == '' || fromJSON(inputs.jobs).documents
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -47,7 +41,6 @@ jobs:
 
   module:
     name: Modules, actions, commands and the build
-    if: inputs.jobs == '' || fromJSON(inputs.jobs).module
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -85,7 +78,6 @@ jobs:
 
   watcher:
     name: Watcher
-    if: inputs.jobs == '' || fromJSON(inputs.jobs).watcher
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -101,7 +93,6 @@ jobs:
 
   taker:
     name: Taker
-    if: inputs.jobs == '' || fromJSON(inputs.jobs).taker
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

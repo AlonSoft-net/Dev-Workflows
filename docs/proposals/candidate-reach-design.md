@@ -1,5 +1,9 @@
 # Candidate reach design
 
+*Superseded by [the local integration design](local-integration-design.md#ci), as
+[Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](../decisions.md#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)
+decided: every run that checks a commit runs every job, and the landings' notes are gone.*
+
 How a candidate's gate runs only the jobs its change reaches, while the release still publishes packages built from
 the candidate's own commit. It answers
 [request 21](../requests.md#21-a-candidates-gate-runs-what-its-change-reaches).
@@ -9,9 +13,10 @@ sets out.
 
 ## The rule
 
-**A push to `candidate` counts its change from the newest commit the candidate holds that the full-gate workflow
-passed on, and runs the jobs that change reaches,** in every project, by default. A job the change doesn't reach counts as passed, as it does in a
-scheduled run. [Within a run, each job runs where its change reaches it](../verification.md#within-a-run-each-job-runs-where-its-change-reaches-it)
+**A push to `candidate` counts its change from the newest commit the candidate holds that the full-gate workflow passed
+on, and runs the jobs that change reaches,** in every project, by default. A job the change doesn't reach counts as
+passed, as it does in a scheduled run.
+[Within a run, each job runs where its change reaches it](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it)
 already sets out how the jobs are filtered. A push to `candidate` stops being a run that reaches every job.
 
 - **The pass it counts from is any passing run of the same workflow** on a commit the candidate holds: the

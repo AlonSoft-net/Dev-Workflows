@@ -360,10 +360,10 @@ it, because:
 
 | Trigger | Verification |
 | --- | --- |
-| A push to an integration branch, `integration/<name>`, which the [SDK taker](../README.md#the-sdk-taker) alone pushes | The full gate, sharded, on which the taker lands its patch |
-| A push to `candidate` | The jobs its change reaches since the newest commit it holds that the workflow passed on, or since the commit an integration run passed on where its landing rebased it, and on every push the jobs that build what a release publishes, as [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out |
+| A push of the [SDK taker](../README.md#the-sdk-taker)'s branch, `integration/sdk-<version>` | The full gate, sharded, on which the taker lands its patch, since no machine verifies the automation's patch |
+| A push to `candidate` | The full gate, on the candidate's exact commit, with the packing and the gate record a release reads |
 | A push to a [long-term line's branch](branches.md#long-term-lines), `release/X.Y` | The full gate, which the line's patch requires on the exact commit it releases |
-| The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | The full gate, under [the schedule's rules](#a-schedule-runs-where-its-branch-moved) and [the job filter](#within-a-run-each-job-runs-where-its-change-reaches-it): [the nightly run](#the-nightly-run) |
+| The schedule, nightly unless the project sets another period, where `dev` moved to a commit no run settled | The full gate, under [the schedule's rules](#a-schedule-runs-where-its-branch-moved): [the nightly run](#the-nightly-run) |
 | A dispatch by hand | What it's dispatched for, such as the full gate at the end of a phase of work, with [its reason](#a-dispatched-run-states-its-reason) |
 | A pull request from an outside contributor into a public repository | The fast gate, since nobody ran its gate before it |
 | A push of a release tag | [The release check](releases.md#the-release-check) |
@@ -377,59 +377,28 @@ it, because:
 - **A quiet CI is still watched:** the [CI watcher](#watching-ci) reports a scheduled workflow that's overdue, so a
   schedule that stopped is found.
 
-### Within a run, each job runs where its change reaches it
+### Every run that checks a commit runs every job
 
-The trigger decides whether a run starts. Within the run, a job can be left out where nothing it checks changed since
-the workflow last passed. A change to documents alone then runs only the documents' check: its links, anchors and
-formatting. A project with documents has such a check.
+The trigger decides whether a run starts, and a run that checks a commit runs every job, so what CI verifies never
+depends on a pattern that may miss a path. A scheduled run checks nothing where its commit is settled, as
+[A schedule runs where its branch moved](#a-schedule-runs-where-its-branch-moved) sets out.
 
-- **The filter is the job's, never the workflow's.** A workflow a path filter skips reports no status. A check a
-  ruleset requires then waits for it forever, and the release command finds no gate run on the candidate. A job its
-  condition skips counts as passed instead. So the workflow runs in three parts:
-  1. A first job works out what the change reaches.
-  2. Each job runs where it's reached.
-  3. A last job gives the workflow's one status: every job the change reaches passed.
-- **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
-  from the push before it. A check that a failed or a cancelled run didn't finish then runs again when the next commit
-  is checked. A push counts from the commit an integration run passed on where its landing rebased it, as
-  [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out.
-- **Some runs reach every job:** a push to an integration branch, a push to a long-term line's branch, a run a person
-  dispatches, a change to the workflow itself, and a run whose workflow never passed on a commit it holds.
-- **Dev-Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
-  job its answer.
-
-### A candidate runs what its change reaches
-
-A push to `candidate` counts its change from the newest commit the candidate holds that the workflow passed on, and runs
-the jobs that change reaches, in every project. That pass is any passing run of the workflow on a commit the candidate
-holds: the integration run whose branch landed, an earlier candidate, the nightly run or a dispatched run. A candidate
-cut at the tip an integration run passed on, with only the roadmap's commits since, runs the documents' check alone.
-
-- **A candidate past a rebased landing counts from the commit its integration run passed on,** comparing that
-  commit's tree with its own. A landing that rebased its branch onto roadmap commits landed commits no run passed on,
-  so a note on the landed commit, where the landing left one, records the commit that run passed on and the run. The
-  note counts where its run is a
-  passing run of the workflow on that commit, and the remote serves that commit by its SHA. Otherwise the candidate
-  counts from the newest pass it holds.
-  [The candidate reach design](proposals/candidate-reach-design.md#after-a-rebased-landing) sets out how.
-- **The full gate runs where no reliable base or reach can be found:** where the workflow never passed on a commit the
-  candidate holds, and where the change changes the workflow itself. A run dispatched on `candidate` reaches every job,
-  so the full gate stays a dispatch away.
+- **A run that checks nothing still gives the workflow's status.** A workflow a path filter skips reports no status. A
+  check a ruleset requires then waits for it forever, and the release command finds no gate run on the candidate. A
+  job its condition skips counts as passed instead. So the workflow runs in three parts:
+  1. A first job decides whether the run checks its commit.
+  2. Each job runs where the run checks it.
+  3. A last job gives the workflow's one status: every job that ran passed.
 - **The jobs that build what a release publishes run on every push to `candidate`:** the packing of its packages and
-  the gate record. Their condition reads the event and the branch, never the reach, so the release publishes packages
-  built from the candidate's own commit. A run whose packing was left out holds no packages, and the release refuses
-  it.
-- **A job left out ran last on an earlier commit,** on that day's runner image, as the nightly run accepts too. A
-  check whose input changes outside the repository keeps its own schedule, as
-  [the schedule's rules](#a-schedule-runs-where-its-branch-moved) set out, so a candidate never stands in for it.
-- **A push to a long-term line's branch keeps reaching every job,** since its patch has no integration run to count
-  from.
+  the gate record. The release publishes packages built from the candidate's own commit, and refuses a run that holds
+  none.
+- **Dev-Workflows' [`actions/schedule-plan`](../README.md#the-checks) decides it,** in the first job, so it holds for
+  every project that calls the action.
 
 ### A schedule runs where its branch moved
 
-A scheduled run runs only where its branch moved to a commit not yet checked: one the workflow never passed on, and
-that no earlier scheduled run failed on. Its jobs are filtered the same way, so a run without a change costs only the
-job that finds it.
+A scheduled run checks its branch's commit only where no run of the workflow settled it. It then runs every job, and
+otherwise none, so a run without a change costs only the job that finds it.
 
 - **Each project sets its period,** nightly by default, in its workflow's schedule and in the watcher's schedules of its
   [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson), which the [CI watcher](../README.md#the-ci-watcher)
@@ -438,18 +407,15 @@ job that finds it.
   scheduled run can start hours late, or not at all.
 - **Each scheduled run bills at least a minute,** even where its branch didn't move: about 30 minutes a month nightly,
   and about 120 every six hours.
-- **A commit is checked once.** A scheduled run skips a commit an earlier scheduled run failed on, as it skips one the
-  workflow passed on. A failing commit then runs once, rather than on every schedule until the branch moves.
+- **A commit is checked once.** A run of the workflow settled a commit where it passed or failed on it, on any event
+  but a pull request, whose run checks a merge, and a scheduled run that skipped it settled it too. A failing commit
+  then runs once, rather than on every schedule until the branch moves.
 - **A run without a verdict gives its commit one retry.** A run has no verdict when it was cancelled, or failed in the
   infrastructure. A run failed in the infrastructure when a job of it failed without a step of its own failing, as
   when its runner was lost or its setup failed before its first step. A second run without a verdict on the commit
   settles it.
-- **A newer commit counts from the last that passed.** Once the branch moves past a failed commit, the next run
-  counts from the newest commit the workflow passed on. The new commit then runs again what failed. A run that skips
-  a commit records it as skipped, with that newest commit passed on. A later run then counts from the commit that
-  passed, never from the one skipped.
-- **[`actions/reach`](../README.md#the-checks) decides it,** so it holds for every project that calls the action,
-  public ones included.
+- **[`actions/schedule-plan`](../README.md#the-checks) decides it,** so it holds for every project that calls the
+  action, public ones included.
 
 A check whose input changes outside the repository keeps a schedule of its own, whatever the commit, since its answer
 changes without one. Examples are a nightly scan of the dependencies for advisories, and a weekly canary against the
@@ -458,9 +424,9 @@ newest SDK. Such a check runs as a light job of its own, never as a reason to ru
 #### A scheduled run that checks another branch
 
 A scheduled run runs the default branch's workflow, so the commit GitHub gives it is the default branch's tip. A run
-that checks another branch, as a nightly run checks `dev`, gives `actions/reach` the commit and the ref it checks. The
-action records that commit with the run. The next run then counts from the commit the last passing run checked,
-rather than from the commit GitHub gave it.
+that checks another branch, as a nightly run checks `dev`, gives `actions/schedule-plan` the commit it checks. The
+action records that commit with the run, so the next scheduled run reads the commit the last one checked, rather than
+the commit GitHub gave it.
 
 A scheduled run that checks another branch takes its checks from that branch:
 
@@ -637,7 +603,7 @@ hours between sessions.
 ## The nightly run
 
 The nightly run is the full gate on `dev`, each check once. It runs on the project's schedule, nightly by default,
-where `dev` moved to a commit not yet checked, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs.
+where `dev` moved to a commit no run settled, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs.
 
 - **Where it passes, it publishes the project's [tip build](versions.md#tip),** where the project makes them.
 - **The [CI watcher](../README.md#the-ci-watcher) reports a nightly run that failed,** naming the jobs that failed. A

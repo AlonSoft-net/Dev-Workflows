@@ -248,7 +248,7 @@ Each check that passes is recorded against a hash of what it reads. A later run 
   the index, and each path git doesn't ignore. Where any of them changed while the check ran, the run stops at
   that check, records no pass for it, and names what changed. A project has its checks write only what git
   ignores.
-- **CI keeps no record.** A run in CI runs its jobs where `actions/reach` finds them reached.
+- **CI keeps no record.** A run in CI runs every job.
 
 ## The rules
 
