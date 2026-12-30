@@ -25,14 +25,15 @@ This skill says how to carry them out with the tooling.
      or `main`, stay in its worktree, stop every process it starts and none it didn't;
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
      already fixed, what was left and why, and any defect outside its items with its evidence.
-3. **Start an agent only where it brings a clear, material benefit,** and no more than two of your own at once, and a
-   third where its benefit justifies its context and its model usage: a review that would otherwise hold the work, an
-   unrelated failure to investigate, or another independent task that shortens the work materially. More waits for
-   the maintainer's word, as
-   [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/agents.md#capacity) sets out.
-   Every session's agents share the machine, so start agents only as far as it carries them: more wait for room
-   rather than speeding anything up, and each reads its context afresh. The combined result's affected set runs once
-   the agents have finished.
+3. **Start an agent only where it brings a clear, material benefit,** such as a part of a feature that's independent of
+   your next step and large enough to repay its brief, its reading and its hand-back. Run no more than two of your own
+   at once, and a third where its benefit justifies its context and its model usage: a review that would otherwise hold
+   the work, an unrelated failure to investigate, or another independent task that shortens the work materially. More
+   waits for the maintainer's word, as
+   [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/agents.md#capacity) sets out. Every
+   session's agents share the machine, so start agents only as far as it carries them: more wait for room rather than
+   speeding anything up, and each reads its context afresh. The combined result's affected set runs once the agents have
+   finished.
 4. **Start each role through its agent definition,** never by naming a model, so the role decides the model and the
    effort, as [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/agents.md#the-roles)
    sets out:
@@ -44,15 +45,20 @@ This skill says how to carry them out with the tooling.
 
 ## A feature built in stages
 
-1. **Map which stages build on another stage's code.** Start an agent at once on each stage that builds on none, as
-   far as your capacity carries, each on a branch of its own from the feature's integration branch, and each other
-   stage once what it builds on is on that branch.
-2. **Have each agent write its stage's code and tests first,** run them once, and fix them until they pass.
-3. **Verify the stages together** by landing the integration branch, and fix them until the combined result's
+Build a feature yourself by default, and give an agent a stage only where the stage repays what the agent costs.
+
+1. **Map which stages build on another stage's code.** Keep the stage your next step depends on. Start an agent on a
+   stage that builds on none only where it's large enough to repay its brief, its reading and its hand-back, as far
+   as your capacity carries, each on a branch of its own from the feature's integration branch, and each other stage
+   once what it builds on is on that branch.
+2. **Go on with your own stage, or with other approved work, while the agents work,** and take up each hand-back when
+   it comes. Never wait idle on an agent while approved work remains.
+3. **Write each stage's code and tests first,** run them once, and fix them until they pass.
+4. **Verify the stages together** by landing the integration branch, and fix them until the combined result's
    affected set passes.
-4. **Start one independent review of the combined change,** before the branch lands, with focused tests on its
-   sensitive paths, in place of a review of each stage.
-5. **Write the feature's records last,** once the combined set passes, in a commit on the integration branch: its
+5. **Start one independent review of the feature's parts as one batch,** before the branch lands, with focused tests
+   on its sensitive paths, in place of a review of each stage.
+6. **Write the feature's records last,** once the combined set passes, in a commit on the integration branch: its
    changelog lines, its decisions and its requests' answers. Commit the roadmap's state to `dev` as it changes.
 
 Estimate from the pace the project's history measures, through `Measure-WorkTime`, never a padded guess for each

@@ -83,6 +83,10 @@
   in increments](docs/development-cycle.md#work-in-increments) sets out.
 - **A decision's questions go to the maintainer in one ask,** each with a recommendation and marked as blocking or able
   to wait, while other approved work goes on, as [Asking](docs/reporting.md#asking) sets out.
+- **One session builds a feature by default, and an agent takes a part of it only where the part repays it:** a part
+  independent of the session's next step, and large enough to repay its brief, its reading and its hand-back, as [A
+  feature built in stages](docs/agents.md#a-feature-built-in-stages) sets out. The session never waits idle on an agent
+  while approved work remains, and a feature's parts take one batch review.
 
 ### Fixed issues
 

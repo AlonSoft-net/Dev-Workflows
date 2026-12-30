@@ -182,7 +182,7 @@ others, and the release waits for neither.
 
 ### 7. Agents take the parts that repay them
 
-*Planned*
+*Done*
 
 - **Change** — [Agents](../agents.md) and the `dev-workflows-orchestrating` skill take
   [the design's agents' work](local-integration-design.md#agents-work):
@@ -192,6 +192,9 @@ others, and the release waits for neither.
   - the session never waits idle on an agent while approved work remains;
   - a feature's parts are reviewed as one batch.
 - **Verification** — The documents check passes.
+- **Landed** — One session builds a feature by default, and an agent takes a part independent of the session's next
+  step and large enough to repay its brief, its reading and its hand-back. The session goes on with its own part or
+  other approved work while agents work, and a feature's parts take one batch review. The decision record holds it.
 
 ### 8. Dev-Workflows' own gate is measured and sped up where it's slowest
 

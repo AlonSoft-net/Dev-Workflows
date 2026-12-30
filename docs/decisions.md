@@ -25,6 +25,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## One session builds a feature by default, and an agent takes only a part that repays it
+
+*December 30, 2026 · Decided by the maintainer, in the local integration design's agents' work, and worded by Dev-Workflows' session · Accepted · In force*
+
+- **Decision:**
+  - one session builds a feature by default, and an agent takes a part of it only where the part is independent of
+    the session's next step and large enough to repay its brief, its reading and its hand-back;
+  - the session never waits idle on an agent while approved work remains, and takes up each hand-back when it comes;
+  - a feature's parts are reviewed once, as a batch.
+- **Why:** in the largest feature measured, the four agents that built parts of it cost at most about 38 minutes in
+  briefs, reading and hand-backs against 307 minutes of their work, while its session waited idle 99 minutes on them,
+  and a review of each of its 8 steps took 223 minutes of reviewers' work, as
+  [the design's agents' work](proposals/local-integration-design.md#agents-work) sets out.
+- **Alternatives:** an agent at once on each stage that builds on no other, as far as capacity carries, which leaves
+  the session idle where its next step depends on a stage, and briefs an agent for a part too small to repay it.
+- **Applies to:** [Resource efficiency](agents.md#resource-efficiency),
+  [A feature built in stages](agents.md#a-feature-built-in-stages) and the orchestrating skill
+
 ## Every commit builds, and a change's tip passes its affected set before `dev` moves to it
 
 *December 30, 2026 · Decided by the maintainer, in the local integration design's guarantees, and worded by Dev-Workflows' session · Accepted · In force*
@@ -5736,6 +5754,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Agents and the machine
 
+- [One session builds a feature by default, and an agent takes only a part that repays it](#one-session-builds-a-feature-by-default-and-an-agent-takes-only-a-part-that-repays-it)
 - [A heavy run starts with 4 GB of memory available where a quarter is more](#a-heavy-run-starts-with-4-gb-of-memory-available-where-a-quarter-is-more)
 - [The work watchdog reads the project of each session running it beside those the pins name](#the-work-watchdog-reads-the-project-of-each-session-running-it-beside-those-the-pins-name)
 - [The work watchdog reads an agent's transcript of the last day, and its hand-back as its end](#the-work-watchdog-reads-an-agents-transcript-of-the-last-day-and-its-hand-back-as-its-end)

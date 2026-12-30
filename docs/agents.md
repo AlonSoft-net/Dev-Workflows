@@ -122,8 +122,11 @@ tool for independent work, never the default. Each agent reads its context afres
 
 - **A session works directly by default.** It starts an agent only where the agent brings a clear, material benefit,
   such as:
-  - a large feature independent of the rest of the work;
+  - a part of a feature that's independent of the session's next step, and large enough to repay its brief, its
+    reading and its hand-back, as [A feature built in stages](#a-feature-built-in-stages) sets out;
   - a review that must not be anchored on the session's own reading.
+- **A session never waits idle on an agent while approved work remains.** It goes on with the feature's next part, or
+  with other approved work, and takes up each hand-back when it comes.
 - **A session runs at most two agents of its own at once,** and a third where [Capacity](#capacity) allows it. The
   agents of every session on the machine share it.
 - **The role fixes the model and the effort,** as [The roles](#the-roles) sets out. The task's complexity and risk
@@ -133,7 +136,7 @@ tool for independent work, never the default. Each agent reads its context afres
   | --- | --- | --- |
   | A typo, a name, a style | The primary session, directly | Its own diff review |
   | A small bug fix | The primary session, directly | Its own diff review and the probe that proves the fix |
-  | A feature | The primary session, directly, or delegated agents for large independent parts | Its affected set, and the independent reviewer, since it adds a feature |
+  | A feature | The primary session, directly, or delegated agents for the parts that repay them | Its affected set at integration, and one independent review of its parts as a batch, since it adds a feature |
   | Architecture, security | The primary session | The independent reviewer |
 
 - **A session reads what the task needs:** the documents and code it touches, and every rule the project makes
@@ -224,19 +227,24 @@ minutes for a typical fix.
 
 ## A feature built in stages
 
-A feature is built in increments, its MVP first, as
-[Work in increments](development-cycle.md#work-in-increments) sets out. Where agents build an increment in stages that
-depend on each other, its independent stages run side by side and are verified once:
+One session builds a feature by default, in increments, its MVP first, as
+[Work in increments](development-cycle.md#work-in-increments) sets out. An agent takes a stage of it only where the
+stage repays what an agent costs, and the stages built side by side are verified once:
 
-1. **The session maps which stages build on another stage's code,** and starts an agent at once on each stage that
-   builds on none, as far as [capacity](#capacity) carries, each on a branch of its own from the feature's
-   integration branch. A stage that builds on another starts once that stage is on the integration branch.
-2. **Each agent writes its stage's code and its tests first,** then runs them once, and fixes them until they pass.
-3. **The stages are verified together** in [integration](verification.md#integration), and are fixed until the
+1. **The session maps which stages build on another stage's code.** A stage its own next step depends on stays with
+   the session. It starts an agent on a stage that builds on none only where the stage is large enough to repay its
+   brief, its reading and its hand-back, as far as [capacity](#capacity) carries, each on a branch of its own from
+   the feature's integration branch. A stage that builds on another starts once that stage is on the integration
+   branch.
+2. **The session goes on with its own stage, or with other approved work, while the agents work,** and takes up each
+   hand-back when it comes. It never waits idle on an agent while approved work remains.
+3. **Each stage's code and its tests are written first,** then run once, and fixed until they pass.
+4. **The stages are verified together** in [integration](verification.md#integration), and are fixed until the
    combined result's affected set passes.
-4. **One independent review covers the combined change,** before the integration branch lands, with focused tests on
-   its sensitive paths. It's the review the feature's risky change needs, so no stage is reviewed apart.
-5. **The feature's records are written last,** once the combined set passes, in a commit on the integration branch:
+5. **One independent review covers the feature's parts as one batch,** before the integration branch lands, with
+   focused tests on its sensitive paths. It's the review the feature's risky change needs, so no stage is reviewed
+   apart.
+6. **The feature's records are written last,** once the combined set passes, in a commit on the integration branch:
    its changelog lines, its decisions and its requests' answers. The roadmap's state reaches `dev` as it changes, as
    [Landing several agents' work](#landing-several-agents-work) sets out.
 

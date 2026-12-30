@@ -11,7 +11,7 @@ each release.
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
-| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | `1.0.0-rc.11` | Implementing | Build [the implementation plan](proposals/local-integration-implementation-plan.md)'s steps 6 and 7, the rules and the agents' work, beside steps 1 to 5, which are committed |
+| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | `1.0.0-rc.11` | Implementing | Release [the implementation plan](proposals/local-integration-implementation-plan.md)'s steps 1 to 7, which are committed, on the maintainer's word, while step 8 measures the gate |
 | 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
 
 ### Next
