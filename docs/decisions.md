@@ -44,8 +44,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** a project's sessions own the containers, volumes and networks any of its sessions or agents created,
   and the images they built. Any of its sessions removes one on its own once no work needs it, as `Remove-Leftover`
-  removes what earlier sessions left in the project's `.sandbox`: by name, where its name, its labels or the
-  project's records show the project created it, and never while another running session of the project uses it.
+  removes what earlier sessions left in the project's `.sandbox`. It removes each by name, where its name, its labels
+  or the project's records show the project created it, and never while another running session of the project
+  uses it.
   A pulled image is shared, and stays until the maintainer decides. Another project's resources are that project's
   sessions' to remove: a session asks that project's session about one, or the maintainer where that project has no
   session running, and Dev-Workflows' session clears no other project's resources.

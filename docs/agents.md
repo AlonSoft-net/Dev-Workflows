@@ -384,8 +384,10 @@ since only they know whether work still needs them:
   removed by any of its sessions once no work needs it, on its own, as [Permissions](permissions.md#on-its-own) sets
   out. The session removes each by name, never through a prune across the machine.
 - **A resource is the project's** only where its name, its labels or the project's records show it, such as a name
-  or a label the project's own scripts give it. One nothing shows is treated as another project's.
-- **A resource another running session or agent of the project uses** stays until that session releases it.
+  or a label the project's own scripts give it. One nothing shows is treated as another project's, and goes to the
+  maintainer where no project is shown.
+- **A resource another running session or agent of the project uses** stays until that session releases it. A
+  session asks the project's other running sessions before removing one they may use.
 - **A pulled image** is shared, since any project may use it, and stays until the maintainer decides.
 - **Another project's resource** is that project's sessions' to remove. A session asks that project's session, or
   the maintainer where that project has no session running, rather than removing it.

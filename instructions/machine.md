@@ -18,7 +18,7 @@ On your own, you:
   its first run, listed with `-WhatIf`, and the release checkouts no install pins in the machine's Dev-Workflows home,
   once the home's first listing is confirmed;
 - remove a container, a volume or a network your project's sessions created, or an image they built, once no work
-  needs it, as The shared machine below sets out;
+  needs it, as the shared machine's rules below set out;
 - fix what your own work broke;
 - read another project's files.
 
@@ -52,8 +52,9 @@ full.
   container, a volume or a network they created, or an image they built, by name, once no work needs it, never
   through a prune across the machine.
   - A resource is your project's only where its name, its labels or the project's records show it. Treat one nothing
-    shows as another project's.
-  - A resource another running session or agent of your project uses stays until that session releases it.
+    shows as another project's, and ask the maintainer about it where no project is shown.
+  - A resource another running session or agent of your project uses stays until that session releases it. Ask the
+    project's other running sessions before removing one they may use.
   - Ask another project's session, or the maintainer where that project has no session running, about a resource that
     project created, rather than removing it.
 - **Remove a secret you write to disk once the step that needs it ends,** in the command that wrote it where you can,
