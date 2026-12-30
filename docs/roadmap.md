@@ -4,14 +4,13 @@
 
 **Latest release** [`1.0.0-rc.10`](../CHANGELOG.md#100-rc10) · **[On dev](#on-dev)** `1.0.0-rc.11`
 
-**Current focus** Build the cycle that verifies changes locally through integration, and leaves CI to the nightly run and
-each release.
+**Current focus** Release `1.0.0-rc.11`: changes verified locally through integration, and request 44.
 
 ### In progress
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
-| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | `1.0.0-rc.11` | Implementing | Release [the implementation plan](proposals/local-integration-implementation-plan.md)'s steps 1 to 7, which are committed, on the maintainer's word, while step 8 measures the gate |
+| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | `1.0.0-rc.11` | Implementing | Release `1.0.0-rc.11`, which carries [the implementation plan](proposals/local-integration-implementation-plan.md)'s steps 1 to 8 |
 | 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
 
 ### Next
@@ -34,6 +33,7 @@ each release.
 | # | Change | Target | Model time |
 | ---: | --- | --- | --- |
 | 78 | [`Remove-Leftover`'s help states the window its items are judged by](requests.md#44-remove-leftovers-help-states-the-window-its-items-are-judged-by) | `1.0.0-rc.11` | — |
+| 80 | [A pin record and the record of passes are replaced while another process holds them open](decisions.md#a-record-replaced-while-another-process-holds-it-open-is-moved-again-for-a-few-seconds) | `1.0.0-rc.11` | — |
 
 ## Outstanding work
 

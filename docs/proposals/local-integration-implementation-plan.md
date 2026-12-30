@@ -178,7 +178,7 @@ others, and the release waits for neither.
   reviewed once beside its integration, and earlier only where later work depends on it. Work is built in increments,
   a feature's MVP first and a fix's smallest coherent scope, and related questions go in one ask, each marked blocking
   or able to wait. Every project has a check map that keeps its own selection, and the four designs took their parts.
-  The changelog's lines wait for the version's entry, since no version is open.
+  The changelog's `1.0.0-rc.11` entry holds its lines, each in the commit that made its change.
 
 ### 7. Agents take the parts that repay them
 
@@ -198,7 +198,7 @@ others, and the release waits for neither.
 
 ### 8. Dev-Workflows' own gate is measured and sped up where it's slowest
 
-*In progress*
+*Done*
 
 This step goes on beside the others, and the release waits for it only where a change of it is ready.
 
@@ -216,7 +216,21 @@ This step goes on beside the others, and the release waits for it only where a c
   shortens it: Build in three shares and Modules in five took 257 and 435 seconds in the same pairs, beside other
   projects' runs, and weren't kept. In a fast gate, 124 child PowerShells import the module, a median of 1.8 seconds
   each under the gate's load and about 237 seconds of the total, where an import again in the same process takes
-  about 0.3. The change that cuts that work changes how the cases run scripts, so it goes to the maintainer first.
+  about 0.3, and one in a runspace of its own in that process about 0.15. A third of them are the Build part's runs
+  of the gate itself, and the Build part runs as one PowerShell, whose end was the gate's.
+- **Landed** —
+  - On the maintainer's word, the Build part's cases run the gate, `Invoke-AffectedSet` and each part's list of cases
+    in a runspace of their own in the case's process, as [the decision](../decisions.md#the-gates-own-cases-run-the-gate-in-runspaces-and-the-other-parts-cases-keep-their-powershells)
+    sets out. Paired fast gates took 206.9 and 202.4 seconds before and 186.9 and 185.7 after, and the Build part
+    206.7 and 202.1 before and 160.2 and 158.9 after, so the Modules part's end is now the gate's.
+  - A bound of eight shares at once took 186.3 and 187.3 seconds in the same pairs, against 186.9 and 185.7 at six,
+    and slowed the documents' check from about 26 seconds to 34 and 38, so the bound stays at six, as
+    [the decision](../decisions.md#the-gate-starts-its-shares-in-rounds-across-its-parts-six-at-once) keeps it.
+  - The rule for room stays. Two fast gates, the second arriving 30 seconds into the first, were timed from the first
+    start to the last end. Where the second started at once, the pairs took 339, 353 and 376 seconds, the 353 a pair
+    whose reading found room 30 seconds in. Where `Invoke-HeavyRun` held the second 121 seconds for room, the pair
+    took 359, and the first gate ended at 251 seconds rather than at 313 to 349. Each gate that shared the machine
+    took 307 to 349 seconds, against about 186 alone, so the runs the rule holds slow one another.
 
 ### 9. The release
 

@@ -40,6 +40,27 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   with POSIX semantics through native code, which still fails against a handle that doesn't share deletion.
 - **Applies to:** [Writing the registry](proposals/work-registry-design.md#writing-the-registry)
 
+## The gate's own cases run the gate in runspaces, and the other parts' cases keep their PowerShells
+
+*December 30, 2026 · Decided by Dev-Workflows' session, on the maintainer's decision that the tests' script cases run
+in a runspace of their own · Accepted · In force*
+
+- **Decision:** the Build part's cases run the gate, `Invoke-AffectedSet` and each part's list of cases in a runspace
+  of their own in the case's process, at the case's location. The runspace captures the console's output and error
+  writers, `Out-Host` and every stream in the order written, as a PowerShell of its own writes them to its output, and
+  the process's environment, current directory, console encodings and console writers are restored once it ends. A
+  case that stops the gate or its process still starts a PowerShell for it. The other parts' cases keep their child
+  PowerShells.
+- **Why:** the Build part runs as one PowerShell, so its 34 runs of the gate, each importing the tooling afresh, ran
+  one after another at the gate's end, and paired fast gates took about 18 seconds less with them in runspaces. The
+  other parts' 45 or so child PowerShells divide across the parts' shares, about 70 seconds of the cases' work and
+  about 11 of the gate's time at six shares at once, and each sets its own environment, working folder and exit code,
+  which a runspace shares with its process. Each run of the gate leaves the type its job is made through loaded in
+  the Build part's process, about 6 MB over its 34 runs, until its cases end.
+- **Alternatives:** every script case in a runspace, which costs each case's environment and exit code handling for
+  about 11 seconds; a runspace for the Build part's cases that stop the gate, whose process their case ends.
+- **Applies to:** [Step 8 of the plan](proposals/local-integration-implementation-plan.md#8-dev-workflows-own-gate-is-measured-and-sped-up-where-its-slowest)
+
 ## The release actions read the changelog at the root, and take no changelog input
 
 *December 30, 2026 · Decided by the maintainer, on the session's report during `1.0.0-rc.11`, and extended to
@@ -5957,6 +5978,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [The gate's own cases run the gate in runspaces, and the other parts' cases keep their PowerShells](#the-gates-own-cases-run-the-gate-in-runspaces-and-the-other-parts-cases-keep-their-powershells)
 - [A check's pass is recorded only where its tree didn't change while it ran](#a-checks-pass-is-recorded-only-where-its-tree-didnt-change-while-it-ran)
 - [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)
 - [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)
