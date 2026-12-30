@@ -1599,6 +1599,92 @@ function global:gh {
         }
     }
 
+    'a candidate''s dated entry is committed only once the documents check passes it: one it refuses dated, or whose commit fails, is restored with nothing committed or pushed, one outside the root isn''t dated, a sound one at ./CHANGELOG.md is signed and pushed with candidate, and neither runs the clone''s hooks' = {
+        # A remote whose address names github.com, with main and dev and no candidate, and a clone that signs its commits
+        # with an SSH key of the case's own.
+        $directory = Join-Path $scratch 'dated-candidate' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'dated-candidate' 'clone'
+        $key = Join-Path $scratch 'dated-candidate' 'signing' 'key'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone, (Split-Path -Parent $key)
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows'), (Join-Path $clone 'docs')
+        # The roadmap names no release, so every dated entry is published, and a published entry closes with its Work:
+        # the unreleased entry passes the documents check, and the same entry dated doesn't. The release workflow names
+        # a changelog outside the root first.
+        [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'roadmap.md'), "# Roadmap`n`n## Progress`n`n**[On dev](#on-dev)** ``1.0.0-preview.1```n")
+        $heading = "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`n`n## ``1.0.0-preview.1```n`n*Unreleased*`n`n"
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "$heading### Added features`n`n- **A change** does what it does.`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'CHANGELOG.md'), "$heading### Added features`n`n- **A change** does what it does.`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          changelog: docs/CHANGELOG.md`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'docs/roadmap.md', 'CHANGELOG.md', 'docs/CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'first'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'dev:main'
+        $gh = "function global:gh { `$global:LASTEXITCODE = 0; '{`"workflow_runs`":[]}' }"
+        $command = Join-Path $root 'commands' 'New-Candidate.ps1'
+        $candidate = { (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0-preview.1 -Path '$clone' -Date 2026-12-05 } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $remoteCandidate = { (& git -C $remote rev-parse --verify --quiet refs/heads/candidate) -join '' }
+
+        try {
+            # A changelog outside the root, which the documents check doesn't read, isn't dated.
+            $before = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $elsewhere = & $candidate
+            if ($LASTEXITCODE -eq 0 -or -not $elsewhere.Contains("Refused: release.yml at dev names the changelog docs/CHANGELOG.md, and the documents check reads only the root's CHANGELOG.md")) { "a changelog outside the root was answered with: $elsewhere" }
+            if ((Invoke-TestGit -Path $clone -Arguments 'status', '--porcelain') -or (Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD') -cne $before -or (& $remoteCandidate)) { 'the changelog outside the root was changed, committed or pushed' }
+            [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          changelog: ./CHANGELOG.md`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'docs/CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: keep the changelog at the root', '--', '.github/workflows/release.yml', 'docs/CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+
+            # An entry the documents check passes unreleased and refuses dated, since dating publishes it.
+            $before = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $original = [System.IO.File]::ReadAllText((Join-Path $clone 'CHANGELOG.md'))
+            $ranHooks = Enable-TestHook -Path $clone
+            $refused = & $candidate
+            $refusedCode = $LASTEXITCODE
+            $hooks = Disable-TestHook -Path $clone -Ran $ranHooks
+
+            if (-not $hooks.Works) { "the case's hooks didn't run for the clone's own git" }
+            elseif ($hooks.Ran) { "the candidate command ran the clone's hooks as it checked the dated entry: $($hooks.Ran -join ', ')" }
+            if ($refusedCode -eq 0 -or -not $refused.Contains("Refused: The documents check refuses CHANGELOG.md with its entry for 1.0.0-preview.1 dated, so it's restored, and nothing was committed or pushed:") -or -not $refused.Contains("CHANGELOG.md:5's entry for 1.0.0-preview.1 is published and gives no ### Work")) { "an entry the documents check refuses dated was answered with: $refused" }
+            if ([System.IO.File]::ReadAllText((Join-Path $clone 'CHANGELOG.md')) -cne $original -or (Invoke-TestGit -Path $clone -Arguments 'status', '--porcelain')) { 'the refused entry left the changelog changed' }
+            if ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD') -cne $before -or (& $remoteCandidate) -or (Invoke-TestGit -Path $remote -Arguments 'rev-parse', 'dev') -cne $before) { 'the refused entry committed or pushed something' }
+
+            # A sound entry, once the roadmap says no release is published yet, whose commit fails, signed with a key that
+            # isn't there.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'roadmap.md'), "# Roadmap`n`n## Progress`n`n**Latest release** No release yet · **[On dev](#on-dev)** ``1.0.0-preview.1```n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'docs: say no release is published yet', '--', 'docs/roadmap.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $before = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $original = [System.IO.File]::ReadAllText((Join-Path $clone 'CHANGELOG.md'))
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', 'gpg.format', 'ssh'
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', 'user.signingkey', $key.Replace('\', '/')
+            $unsigned = & $candidate
+            if ($LASTEXITCODE -eq 0 -or -not $unsigned.Contains('Refused: Committing the dated entry failed, so CHANGELOG.md is restored, and nothing was committed or pushed:')) { "a dated entry whose commit failed was answered with: $unsigned" }
+            if ([System.IO.File]::ReadAllText((Join-Path $clone 'CHANGELOG.md')) -cne $original -or (Invoke-TestGit -Path $clone -Arguments 'status', '--porcelain')) { 'the failed commit left the changelog changed' }
+            if ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD') -cne $before -or (& $remoteCandidate)) { 'the failed commit committed or pushed something' }
+
+            # The sound entry dated, signed with the key, and pushed with candidate.
+            $made = & ssh-keygen -q -t ed25519 -N '' -C 'the case''s signing key' -f $key 2>&1
+            if ($LASTEXITCODE -ne 0) { return "ssh-keygen couldn't make the case's signing key: $made" }
+            $ranHooks = Enable-TestHook -Path $clone
+            $moved = & $candidate
+            $movedCode = $LASTEXITCODE
+            $hooks = Disable-TestHook -Path $clone -Ran $ranHooks
+            $dev = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+
+            if ($hooks.Ran) { "the candidate command ran the clone's hooks as it dated a sound entry: $($hooks.Ran -join ', ')" }
+            if ($movedCode -ne 0) { "a sound entry was refused: $moved" }
+            elseif ((Invoke-TestGit -Path $clone -Arguments 'log', '-1', '--format=%s') -cne 'chore: release 1.0.0-preview.1' -or (Invoke-TestGit -Path $clone -Arguments 'show', 'HEAD:CHANGELOG.md') -notmatch '\*December 5, 2026\*' -or (Invoke-TestGit -Path $clone -Arguments 'cat-file', 'commit', 'HEAD') -notmatch '(?m)^gpgsig ') { "a sound entry wasn't dated in a signed commit of its own: $moved" }
+            elseif ((& $remoteCandidate) -cne $dev -or (Invoke-TestGit -Path $remote -Arguments 'rev-parse', 'dev') -cne $dev) { "a sound entry didn't push dev and candidate to ${dev}: $moved" }
+        }
+        finally {
+            Remove-Item -LiteralPath (Split-Path -Parent $key) -Recurse -Force -ErrorAction Ignore
+        }
+    }
+
     'a repository whose default isn''t main differs, and -Apply switches it to main before the rulesets, where the repository has a main' = {
         $definitions = @(Get-RulesetDefinition -GateCheck 'Gate')
         $repository = 'repos/sample-org/sample'

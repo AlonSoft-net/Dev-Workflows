@@ -15,7 +15,11 @@ without asking at each step. It reads the project's files as text and runs none 
 The version's declaration is the project's own edit, made on dev before this runs, and the changelog's newest entry
 names the version. Then, from where dev and candidate stand:
 
-- An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone.
+- An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone, once the documents check
+  of this checkout's tooling passes the dated changelog. Where it names a problem of the changelog, or the commit
+  fails, the command restores the file and stops, with nothing committed or pushed. The documents check reads the
+  root's CHANGELOG.md, where the documents standard keeps a project's changelog, so the command refuses to date one
+  the release workflow names elsewhere.
 - candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's gate runs on it.
   Where the remote has no candidate yet, as before a project's first release, the push creates it there.
 - A candidate cut already, a commit main hasn't taken, is under its consumers' tests, and dev goes on moving
@@ -73,6 +77,27 @@ function Invoke-Git {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
     Invoke-GitCommand -Path $Path -Arguments (@('-c', "core.hooksPath=$noHooks", '-c', 'core.fsmonitor=false') + $Arguments)
+}
+
+# The problems the documents check names in the clone's changelog, its git run with none of the clone's hooks, its
+# fsmonitor hook included.
+function Get-ChangelogProblem {
+    param([Parameter(Mandatory)] [string] $Changelog)
+
+    $saved = @{}
+    $settings = [ordered]@{ GIT_CONFIG_COUNT = '2'; GIT_CONFIG_KEY_0 = 'core.hooksPath'; GIT_CONFIG_VALUE_0 = $noHooks; GIT_CONFIG_KEY_1 = 'core.fsmonitor'; GIT_CONFIG_VALUE_1 = 'false' }
+
+    foreach ($name in $settings.Keys) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, $settings[$name])
+    }
+
+    try {
+        @((Test-DocumentStandard -Root $Path -Repository $Repository).Problems | Where-Object { $_ -clike "$Changelog*" })
+    }
+    finally {
+        foreach ($name in $settings.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    }
 }
 
 # A file as git holds it at dev's tip, or nothing where it holds none.
@@ -153,8 +178,10 @@ if ($null -eq $inputs -or -not $inputs.Contains('gate-workflow')) {
 }
 
 $gateWorkflow = $inputs['gate-workflow']
+# The changelog's path relative to the repository's root, as the documents check names it, whatever form the input takes.
 $changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inputs['changelog'] } else { 'CHANGELOG.md' }
-$changelogPath = Join-Path $Path $changelog
+$changelogPath = [System.IO.Path]::GetFullPath((Join-Path $Path $changelog))
+$changelog = [System.IO.Path]::GetRelativePath($Path, $changelogPath).Replace('\', '/')
 $newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
 $entry = Get-ChangelogEntry -Path $changelogPath -Version $Version
 $gatePassed = $candidate -ceq $dev -and [bool](Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev)
@@ -173,15 +200,36 @@ if ($step.NeedsSelection) {
 }
 
 if ($step.Steps -contains 'Date') {
+    # The documents check holds the root's CHANGELOG.md alone, so a changelog elsewhere would be dated unchecked.
+    if ($changelog -cne 'CHANGELOG.md') {
+        throw "$ReleaseWorkflow at dev names the changelog $changelog, and the documents check reads only the root's CHANGELOG.md, where the documents standard keeps a project's changelog, so the entry for $Version isn't dated: move the changelog to CHANGELOG.md, and name it so in the release check's changelog input or leave the input out."
+    }
+
+    $original = [System.IO.File]::ReadAllBytes($changelogPath)
     $text = [System.IO.File]::ReadAllText($changelogPath)
     $datedText = Set-ChangelogDate -Text $text -Version $Version -Date $Date
 
     if ($PSCmdlet.ShouldProcess($changelog, "Date the entry for $Version and commit it on dev")) {
         [System.IO.File]::WriteAllText($changelogPath, $datedText, [System.Text.UTF8Encoding]::new($false))
+
+        try {
+            $problems = @(Get-ChangelogProblem -Changelog $changelog)
+        }
+        catch {
+            [System.IO.File]::WriteAllBytes($changelogPath, $original)
+            throw "The documents check couldn't read the dated $changelog, so it's restored, and nothing was committed or pushed: $($_.Exception.Message)"
+        }
+
+        if ($problems.Count -gt 0) {
+            [System.IO.File]::WriteAllBytes($changelogPath, $original)
+            throw "The documents check refuses $changelog with its entry for $Version dated, so it's restored, and nothing was committed or pushed:`n$($problems -join "`n")"
+        }
+
         $committed = Invoke-Git @('commit', '--quiet', '-S', '-m', "chore: release $Version", '--', $changelog)
 
         if ($committed.Code -ne 0) {
-            throw "Committing the dated entry failed, and nothing was pushed: $($committed.Text)"
+            [System.IO.File]::WriteAllBytes($changelogPath, $original)
+            throw "Committing the dated entry failed, so $changelog is restored, and nothing was committed or pushed: $($committed.Text)"
         }
 
         $dev = (Invoke-Git @('rev-parse', 'refs/heads/dev')).Text

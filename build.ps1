@@ -150,7 +150,7 @@ $fullTier = [ordered]@{
     Sync            = @{ Part = 'Commands'; Shares = @(, @('the automation sync command *')) }
     ReleaseCommand  = @{ Part = 'Commands'; Shares = @(
             , @('a release holds its release workflow *', 'a release with packages is held to the baseline *',
-                'a first candidate *', 'a release takes the commit *')
+                'a first candidate *', 'a candidate''s dated entry *', 'a release takes the commit *')
         )
     }
 }

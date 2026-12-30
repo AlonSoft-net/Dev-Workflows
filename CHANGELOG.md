@@ -28,6 +28,10 @@
   passes](docs/proposals/affected-set-design.md#the-record-of-passes) sets out: the commit checked out, the index or a
   path git doesn't ignore. It stops at that check and names what changed.
   - **Migration** — have each check write only what git ignores, such as its test results and its build output.
+- **The candidate command refuses to date a changelog the release workflow names outside the root's `CHANGELOG.md`,**
+  since the documents check reads only that file, as [The candidate command](README.md#the-candidate-command) sets out.
+  - **Migration** — move a changelog kept elsewhere to `CHANGELOG.md` at the root, and name it there in the release
+    workflow.
 
 ### Added features
 
@@ -49,6 +53,9 @@
   establishes the output that check reads.
 - **`Start-IntegrationBranch`'s branch stays on the machine,** and lands through `Complete-Landing`, as [Landing several
   agents' work](docs/agents.md#landing-several-agents-work) sets out.
+- **The candidate command commits the dated changelog entry only once its tooling's documents check passes it,** as [The
+  candidate command](README.md#the-candidate-command) sets out. Where the check names a problem of the changelog, or the
+  signed commit fails, it restores the file and stops, with nothing committed or pushed.
 
 ## `1.0.0-rc.10`
 

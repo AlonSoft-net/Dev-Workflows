@@ -836,7 +836,8 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
 ```
 
 - **It dates the version's changelog entry** where it reads *Unreleased*, in a signed commit on `dev` of the changelog
-  alone.
+  alone, once the documents check of the checkout's tooling passes the dated changelog. Where the check names a
+  problem of the changelog, or the commit fails, it restores the file and stops, with nothing committed or pushed.
 - **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the gate runs
   on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
 - **Run again, it says whether the gate has passed** on `candidate`. Once it has, the known consumers test that

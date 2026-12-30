@@ -119,13 +119,18 @@ others, and the release waits for neither.
 
 ### 5. The candidate command checks the commit it makes
 
-*Planned*
+*Done*
 
 - **Change** — `commands/New-Candidate.ps1` runs the released tooling's documents check on the project's changelog
   after dating its entry and before the push, and stops with nothing pushed where it fails.
 - **Verification** — The candidate command's cases:
   - a dated entry the documents check refuses pushes nothing;
   - a sound one pushes `dev` and `candidate` in one push.
+- **Landed** — The command dates the entry, runs the documents check on the clone with none of its hooks, and commits
+  only where the check names no problem of the changelog. Where it names one, the command restores the file, so
+  nothing is committed or pushed. It also restores the file where the signed commit fails, which the plan didn't
+  name: a rerun would otherwise meet an entry already dated. The case signs for real with a key of its own, and
+  joins the full tier's release-command group. Each restore and the hooks' exclusion failed the case where planted.
 
 ### 6. The rules, the skills and the documents state the cycle
 
