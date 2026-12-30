@@ -377,6 +377,17 @@ pins in the machine's Dev-Workflows home.
 [The cleanup design](proposals/cleanup-design.md) and [the work registry design](proposals/work-registry-design.md)
 give the reason for each rule.
 
+A project's sessions clean up what they created, and leave another project's resources to that project's sessions,
+since only they know whether work still needs them:
+
+- **A container, a volume or a network** a project's sessions or agents created, and **an image they built**, is
+  removed by any of its sessions once no work needs it, on its own, as [Permissions](permissions.md#on-its-own) sets
+  out.
+- **A pulled image** is shared, since any project may use it, and stays until the maintainer decides.
+- **Another project's resource** is that project's sessions' to remove. A session asks that project's session about
+  it rather than removing it, and the maintainer where that project has no session running.
+- **The `.sandbox` items** go through the work registry and `Remove-Leftover`, as the rest of this section sets out.
+
 ### When it runs
 
 - **A session runs `Remove-Leftover` in its project as it starts,** beside its check of the CI watcher. No work of its

@@ -17,8 +17,10 @@ A session, on its own:
   in the project it works in, remote branches included, once the project's decision record holds the maintainer's
   word on its first run, listed with `-WhatIf`, as [Leftovers](agents.md#leftovers) sets out, and the release
   checkouts no install pins in the machine's Dev-Workflows home, once the home's first listing is confirmed, as
-  [Release checkouts](agents.md#release-checkouts) sets out. Anything else it didn't create, and anything the command
-  keeps, still waits for the maintainer;
+  [Release checkouts](agents.md#release-checkouts) sets out. Anything else it didn't create, beyond the resources the
+  next item names, and anything the command keeps, still waits for the maintainer;
+- removes a container, a volume or a network its project's sessions created, or an image they built, once no work
+  needs it, as [Leftovers](agents.md#leftovers) sets out;
 - fixes what its own work broke;
 - reads another project's files.
 
@@ -36,8 +38,8 @@ A session asks the maintainer first, and acts only on their word, to:
 - deploy to the testing site or to production. A deployment to the stand-in, the machine that plays the server,
   needs no ask, as [Environments](environments.md#the-ladder) sets out;
 - restart a server it didn't stop, stop another project's processes, or change another project's files;
-- remove a resource it didn't create, beyond what `Remove-Leftover` removes above: a container, a volume, a file, a
-  branch or a worktree;
+- remove a resource it didn't create, beyond what it removes above: a container, a volume, a file, a branch or a
+  worktree, and a pulled image, even one it pulled, since any project may use it;
 - publish or send anything outside: an artifact, a post, or a message to an external service;
 - run more agents or heavy runs than the defaults and their automatic exceptions allow, or use Fable, as
   [Capacity](agents.md#capacity) and [Fable, on the maintainer's word](agents.md#fable-on-the-maintainers-word) set

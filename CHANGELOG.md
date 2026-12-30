@@ -2,6 +2,17 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `1.0.0-rc.12`
+
+*Unreleased*
+
+### Changed behavior
+
+- **A project's sessions remove the containers, volumes and networks they created, and the images they built,** once
+  no work needs them, as [Leftovers](docs/agents.md#leftovers) sets out, and the machine rules let a session do it on
+  its own. A pulled image stays until the maintainer decides, and another project's resources stay with that
+  project's sessions.
+
 ## `1.0.0-rc.11`
 
 *December 30, 2026*
