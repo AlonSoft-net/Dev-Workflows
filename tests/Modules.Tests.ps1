@@ -2929,7 +2929,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         # environment gives.
         $references = [ordered]@{ PRETEST_HOST = 'host.secret.example'; PRETEST_USER = 'user-secret'; PRETEST_PASSWORD = 'password-secret'; PRETEST_PROXY = 'proxy.secret.example'; NuGetPackageSourceCredentials_envonly = 'Username=env-user-secret;Password=env-password-secret' }
         $environment = @{}
-        foreach ($name in $references.Keys) { $environment[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $references[$name]) }
+        foreach ($name in $references.Keys) { $environment[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($references[$name] ?? [NullString]::Value)) }
 
         try {
             foreach ($sdk in $sdks) {
@@ -2947,7 +2947,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             }
         }
         finally {
-            foreach ($name in $environment.Keys) { [Environment]::SetEnvironmentVariable($name, $environment[$name]) }
+            foreach ($name in $environment.Keys) { [Environment]::SetEnvironmentVariable($name, ($environment[$name] ?? [NullString]::Value)) }
         }
 
         # A file anyone but its owner can read is removed, naming why, and a file its owner's alone is kept.

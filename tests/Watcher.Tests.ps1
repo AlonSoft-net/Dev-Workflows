@@ -272,7 +272,7 @@ function Invoke-Watcher {
     }
     finally {
         foreach ($name in $saved.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
         }
 
         Remove-Item -Path Function:\gh

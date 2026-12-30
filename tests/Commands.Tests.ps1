@@ -207,7 +207,7 @@ function Invoke-SetRuleset {
     }
     finally {
         foreach ($name in $saved.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
         }
 
         if ($null -eq $savedCode) { Remove-Variable -Scope Global -Name LASTEXITCODE -ErrorAction Ignore } else { $global:LASTEXITCODE = $savedCode }
@@ -1057,7 +1057,7 @@ function global:gh {
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
 
@@ -1210,7 +1210,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
     }
@@ -1318,7 +1318,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
     }
@@ -1485,7 +1485,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
             if ($result.Line -cne 'holds Baseline 1.1.0-alpha.1 is an alpha, whose release is its tag alone, so it has no release manifest') { "an alpha's release read: $($result.Output)" }
         }
         finally {
-            foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
         }
     }
 
@@ -1594,7 +1594,7 @@ function global:gh {
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
     }

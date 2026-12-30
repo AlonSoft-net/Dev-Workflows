@@ -164,11 +164,11 @@ end { $pipeline.End() }
         $runspace.Dispose()
 
         foreach ($name in @([Environment]::GetEnvironmentVariables().Keys)) {
-            if (-not $environment.Contains($name)) { [Environment]::SetEnvironmentVariable($name, $null) }
+            if (-not $environment.Contains($name)) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
         }
 
         foreach ($name in $environment.Keys) {
-            if ([Environment]::GetEnvironmentVariable($name) -cne $environment[$name]) { [Environment]::SetEnvironmentVariable($name, $environment[$name]) }
+            if ([Environment]::GetEnvironmentVariable($name) -cne $environment[$name]) { [Environment]::SetEnvironmentVariable($name, ($environment[$name] ?? [NullString]::Value)) }
         }
     }
 
@@ -1103,6 +1103,6 @@ try {
     }
 }
 finally {
-    foreach ($name in $gitEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $gitEnvironment[$name]) }
+    foreach ($name in $gitEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, ($gitEnvironment[$name] ?? [NullString]::Value)) }
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -214,11 +214,11 @@ function Invoke-Npm {
     Push-Location -LiteralPath $folder
 
     try {
-        foreach ($name in $oidc.Keys) { [Environment]::SetEnvironmentVariable($name, $null) }
+        foreach ($name in $oidc.Keys) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
         npm @Arguments --userconfig (Join-Path $folder '.npmrc') 2>&1
     }
     finally {
-        foreach ($name in $oidc.Keys) { [Environment]::SetEnvironmentVariable($name, $oidc[$name]) }
+        foreach ($name in $oidc.Keys) { [Environment]::SetEnvironmentVariable($name, ($oidc[$name] ?? [NullString]::Value)) }
         Pop-Location
     }
 }

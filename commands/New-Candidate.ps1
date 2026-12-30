@@ -95,7 +95,7 @@ function Get-ChangelogProblem {
         @((Test-DocumentStandard -Root $Path -Repository $Repository).Problems | Where-Object { $_ -clike "$Changelog*" })
     }
     finally {
-        foreach ($name in $settings.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        foreach ($name in $settings.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
     }
 }
 

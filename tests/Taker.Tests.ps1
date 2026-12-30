@@ -256,7 +256,7 @@ function Invoke-TestScript {
     finally {
         [Environment]::CurrentDirectory = $runnerSavedDirectory
         Pop-Location
-        foreach ($runnerName in $runnerSavedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($runnerName, $runnerSavedEnvironment[$runnerName]) }
+        foreach ($runnerName in $runnerSavedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($runnerName, ($runnerSavedEnvironment[$runnerName] ?? [NullString]::Value)) }
         Remove-Item -LiteralPath $runnerLocation -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
@@ -793,7 +793,7 @@ $cases = [ordered]@{
             $emptyCalls = $global:TakeState.Calls.Count
         }
         finally {
-            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
         }
 
         $owners = @($dispatched | ForEach-Object { $_.Body['inputs']['owner'] })
@@ -855,7 +855,7 @@ $cases = [ordered]@{
             $refusal = try { $null = & $ownerScript 6>$null; $null } catch { $_.Exception.Message }
         }
         finally {
-            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             Remove-Item -LiteralPath $output -Force -ErrorAction SilentlyContinue
         }
 

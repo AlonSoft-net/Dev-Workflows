@@ -452,7 +452,7 @@ function Invoke-SchedulePlan {
         Remove-Item -Path Function:\gh
 
         foreach ($name in $saved.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
         }
     }
 
@@ -581,13 +581,13 @@ function Read-TestDownloadKey {
     $variables = @{ GITHUB_OUTPUT = $output; NUGET_PACKAGES = Join-Path $scratch 'download-nuget'; npm_config_cache = Join-Path $scratch 'download-npm'; PLAYWRIGHT_BROWSERS_PATH = Join-Path $scratch 'download-browsers'; DOTNET_INSTALL_DIR = '' }
     foreach ($name in $Environment.Keys) { $variables[$name] = $Environment[$name] }
     $saved = @{}
-    foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $(if ($variables[$name]) { $variables[$name] } else { $null })) }
+    foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $(if ($variables[$name]) { $variables[$name] } else { [NullString]::Value })) }
 
     try {
         $said = (& (Join-Path $root 'actions' 'download-cache' 'Get-DownloadCacheKey.ps1') -Kind $Kind -Command $Command -Path $Checkout -OperatingSystem $OperatingSystem -ImageOS $(if ($Image) { 'ubuntu24' } else { '' }) -ImageVersion $Image -Architecture $Architecture -Ref $Ref -EventName $Event -EventPath $Payload 6>&1 | ForEach-Object { "$_" }) -join "`n"
     }
     finally {
-        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
     }
 
     $read = @{ Said = $said; paths = @() }
@@ -1022,7 +1022,7 @@ function global:npm {
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
 
@@ -1283,14 +1283,14 @@ function global:npm {
             if (-not (Test-Path -LiteralPath $start -PathType Container)) { "the step for $label would start in $start, which doesn't exist"; continue }
 
             $saved = @{}
-            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
             try {
                 $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $start -Command "try { $($step.Command) } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
                 $code = $LASTEXITCODE
             }
             finally {
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
 
             $record = Join-Path $workspace 'temp' 'gate-record' 'gate-record.json'
@@ -1354,13 +1354,13 @@ function global:npm {
             $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'documents'; GITHUB_WORKSPACE = $directory; GITHUB_REPOSITORY = 'sample-org/sample' }
             foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
             $saved = @{}
-            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
             try {
                 @(& $pwsh -NoProfile -NonInteractive -Command $step.Command 2>&1 | ForEach-Object { "$_" })
             }
             finally {
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
         }
 
@@ -1396,14 +1396,14 @@ function global:npm {
             $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'documents'; GITHUB_WORKSPACE = $directory; GITHUB_REPOSITORY = 'sample-org/sample' }
             foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
             $saved = @{}
-            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
             try {
                 $output = @(& $pwsh -NoProfile -NonInteractive -Command $step.Command 2>&1 | ForEach-Object { "$_" })
                 [pscustomobject]@{ Output = $output; Code = $LASTEXITCODE }
             }
             finally {
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
         }
 
@@ -1657,7 +1657,7 @@ function global:gh {
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
     }
@@ -1755,7 +1755,7 @@ function global:gh {
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
     }
@@ -1993,7 +1993,7 @@ function global:gh {
             Remove-Variable -Scope Global -Name ReleaseState, ReleaseCalls
 
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
     }
@@ -2306,7 +2306,7 @@ function global:gh {
                 if ($global:PublishDestinations.Hold) { $global:PublishDestinations.Held = [System.IO.File]::Open($file, 'Open', 'Read', 'None') }
             }
             else { '' }
-            if ($env:ACTIONS_ID_TOKEN_REQUEST_URL -or $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN) { $config += ', offered the job''s OIDC token' }
+            if ((Test-Path -LiteralPath 'Env:ACTIONS_ID_TOKEN_REQUEST_URL') -or (Test-Path -LiteralPath 'Env:ACTIONS_ID_TOKEN_REQUEST_TOKEN')) { $config += ', offered the job''s OIDC token' }
             $global:PublishDestinations.Calls.Add("npm $($shown -join ' ')$config")
             if ($global:PublishDestinations.NpmFails) { $global:LASTEXITCODE = 1; return 'npm ERR! code E503' }
 
@@ -2347,7 +2347,7 @@ function global:gh {
         # The job's OIDC token is offered only where a scenario gives it, whatever job runs the case.
         $oidcNames = 'ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN'
         $savedOidc = @{}
-        foreach ($name in $oidcNames) { $savedOidc[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
+        foreach ($name in $oidcNames) { $savedOidc[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
 
         try {
             # A configuration commit that lists the NuGet server, under a checkout whose file no longer does.
@@ -2466,7 +2466,7 @@ function global:gh {
                 }
             }
             finally {
-                foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, $null) }
+                foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
             }
 
             foreach ($case in $offered.Keys) {
@@ -2551,7 +2551,7 @@ function global:gh {
         }
         finally {
             $env:RUNNER_TEMP = $savedRunner
-            foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, $savedOidc[$name]) }
+            foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, ($savedOidc[$name] ?? [NullString]::Value)) }
             Remove-Item -Path Function:\Invoke-RestMethod, Function:\Invoke-WebRequest, Function:\npm, Function:\dotnet, Function:\Start-Sleep, Function:\Get-Date
             Remove-Variable -Scope Global -Name PublishDestinations
         }
@@ -2580,13 +2580,13 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             $variables = @{ GITHUB_ACTION_PATH = $actionPath }
             foreach ($name in $Step.Environment.Keys) { $variables[$name] = (Expand-TestActionText -Text $Step.Environment[$name] -Given $Given -Defaults $Step.Defaults).Replace('${{ steps.nuget.outputs.NUGET_API_KEY }}', 'nuget-key') }
             $saved = @{}
-            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
             try {
                 @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $actionPath -Command $Step.Command 2>&1 | ForEach-Object { "$_" }) -join ' | '
             }
             finally {
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
         }
 
@@ -3006,7 +3006,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             }
         }
         finally {
-            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             Remove-Item -Path Function:\gh
             Remove-Variable -Scope Global -Name FillState
         }
@@ -3032,13 +3032,13 @@ $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBou
         foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $given -Defaults $step.Defaults }
         $variables['DEFAULT_BRANCH'] = 'main'
         $saved = @{}
-        foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+        foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
         try {
             $said = @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $actionPath -Command $step.Command 2>&1 | ForEach-Object { "$_" }) -join ' | '
         }
         finally {
-            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
         }
 
         $wanted = "given: ConfigurationCommit=$('a' * 40), DefaultBranch=main, Destination=https://npm.example.org/, Directory=fill-packages, EventName=workflow_dispatch, Ref=refs/heads/main, Repository=sample-org/sample, Version=1.1.0; token: True"
@@ -3065,13 +3065,13 @@ $held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { [Environment]::Get
             $variables = @{ GITHUB_ACTION_PATH = $actionPath; GITHUB_REPOSITORY = 'sample-org/sample'; GITHUB_REF_NAME = 'v1.2.0' }
             foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
             $saved = @{}
-            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
             try {
                 @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $actionPath -Command $step.Command 2>&1 | ForEach-Object { "$_" }) -join ' | '
             }
             finally {
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
         }
 
@@ -3254,7 +3254,7 @@ function global:gh {
         }
         finally {
             foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+                [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
             }
         }
 
@@ -3320,14 +3320,14 @@ function global:gh {
         # release's.
         $gh = "function global:gh { `$global:LASTEXITCODE = 0; if (`$args[0] -ceq 'api' -and `"`$(`$args[1])`" -like '*/git/matching-refs/tags') { return }; `$global:LASTEXITCODE = 1; 'the stand-in has no answer' }"
         $saved = @{}
-        foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+        foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
         try {
             $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $start -Command "$gh`ntry { $($step.Command) } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $code = $LASTEXITCODE
         }
         finally {
-            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
         }
 
         if ($code -ne 0 -or -not (Test-Path -LiteralPath $outputPath)) { "the step failed: $output" }
@@ -3907,7 +3907,7 @@ function global:Get-Date { $global:CheckNow }
             }
         }
         finally {
-            foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
         }
     }
 
@@ -3939,14 +3939,14 @@ function global:Get-Date { $global:CheckNow }
             $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'release-manifest'; GITHUB_WORKSPACE = $workspace; GITHUB_REPOSITORY = 'sample-org/sample'; GITHUB_OUTPUT = $outputPath; GITHUB_STEP_SUMMARY = $null; RUNNER_TEMP = $temporary }
             foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $given -Defaults $step.Defaults }
             $saved = @{}
-            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, ($variables[$name] ?? [NullString]::Value)) }
 
             try {
                 $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $workspace -Command "try { $($step.Command) } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
                 $code = $LASTEXITCODE
             }
             finally {
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
 
             $values = @{}
@@ -4053,7 +4053,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             finally {
                 $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
                 Pop-Location
-                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value)) }
             }
         }
         # A release manifest of the sample's packages, each at a version and a fingerprint.
@@ -4342,7 +4342,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             if ($advanced -cne 'Sample.Core 1.3.0 changed, Sample.Maps 1.3.0 changed') { "packages that carry the version, at the next release, gave: $advanced" }
         }
         finally {
-            foreach ($name in $savedBuild.Keys) { [Environment]::SetEnvironmentVariable($name, $savedBuild[$name]) }
+            foreach ($name in $savedBuild.Keys) { [Environment]::SetEnvironmentVariable($name, ($savedBuild[$name] ?? [NullString]::Value)) }
             Remove-Item -Path Function:\gh
             Remove-Variable -Scope Global -Name PassTags, PassReleases, PassSaid
         }
