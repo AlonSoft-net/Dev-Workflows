@@ -1273,6 +1273,33 @@ $cases = [ordered]@{
         if ($files.Count -lt 20) { "only $($files.Count) scripts were found under $root" }
     }
 
+    'every command and script that gives comment-based help shows its synopsis in Get-Help, so no line of it drops the help' = {
+        # A help line that starts with a dot and a word reads as a keyword, and an unknown one drops the whole help.
+        $synopsis = '(?ms)<#.*?\.SYNOPSIS\s*\r?\n\s*(?<first>\S[^\r\n]*)'
+        $loaded = Get-Module Dev-Workflows
+        $checked = 0
+
+        foreach ($name in @($loaded.ExportedFunctions.Keys)) {
+            if ($loaded.ExportedFunctions[$name].Definition -notmatch $synopsis) { continue }
+            $checked++
+            $shown = "$((Get-Help -Name $name).Synopsis)"
+            if ($shown -notlike "$($Matches['first'])*") { "Get-Help $name shows '$shown', where its help's synopsis starts '$($Matches['first'])'" }
+        }
+
+        $scripts = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules' } | ForEach-Object {
+                if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Filter '*.ps1' } elseif ($_.Extension -eq '.ps1') { $_ }
+            } | Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/]node_modules[\\/]' })
+
+        foreach ($file in $scripts) {
+            if ([System.IO.File]::ReadAllText($file.FullName) -notmatch $synopsis) { continue }
+            $checked++
+            $shown = "$((Get-Help -Name $file.FullName).Synopsis)"
+            if ($shown -notlike "$($Matches['first'])*") { "Get-Help shows '$shown' for $([System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')), where its help's synopsis starts '$($Matches['first'])'" }
+        }
+
+        if ($checked -lt 40) { "only $checked commands and scripts with help were found under $root" }
+    }
+
     'each component module takes the manifest''s instance of every component it imports, so they share one state' = {
         # A component another imports before the manifest loads it is loaded twice, and its state, such as the times a
         # case pins in the work registry, then differs between the two. The script the manifest runs first is no module.
