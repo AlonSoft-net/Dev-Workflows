@@ -25,6 +25,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A check's pass is recorded only where its tree didn't change while it ran
+
+*December 30, 2026 · Decided by Dev-Workflows' session · Accepted · In force*
+
+- **Decision:** `Invoke-AffectedSet` records a check's pass only where the commit and the working tree it ran on, as
+  their index, status and changed files give them, are what they were when the set was worked out. Otherwise it stops
+  at that check and names each file that changed. A project has its checks write only what git ignores.
+- **Why:** a pass vouches for the inputs hashed before the check ran. A tree that changed under the check, through
+  another landing in the same snapshot or through the check's own output, would record a pass for content nothing
+  checked, and a file a check leaves that git doesn't ignore reaches every check's inputs.
+- **Alternatives:** leaving untracked files out of the comparison, which lets a check's stray output widen the next
+  change unseen; comparing the commit alone, which misses an edit to the working tree.
+- **Applies to:** [The record of passes](proposals/affected-set-design.md#the-record-of-passes)
+
 ## One session builds a feature by default, and an agent takes only a part that repays it
 
 *December 30, 2026 · Decided by the maintainer, in the local integration design's agents' work, and worded by Dev-Workflows' session · Accepted · In force*
@@ -5910,6 +5924,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [A check's pass is recorded only where its tree didn't change while it ran](#a-checks-pass-is-recorded-only-where-its-tree-didnt-change-while-it-ran)
 - [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)
 - [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)
 - [The local integration design and its plan are approved, with amendments](#the-local-integration-design-and-its-plan-are-approved-with-amendments)
