@@ -42,6 +42,56 @@ flowchart LR
 The number of agents that made a change never changes what it verifies. One session's change and five agents' batch
 take the same stages, and integration verifies each coherent change or batch once.
 
+## Increments
+
+Work is built in increments that take minutes, each verified and integrated before the next, as
+[the decision](../decisions.md#work-is-built-in-increments-that-take-minutes) sets out. An implementation expected
+to take hours has its scope reconsidered, and is divided into smaller increments, each verifiable on its own, before
+implementation begins.
+
+### A feature
+
+1. Its overall design and intended capabilities are established.
+2. Its MVP introduces the essential functionality: the smallest coherent, usable version. The MVP is functional,
+   maintainable and consistent with the intended design's architecture.
+3. The MVP is implemented, verified and integrated first.
+4. More functionality follows in increments, each verified and integrated.
+
+Later increments are delivered in the same release, the next or across several, by priority and complexity.
+
+### A fix
+
+A fix addresses the smallest coherent scope that resolves the underlying defect correctly. Where the defect needs
+substantial architectural change, the immediate correction is separated from later improvements wherever that's
+technically appropriate.
+
+### Time
+
+| Work | Takes |
+| --- | --- |
+| Feedback after an edit | Seconds |
+| An ordinary fix | Minutes |
+| A feature's increment | Minutes |
+| Substantial functionality | Several small increments, each producing a verifiable result |
+
+- **Work that runs past its expected time** has its cause identified and its decomposition reconsidered, and goes on
+  with the smallest meaningful next step.
+- **No time target compromises correctness, security, maintainability or test coverage.**
+- **In December 2026, feedback after an edit took a median 2 minutes** and a 90th percentile of 7, so
+  [Verification performance](#verification-performance) works toward seconds.
+
+### Decomposition without overhead
+
+Decomposition simplifies development. Defining an increment doesn't by itself require a release, a design approval,
+an independent review, a planning document or a complete verification cycle: each is needed where the rules ask for
+it, as for any change. Dividing a feature into increments adds no agents, reviews, approval requests, records,
+commits or verification runs on that account alone:
+
+- **An increment lands as any change does,** through integration and its affected set, and joins the next batch's
+  review where it's risky, as [Reviews](#reviews) sets out.
+- **Increments add no roadmap rows and no plan steps:** a feature keeps its roadmap row, and a plan its steps,
+  however many increments build them.
+
 ## Development
 
 - **A change is checked while it's made by what can show it wrong soonest:** a targeted build, the tests of what

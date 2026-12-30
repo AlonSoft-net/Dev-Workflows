@@ -25,6 +25,34 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Work is built in increments that take minutes
+
+*December 30, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** a development iteration takes minutes. An implementation expected to take hours has its scope
+  reconsidered, and is divided into smaller increments, each verifiable on its own, before implementation begins:
+  - **A feature** starts from its overall design and intended capabilities. Its MVP comes first: the smallest
+    coherent, usable version, which introduces the essential functionality and is functional, maintainable and
+    consistent with the intended design's architecture. The MVP is verified and integrated, and more functionality
+    follows in increments, delivered in the same release, the next or across several, by priority and complexity.
+  - **A fix** addresses the smallest coherent scope that resolves the underlying defect correctly. Where the defect
+    needs substantial architectural change, the immediate correction is separated from later improvements wherever
+    that's technically appropriate.
+  - **Feedback takes seconds, and an ordinary fix and a feature's increment take minutes.** Substantial
+    functionality is several small increments, each producing a verifiable result. Where work runs past its expected
+    time, its cause is identified, its decomposition reconsidered, and the work goes on with the smallest meaningful
+    next step. No time target compromises correctness, security, maintainability or test coverage.
+  - **Decomposition simplifies development.** Defining an increment doesn't by itself require a release, a design
+    approval, an independent review, a planning document or a complete verification cycle, and dividing a feature
+    into increments adds no agents, reviews, approval requests, records, commits or verification runs on that
+    account alone.
+- **Why:** better and faster development, through feedback that comes sooner and changes small enough to verify and
+  integrate on their own.
+- **Alternatives:** an implementation of hours built and verified whole; and a decomposition that multiplies the
+  agents, reviews, approvals, records, commits or verification runs a feature takes.
+- **Applies to:** [The development cycle](development-cycle.md), through
+  [the local integration design](proposals/local-integration-design.md#increments)
+
 ## Changes are verified locally through integration, and CI verifies the nightly run and each release
 
 *December 30, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5797,6 +5825,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Other
 
+- [Work is built in increments that take minutes](#work-is-built-in-increments-that-take-minutes)
 - [The development cycle's time is investigated by stage before anything is cut](#the-development-cycles-time-is-investigated-by-stage-before-anything-is-cut)
 - [The manifest runs the script that removes an earlier import's components as its first nested module](#the-manifest-runs-the-script-that-removes-an-earlier-imports-components-as-its-first-nested-module)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)

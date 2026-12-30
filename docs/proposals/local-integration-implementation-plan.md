@@ -6,6 +6,11 @@ The steps build [the local integration design](local-integration-design.md) in D
 into each project that follows Dev-Workflows. Each step lands on its own, through the cycle it builds wherever that
 cycle exists by then, and each changes the records its change makes false in the same commit.
 
+Each step lands in increments that take minutes, as [Increments](local-integration-design.md#increments) sets out,
+and its increments add no steps here. The MVP is steps 1 to 3 with step 6's rules for integration: from their landing,
+Dev-Workflows integrates its own changes on the machine, since it follows its working tree's rules. The other steps
+follow as increments of their own.
+
 ## Steps
 
 ### 1. The records the review found out of date
@@ -105,6 +110,9 @@ cycle exists by then, and each changes the records its change makes false in the
     - schedules;
     - the nightly run.
   - [Agents](../agents.md): an agent's part, a feature built in stages, and landing several agents' work.
+  - The project rules' Working section and [the development cycle](../development-cycle.md): work built in
+    increments that take minutes, a feature's MVP first, a fix's smallest coherent scope, the time each takes, and
+    decomposition that adds no overhead.
   - [The development cycle](../development-cycle.md), [Branches](../branches.md), [Commits](../commits.md),
     [Requests](../requesting.md#taking-a-release) and [Reporting](../reporting.md):
     - taking a release when it's needed;
@@ -176,8 +184,9 @@ cycle exists by then, and each changes the records its change makes false in the
 
 - **Change** — Two weeks after the projects take the release, the study's measurements are run again: by change
   category, the median and the 90th percentile of the time to reproduce a defect, to feedback after an edit, to verify
-  a fix locally, and from a change's start to `dev`. Also active against blocked time, checks repeated, the time from
-  candidate to release, and the defects that escaped each stage, counted once each.
+  a fix locally, and from a change's start to `dev`, and the time of a feature's increment. Also active against
+  blocked time, checks repeated, the time from candidate to release, and the defects that escaped each stage, counted
+  once each.
 - **Verification** — The report compares each figure with this study's, by the same method, and names any that didn't
   improve.
 
