@@ -71,6 +71,12 @@
   candidate command](README.md#the-candidate-command) sets out. Where the check names a problem of the changelog, or the
   signed commit fails, it restores the file and stops, with nothing committed or pushed.
 
+### Fixed issues
+
+- **`Remove-Leftover`'s help states the window an item is judged by,** as [Leftovers](docs/agents.md#leftovers) does:
+  from the latest of its registration, its last hold's end, its work's completion and anything written in it, an item
+  the registry doesn't hold counting from the run that registers it. Answers request 44.
+
 ## `1.0.0-rc.10`
 
 *December 29, 2026*

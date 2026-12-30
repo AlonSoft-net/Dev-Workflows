@@ -1390,15 +1390,17 @@ function Remove-Leftover {
     rewind took off dev counts from its return. When a branch last moved is the later of its reflog's latest entry and
     its tip's commit time, and a branch with no reflog stays. The reflog's times are read as written.
 
-    - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs or worktrees folder. It's a leftover
-      once the window has passed since anything in it was written, unless a .keep file sits at its top, whose first
-      line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
-      kept whole. In the main working tree's packages, each folder holding a .consumer file is a pre-test's package
-      folder and an item of its own, kept while the folder the file's first line names is there, in the main working
-      tree or a worktree git lists, unless a later pre-test of that consumer and of the tool its second line names
-      replaced it; every other entry there is kept whole. A folder with a .git file whose git folder
-      isn't the common one is a linked worktree, at any depth: one git lists for this project is left to the worktree
-      rule, and an item that holds any other is kept.
+    - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs, probes, clones or worktrees folder.
+      It's a leftover once the window has passed since the latest of its registration in the work registry, its last
+      hold's end, its work's completion, anything in it written, and on Linux and macOS its top's status change, unless
+      a session holds it or a .keep file sits at its top, whose first line says what needs it. An item the registry
+      doesn't hold yet is new: the run registers it, and its window counts from then. The folders the tooling writes and
+      reads again, tools, gate, upgrade and packages, are kept whole. In the main working tree's packages, each folder
+      holding a .consumer file is a pre-test's package folder and an item of its own, kept while the folder the file's
+      first line names is there, in the main working tree or a worktree git lists, unless a later pre-test of that
+      consumer and of the tool its second line names replaced it; every other entry there is kept whole. A folder
+      with a .git file whose git folder isn't the common one is a linked worktree, at any depth: one git lists for this
+      project is left to the worktree rule, and an item that holds any other is kept.
     - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it,
       has a rebase that updates it or is bisecting from it, every commit on it is reachable from the remote's dev, and
       its retention has run. It's removed only at the commit it was judged at, with its configuration, once its
