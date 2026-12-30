@@ -52,8 +52,9 @@ $groupReach = [ordered]@{
         'modules/Releases.psm1', 'modules/Versions.psm1', 'modules/Watch.psm1', 'modules/WorkRegistry.psm1',
         'modules/Dev-Workflows.psd1', 'modules/Remove-LoadedComponent.ps1', 'tests/Modules.Tests.ps1'
     Leftover        = 'modules/*', 'rulesets/*', 'tests/Modules.Tests.ps1'
-    Landing         = 'modules/Integration.psm1', 'modules/Documents.psm1', 'modules/mermaid/*', 'modules/GitHub.psm1',
-        'modules/ProjectFile.psm1', 'modules/Destinations.psm1', 'modules/Dev-Workflows.psd1',
+    Landing         = 'modules/Integration.psm1', 'modules/AffectedSet.psm1', 'modules/Checks.psm1',
+        'modules/Destinations.psm1', 'modules/GitHub.psm1', 'modules/Machine.psm1', 'modules/ProjectFile.psm1',
+        'modules/Versions.psm1', 'modules/Watch.psm1', 'modules/WorkRegistry.psm1', 'modules/Dev-Workflows.psd1',
         'modules/Remove-LoadedComponent.ps1', 'tests/Modules.Tests.ps1'
     ReleasePass     = 'modules/ReleasePass.psm1', 'modules/Upgrade.psm1', 'modules/Write-PreTestNuGetConfig.ps1',
         'modules/AffectedSet.psm1', 'modules/Checks.psm1', 'modules/Destinations.psm1', 'modules/Documents.psm1',

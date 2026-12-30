@@ -11,7 +11,7 @@ A session, on its own:
   diff, [by pathspec](commits.md#making-a-commit) and with [no attribution trailer](commits.md#the-message);
 - pushes `dev` once the change's [review](verification.md#reviewing-a-change) is done and its
   [affected set](verification.md#the-affected-set) has passed, or, where several agents' work is merged, the
-  [integration run](verification.md#the-integration-run);
+  combined result's at [integration](verification.md#integration);
 - keeps everything temporary in the project's ignored `.sandbox`;
 - removes what the tooling's `Remove-Leftover` finds no longer needed, where the project's release has the command:
   in the project it works in, remote branches included, once the project's decision record holds the maintainer's

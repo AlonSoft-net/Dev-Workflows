@@ -108,8 +108,8 @@ $partShares = @{
     Modules = @(
         , @('Remove-Leftover keeps *', 'Remove-Leftover removes *', 'Remove-Leftover prunes *')
         , @('Remove-Leftover judges *', 'Remove-Leftover reads *', 'Remove-Leftover and *', 'Remove-Leftover leaves *',
-            'a rebased *', 'a visible *')
-        , @('git, gh *', 'a pre-test''s *', 'the work *', 'a link *', 'a diagram *', 'an integration *', 'a project''s *',
+            'a landing on dev *', 'a visible *')
+        , @('git, gh *', 'a pre-test''s *', 'the work *', 'a link *', 'a diagram *', 'an agent''s branch *', 'a project''s *',
             'a change *', 'Measure-WorkTime *', 'a path *')
     )
     Actions = @(
@@ -134,7 +134,7 @@ $fullTier = [ordered]@{
         )
     }
     Landing         = @{ Part = 'Modules'; Shares = @(
-            , @('an integration branch lands rebased *', 'an integration branch''s landing moves the local dev *')
+            , @('a landing rebases onto *', 'a landing brings the local dev level *')
         )
     }
     ReleasePass     = @{ Part = 'Modules'; Shares = @(, @('the release pass packs each package *')) }

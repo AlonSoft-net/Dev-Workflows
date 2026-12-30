@@ -300,7 +300,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Alternatives:** the machine's run before the push, as request 29 set, which spends no CI minutes on a batch the
   machine fails, at the cost of the wait; and a landing that waits for the machine's run to end, which adds the rest of
   that run to every batch whose integration run passes first.
-- **Applies to:** [The integration run](verification.md#the-integration-run) and [Landing several agents'
+- **Applies to:** [The integration run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) and [Landing several agents'
   work](agents.md#landing-several-agents-work)
 - **Supersedes:** in part, [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole): the
   orchestrator's affected set before CI.
@@ -5478,7 +5478,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
-  moves only once it passes, as [The integration run](verification.md#the-integration-run) sets out.
+  moves only once it passes, as [The integration run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) sets out.
 - **Why:** a broad run on the machine would hold the machine every agent needs.
 - **Alternatives:** the integration run on the machine, as releases before `1.0.0-preview.9` ran it.
 - **Review:** Introduced in `1.0.0-preview.9`. Confirmed by the maintainer on December 13, 2026.

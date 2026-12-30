@@ -174,9 +174,9 @@ A check that `builds` gives two things, and the tooling keeps them apart:
 - **Evidence:** its pass on its inputs is recorded, as every check's is. The landing reads that pass, so a build that
   passed on the tip's inputs never runs again only to prove it did.
 - **Output:** what it built, on disk in the worktree, which the checks after it read. A run runs a check that builds
-  wherever a later check in the run has to run, even where its pass is recorded, since only the build establishes that
-  its output is there and current. The build is incremental, so output that's current costs it little. Where no later
-  check runs, the recorded pass skips it.
+  wherever a later check has to run, even where its pass is recorded or the change doesn't reach it, since only the
+  build establishes that its output is there and current. The build is incremental, so output that's current costs it
+  little. Where no later check runs, the recorded pass skips it, and so does a change that doesn't reach it.
 
 | Case | What happens |
 | --- | --- |

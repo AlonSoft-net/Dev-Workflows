@@ -13,7 +13,7 @@ repository holds, where the change changes the workflow's own file, where a pers
 tag or of a branch -FullBranches matches. A scheduled run on a commit the workflow passed on reaches none.
 
 A push counts from the commit a passing run checked where a landing the commit holds rebased it, too, as
-Find-LandingBase reads it from the landings' record, refs/notes/landings, which Complete-IntegrationBranch writes on
+Find-LandingBase reads it from the landings' record, refs/notes/landings, the notes a rebased landing left on
 the remote origin. It reads the notes on the commits newer than the base found above, or on every commit held where
 there's none. The newest note whose run passed on the commit it names, and whose commit origin serves by its SHA, gives
 the base, and the change is what differs between that commit's tree and the checked commit's.

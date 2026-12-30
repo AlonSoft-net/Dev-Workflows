@@ -104,15 +104,15 @@ What each way of working verifies:
 | Development scenario | Required verification |
 | --- | --- |
 | Working alone | The change's [affected set](#the-affected-set), and the fast gate on every commit before it's pushed |
-| An agent working on its own branch | The affected set of its changes |
-| An agent rebasing onto the integration branch | Again, each check whose inputs the rebase changed |
-| The integration branch | The combined result's affected set on the machine, and beside it the full gate on the branch's tip: [the integration run](#the-integration-run) |
-| The [SDK taker](../README.md#the-sdk-taker)'s patch | The full gate on its own integration branch |
-| `dev` advancing from an integration branch | The integration run's pass on the exact commit `dev` moves to |
+| An agent working on its own branch | The inner loop and the targeted checks of its items |
+| An agent's branch landing on the integration branch | A build of each commit whose build inputs the landing's rebase changed |
+| The integration branch | The combined result's affected set on the machine, before `dev` moves: [integration](#integration) |
+| The [SDK taker](../README.md#the-sdk-taker)'s patch | The full gate on its own integration branch, in CI |
+| `dev` advancing from an integration branch | The combined result's affected set, passed on the exact commit `dev` moves to |
 
-The integration run verifies the branch's tip alone, and no run checks each commit before the tip on its own. Each
-of those commits still builds on its own and holds a whole change, as [Commits](commits.md#what-a-commit-holds)
-asks.
+Integration verifies the branch's tip, and no run checks each commit before the tip on its own. Each of those commits
+still builds on its own and holds a whole change, as [Commits](commits.md#what-a-commit-holds) asks: its session built
+it, and the landing builds each commit its rebase rewrote where the rebase changed what a build reads.
 
 ## The tiers
 
@@ -122,11 +122,11 @@ A change is checked in four tiers, each with a budget.
 | --- | --- | --- | --- |
 | [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
 | [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
-| [The integration run](#the-integration-run) | When every agent's branch is on the integration branch, and only then | Once per merge, CI's, sharded | Everything, built, tested and checked at once, before `dev` moves |
+| [Integration](#integration) | When every agent's branch is on the integration branch | The length of its checks, on the machine | The combined result's affected set, every check the machine can run that the batch reaches, before `dev` moves |
 | [The full gate in CI](#the-full-gate-in-ci) | In CI, on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes and its
-[review](#reviewing-a-change) is done. The integration run belongs to
+[review](#reviewing-a-change) is done. Integration belongs to
 [merging several agents' work](agents.md#landing-several-agents-work).
 
 A tier that outgrows its budget is sped up, the longest step first, and never by leaving a check out, as
@@ -190,23 +190,28 @@ service it doesn't have.
 - **A failure that shows only in CI keeps the rules of [a failure](#a-failure):** it's explained, its diagnostics are
   added, and it's reproduced locally and deterministically wherever it can be.
 
-### The integration run
+### Integration
 
-Once every agent's branch is on the integration branch, everything is built, tested and checked at once, in one run.
+Once every agent's branch is on the integration branch, the combined result's affected set runs once, on the machine,
+before `dev` moves to it.
 
-- **Beside the machine's run:** the orchestrator pushes the branch as it starts the affected set of the combined result
-  on the machine, counted from the commit the batch started from. The agents have finished by then, so the machine's run
-  holds nothing an agent needs. Where the machine's run fails, the orchestrator cancels the integration run at once, or
-  holds the landing where that run already passed, fixes the failures, and starts both again on the fixed tip. A landing
-  doesn't wait for the machine's run to end, and a failure the machine's run finds once `dev` moved is fixed on `dev`.
-  Each tip is pushed once, since a newer push cancels the run in progress.
-- **Where it runs:** the project's full workflow runs on the pushed branch in CI, sharded across runners. It checks
-  what the affected sets miss: the interactions between changes, and the faults that show only under CI's load.
-- **When `dev` moves:** only once that run passes on the branch's tip, by fast-forward to that exact commit, as
-  [Agents](agents.md#landing-several-agents-work) sets out. A tip that changes, by a rebase or otherwise, passes an
-  integration run of its own before `dev` moves to it.
-- **When it fails:** the failure goes back to the agent whose change it reaches, reproduced in a
-  [probe](#a-failure), and is never studied by running the run again.
+- **Where it runs:** in the landing's snapshot, a worktree slot detached at the combined tip with its own build
+  output, through the tooling's `Complete-Landing`. The set runs from the merge base with `dev`, and holds every check
+  the machine can run that any change in the batch reaches, however long it takes. The session goes on with the next
+  change while it runs.
+- **What it checks:** the interactions between the changes, since each check runs on the tip, where every change's
+  effect on it shows. A pass recorded on an agent's branch counts only where no other change in the batch touched what
+  that check reads.
+- **When `dev` moves:** once a pass covers every check of the tip's set, and the review and the walk the batch needs
+  are recorded for what the tip holds, by fast-forward to that exact commit, as
+  [Agents](agents.md#landing-several-agents-work) sets out. Where `dev` moved meanwhile, the landing rebases the branch
+  onto it, builds each rewritten commit whose build inputs changed, and runs the rebased tip's set, where a pass whose
+  inputs the rebase left unchanged still counts.
+- **What it leaves to CI:** each check the machine can't run, which the landing names, for the nightly run and the
+  candidate to verify, as [Checks the machine can't run](#checks-the-machine-cant-run) sets out.
+- **When it fails:** the failure goes back to the agent whose change reaches the failing check, as the set names the
+  changed paths that reached it, reproduced in a [probe](#a-failure), and is never studied by running the set
+  again.
 
 ### The full gate in CI
 
@@ -231,7 +236,7 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
 - **Risky changes get one independent review for each batch,** rather than one for each change. A risky change is
   one that adds a feature, changes a public contract, touches security, migrates data, or changes how an area is
   built.
-  - A batch on an integration branch is reviewed there while its integration run goes, and lands once both pass.
+  - A batch on an integration branch is reviewed there while its affected set runs, and lands once both pass.
   - A risky change that lands on `dev` on its own joins the next batch: the changes landed since the last review are
     reviewed together before the release's candidate is cut.
   - A change that deletes data or touches security gets its own review before it lands.
@@ -255,8 +260,8 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
 - **The review runs as a loop, to its end,** before what it reviews lands, or before the candidate is cut for
   changes already on `dev`, as [The review loop](#the-review-loop) sets out.
 - **Several agents' work is reviewed once, on the integration branch.** Each agent reviews its own diff before each
-  commit. The primary session starts the independent reviewer on the integration branch while its run goes, and on
-  an agent's branch for an item that deletes data or touches security, as
+  commit. The primary session starts the independent reviewer on the integration branch while its affected set runs,
+  and on an agent's branch for an item that deletes data or touches security, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 - **A change no session makes gets a check of its own where it lands:**
   - An outside contributor's pull request gets the independent review a risky change gets, and lands only on the
@@ -355,7 +360,7 @@ it, because:
 
 | Trigger | Verification |
 | --- | --- |
-| A push to an integration branch, `integration/<name>`, once its agents' work is on it | The full gate, sharded: [the integration run](#the-integration-run), after which `dev` moves |
+| A push to an integration branch, `integration/<name>`, which the [SDK taker](../README.md#the-sdk-taker) alone pushes | The full gate, sharded, on which the taker lands its patch |
 | A push to `candidate` | The jobs its change reaches since the newest commit it holds that the workflow passed on, or since the commit an integration run passed on where its landing rebased it, and on every push the jobs that build what a release publishes, as [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out |
 | A push to a [long-term line's branch](branches.md#long-term-lines), `release/X.Y` | The full gate, which the line's patch requires on the exact commit it releases |
 | The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | The full gate, under [the schedule's rules](#a-schedule-runs-where-its-branch-moved) and [the job filter](#within-a-run-each-job-runs-where-its-change-reaches-it): [the nightly run](#the-nightly-run) |
@@ -366,7 +371,8 @@ it, because:
 
 - **A push to `dev` or to a fix or feature branch runs nothing in CI.** The change's
   [affected set](#the-affected-set) and the [fast gate](#the-gates) on each of its commits, run before the push, are
-  its check. Where `dev` advances from an integration branch, that branch's integration run is its check.
+  its check. Where `dev` advances from an integration branch, the combined result's affected set is its check, as
+  [Integration](#integration) sets out.
 - **A pull request from the project's own branches runs nothing.**
 - **A quiet CI is still watched:** the [CI watcher](#watching-ci) reports a scheduled workflow that's overdue, so a
   schedule that stopped is found.
@@ -387,8 +393,8 @@ formatting. A project with documents has such a check.
   from the push before it. A check that a failed or a cancelled run didn't finish then runs again when the next commit
   is checked. A push counts from the commit an integration run passed on where its landing rebased it, as
   [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out.
-- **Some runs reach every job:** the integration run, a push to a long-term line's branch, a run a person dispatches,
-  a change to the workflow itself, and a run whose workflow never passed on a commit it holds.
+- **Some runs reach every job:** a push to an integration branch, a push to a long-term line's branch, a run a person
+  dispatches, a change to the workflow itself, and a run whose workflow never passed on a commit it holds.
 - **Dev-Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
   job its answer.
 
@@ -400,9 +406,9 @@ holds: the integration run whose branch landed, an earlier candidate, the nightl
 cut at the tip an integration run passed on, with only the roadmap's commits since, runs the documents' check alone.
 
 - **A candidate past a rebased landing counts from the commit its integration run passed on,** comparing that
-  commit's tree with its own. A landing that rebased its branch onto roadmap commits lands commits no run passed on,
-  so it records the commit that run passed on and the run in a note on the landed commit, as
-  [Landing several agents' work](agents.md#landing-several-agents-work) sets out. The note counts where its run is a
+  commit's tree with its own. A landing that rebased its branch onto roadmap commits landed commits no run passed on,
+  so a note on the landed commit, where the landing left one, records the commit that run passed on and the run. The
+  note counts where its run is a
   passing run of the workflow on that commit, and the remote serves that commit by its SHA. Otherwise the candidate
   counts from the newest pass it holds.
   [The candidate reach design](proposals/candidate-reach-design.md#after-a-rebased-landing) sets out how.

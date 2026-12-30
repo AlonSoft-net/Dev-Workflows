@@ -300,8 +300,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.11/modules/Dev-Workflows.psd1
 | `Watch-Work` | Watches the work in flight on the machine, as the [work watchdog](#the-work-watchdog) sets out, and returns once it holds a stall to tell the calling session, with its report |
 | `New-PeerWait` | Declares that the calling session waits on a peer session's answer, so the work watchdog tells it where an hour passes without one |
 | `Complete-PeerWait` | Ends a wait `New-PeerWait` declared, once its answer has come |
-| `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
-| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, or to that tip rebased onto `dev`'s roadmap commits, and the local `dev` with it where nothing local is lost, and removes the branch |
+| `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev`, kept on the machine, on which a batch of agents' work lands |
+| `Complete-Landing` | Lands a branch on the remote's `dev` once its tip's [affected set](docs/verification.md#integration) passes in the landing's snapshot, or with `-Onto` an agent's branch on its batch's integration branch: rebases it where its target moved, builds each commit whose build inputs the rebase changed, reads the records of the review and the walk `-Require` names, fast-forwards the target, removes a branch it landed, and brings the local branches level where nothing local is lost |
+| `Add-ReviewRecord` | Records that a change was reviewed or walked, each path at the content a commit gives it, which `Complete-Landing -Require` reads |
 | `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and the release checkouts no install pins in the Dev-Workflows home, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
 | `Set-ReleasePin` | Records in a pin record of the [Dev-Workflows home](#the-dev-workflows-home) the releases something needs, which `Remove-Leftover` keeps the checkouts of; writing it again replaces it, and `-Add` keeps those it named |
 | `New-WorkItem` | Makes a [work item](docs/agents.md#work-items) in `.sandbox`, registers it with its purpose and holds it for the calling session; `-Persistent` keeps it for good through its `.keep` file, and `-Clone` clones a repository into it as a disposable reference copy |
@@ -374,12 +375,21 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.11/modules/Dev-Workflows.psd1
   superseded in full once. `Get-Help Test-DocumentStandard -Full` gives the grammar.
 - **`Test-CIWatcher` checks two runs:** that the watcher's latest successful run started within the last day, and,
   where the machine runs the automation sync command, that the command's last run passed within two days.
-- **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
-  from CI. Where `dev` moved since the branch's base, and every commit it gained changes the roadmap alone, the command
-  rebases the branch onto `dev` itself, in a worktree of its own under `.sandbox`. It lands the rebased tip where the
-  rebase has no conflict, its tree differs from the verified one in the roadmap alone, and its documents pass the
-  links' and the standard's checks there. It removes the worktree however the landing ends. Any other
-  change on `dev` needs a rebase by hand and a run of its own.
+- **`Complete-Landing` works in the landing's snapshot,** `.sandbox/worktrees/landing` in the main working tree, a
+  worktree slot detached at the branch's tip, locked and kept for its build output. It refuses where the slot holds
+  anything beyond its commit, which would widen the change. Where its target moved, it replays the branch's commits
+  onto the target there one by one, drops each the target already holds, and refuses a conflict, naming its files,
+  and a merge among them. It builds each rewritten commit whose build inputs the rebase changed and no recorded pass
+  covers. On `dev`, the tip builds in its affected set, which runs from `dev` through `Invoke-AffectedSet`, and the
+  landing returns each check only CI runs that the change reaches. It reads no CI run and writes no note. `-WhatIf`
+  rebases, builds and checks, and moves nothing. One landing at a time holds a snapshot, and another that names it
+  refuses. It removes a branch it landed only at the commit that landed, so a branch that moved meanwhile, or that a
+  working tree holds, stays. It needs git 2.45 or later.
+- **`Add-ReviewRecord` records each path the change holds** from its merge base with `-Base` to `-Commit`, the commit
+  reviewed or walked, at the content that commit gives it, in the record of passes, where a path changed after its
+  record is uncovered. A review recorded before a fix is then recorded again once the fix is reviewed. What the
+  working tree holds beyond the commit is never recorded. Where a landing's rebase changed a reviewed path, its
+  refusal names the rebased commit to review and record.
 - **`Measure-WorkTime` sums the intervals between a piece of work's commits, branch by branch,** in the order of their
   author times. A branch's first commit counts from the commit it was made from, where that one came within the hour
   before, and an interval over an hour is a fresh start of 15 minutes. Branches worked side by side count apart, a
@@ -416,6 +426,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.11/modules/Dev-Workflows.psd1
     SHA-256 hash of the check's inputs and its configuration, the check, its folder or selected item, the commit and
     the time. A pass is released 14 days on, when a run next writes the file, and removing the file releases every
     pass.
+  - A pass is recorded only where the check left the working tree as it found it: the commit checked out, the
+    index and each path git doesn't ignore. Where any of them changed while the check ran, the set stops at that
+    check, records no pass for it, and names what changed, so a check writes only what git ignores.
 - **The work registry** is `.sandbox/.registry`, which records each item's registration, identity, holds and
   completions. `Remove-Leftover` registers each item it finds, and an item's window counts from the latest of its
   registration, its last hold's end, its completion and its newest write. A hold binds to the calling session's
@@ -1110,9 +1123,8 @@ released versions fail the repository's take, since the one to move can't be tol
 3. **The project's full workflow runs there,** as on any
    [integration branch](docs/agents.md#landing-several-agents-work): the workflow the release workflow's release check
    names as its `gate-workflow`.
-4. **Once that run passes, `dev` fast-forwards to the commit,** and the branch is removed, as
-   `Complete-IntegrationBranch` lands an integration branch. Where `dev` moved meanwhile, the commit is made again on
-   `dev`'s tip once a restore of that tip has run, and the run repeats.
+4. **Once that run passes, `dev` fast-forwards to the commit,** and the branch is removed. Where `dev` moved
+   meanwhile, the commit is made again on `dev`'s tip once a restore of that tip has run, and the run repeats.
 
 - **Where a completed run didn't pass and `dev` hasn't moved,** the taker leaves `dev` and the branch as they are, and
   the [CI watcher](#the-ci-watcher) reports the run in the project's repository.

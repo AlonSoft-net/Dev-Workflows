@@ -30,15 +30,15 @@ the commands that run them.
 - **Pass the fast gate on every commit before it's pushed,** except one that lands through an integration branch. A
   previous pass on the same commit, inputs and configuration counts, and so does a broader run that includes every
   fast-gate check. A check's pass on an earlier commit counts too, under the same configuration, where a map of what
-  each check reads shows nothing changed since reaches it. On an integration branch, each agent passes its changes'
-  affected set, and the orchestrator passes the combined result's affected set on the machine while the integration
-  run verifies it in CI, cancelling that run where the machine's fails. Every commit still builds on its own.
+  each check reads shows nothing changed since reaches it. On an integration branch, each agent runs the targeted
+  checks of its items, and the orchestrator lands the batch through `Complete-Landing`, which passes the combined
+  result's affected set on the machine before `dev` moves. Every commit still builds on its own.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
 - **Leave the full gate to the CI triggers that run it,** a dispatch at a phase's end among them. A push to `dev`
   runs nothing in CI, so its affected set, and the fast gate on each of its commits, run before the push. Where `dev`
-  advances from an integration branch, that branch's integration run is its check.
+  advances from an integration branch, the combined result's affected set is its check.
 - **Write a workflow that runs each gate on its triggers alone,** as
   [When CI runs each gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#when-ci-runs-each-gate)
   lists them. Run its independent checks apart, each going on after another fails, skip a check whose prerequisite
@@ -67,12 +67,12 @@ sets out who reads a change before it lands. This is how.
   - Do its tests wait on signals, force their races, pin what they read and leave nothing behind?
   - Does each name say what its thing is, and does each concept keep one name?
   - Does it carry the documents and the changelog line it makes false?
-- **Start the independent reviewer once for each batch of risky changes:** on the integration branch while its run
-  goes, before the candidate is cut for those that landed on `dev` on their own, and before it lands for a change that
-  deletes data or touches security. Start it through the
-  `dev-workflows-independent-reviewer` definition, fresh and never as a fork. Only the primary session starts it. It
-  runs on the definition's model and effort, and at extra high effort where the review's risk calls for it. Name
-  Fable for it only once the maintainer approved it for the task. Brief it with:
+- **Start the independent reviewer once for each batch of risky changes:** on the integration branch while its affected
+  set runs, before the candidate is cut for those that landed on `dev` on their own, and before it lands for a change
+  that deletes data or touches security. Start it through the `dev-workflows-independent-reviewer` definition, fresh and
+  never as a fork. Only the primary session starts it. It runs on the definition's model and effort, and at extra high
+  effort where the review's risk calls for it. Name Fable for it only once the maintainer approved it for the task.
+  Brief it with:
   - the diff, as a range of commits or a patch file in `.sandbox`;
   - the task as the maintainer approved it, and the intended behavior;
   - the project's rules, the requirements and contracts the change keeps, and the documents the change touches, by

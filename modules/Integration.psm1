@@ -1,26 +1,52 @@
-# The integration branch several agents' work lands through.
+# The landing of a change on dev once its affected set passes, the records of the reviews and walks a landing needs,
+# and the integration branch a batch of agents' work lands on together.
 
 Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
-Import-Module (Join-Path $PSScriptRoot 'Documents.psm1')
+Import-Module (Join-Path $PSScriptRoot 'AffectedSet.psm1')
+
+# The worktree slot a landing works in, in the main working tree, unless -Snapshot names another.
+$landingSlot = '.sandbox', 'worktrees', 'landing'
+
+# The oldest git a landing runs with: its rebase drops a commit its target already holds through cherry-pick's
+# --empty=drop, which git 2.45 added.
+$minimumGitVersion = [version]'2.45.0'
+
+# Reads the version git reports, as in "git version 2.51.0.windows.2". A test replaces it in the module's scope, to give
+# a version no git installed here has.
+$readGitVersion = { Invoke-GitCommand -Path (Get-Location).Path -Arguments '--version' }
+
+# Runs git, and returns what it gave; throws where git fails, naming what failed and what git said.
+function Invoke-LandingGit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments, [Parameter(Mandatory)] [string] $What)
+
+    $called = Invoke-GitCommand -Path $Path -Arguments $Arguments
+
+    if ($called.Code -ne 0) {
+        throw "$What failed: $($called.Text)"
+    }
+
+    $called
+}
 
 function Start-IntegrationBranch {
     <#
     .SYNOPSIS
-    Starts an integration branch, integration/<name>, through which several agents' work lands on dev together.
+    Starts an integration branch, integration/<name>, at dev's tip, on which a batch of agents' work lands together.
 
     .DESCRIPTION
     Fetches dev from the remote and makes integration/<name> at its tip, in the repository the agents' worktrees
-    share. Each agent works on a branch of its own from it; once its items pass their checks, it rebases its branch
-    onto the integration branch's tip and fast-forwards the integration branch to its head:
+    share. The branch stays on the machine. Each agent works on a branch of its own from it, and once the agent's items
+    pass their checks, the orchestrator lands its branch on the integration branch, which rebases it where the
+    integration branch moved and builds each commit the rebase changed:
 
-        git rebase integration/<name>
-        git push . HEAD:integration/<name>
+        Complete-Landing -Branch feature/item -Onto integration/<name>
 
-    A push to the repository itself moves the branch only by fast-forward, so an agent that finds the branch moved
-    rebases again. Once every agent's branch is on it, the branch is pushed, the project's full workflow runs on it in
-    CI, and Complete-IntegrationBranch moves dev to the commit that run passed on.
+    Once every agent's branch is on it, the orchestrator lands the integration branch on dev, which runs the combined
+    result's affected set before dev moves:
+
+        Complete-Landing -Branch integration/<name>
 
     .PARAMETER Name
     What the integration merges, which names its branch.
@@ -32,7 +58,7 @@ function Start-IntegrationBranch {
     The remote dev is fetched from.
 
     .EXAMPLE
-    Start-IntegrationBranch -Name preview-28
+    Start-IntegrationBranch -Name rc-11
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -51,48 +77,31 @@ function Start-IntegrationBranch {
     $dev = Get-RemoteDev -Path $Path -Remote $Remote
 
     if ($PSCmdlet.ShouldProcess($Path, "Start $branch at dev's tip, $dev")) {
-        $made = Invoke-GitCommand -Path $Path -Arguments 'branch', '--no-track', $branch, $dev
-
-        if ($made.Code -ne 0) {
-            throw "Making $branch failed: $($made.Text)"
-        }
+        $null = Invoke-LandingGit -Path $Path -Arguments 'branch', '--no-track', $branch, $dev -What "Making $branch"
     }
 
     [pscustomobject]@{ Branch = $branch; Commit = $dev }
 }
 
-# Fast-forwards the local dev to a commit: in the working tree that has it checked out, or as a branch where none has.
-# Returns why it stays: the working tree that has it checked out holds a change to a tracked file or an ignored file
-# the commit would overwrite, a working tree is rebasing it or bisecting from it, or it holds a commit the given one
-# doesn't. Returns nothing where it moved, was there already, or doesn't exist.
-function Update-LocalDev {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Commit)
+# The working tree that has a branch checked out, or nothing where none has.
+function Get-BranchWorktree {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Branch)
 
-    $local = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/dev^{commit}'
-
-    if ($local.Code -ne 0 -or $local.Text -ceq $Commit) {
-        return
-    }
-
-    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $local.Text, $Commit).Code -ne 0) {
-        return "it holds commits $Commit doesn't"
-    }
-
-    $listed = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'list', '--porcelain'
-
-    if ($listed.Code -ne 0) {
-        return "git can't list the working trees: $($listed.Text)"
-    }
-
-    $worktree = ''
+    $listed = Invoke-LandingGit -Path $Path -Arguments 'worktree', 'list', '--porcelain' -What 'Listing the working trees'
     $current = ''
 
     foreach ($line in $listed.Text -split "`n") {
         if ($line.StartsWith('worktree ')) { $current = $line.Substring('worktree '.Length) }
-        elseif ($line -ceq 'branch refs/heads/dev') { $worktree = $current }
+        elseif ($line -ceq "branch refs/heads/$Branch") { return $current }
     }
+}
 
-    # A working tree rebasing dev or bisecting from it holds it too, detached, as git branch -D reads it.
+# Why a working tree holds a branch while it's detached: it's rebasing the branch or bisecting from it, as git branch -D
+# reads it. Nothing where none does.
+function Get-BranchHold {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Branch)
+
+    $ref = "refs/heads/$Branch"
     $common = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
 
     if ($common.Code -ne 0) {
@@ -104,20 +113,63 @@ function Update-LocalDev {
     foreach ($gitFolder in @($common.Text) + @(if ([System.IO.Directory]::Exists($linkedFolders)) { [System.IO.Directory]::GetDirectories($linkedFolders) })) {
         foreach ($rebase in 'rebase-merge', 'rebase-apply') {
             $headName = Join-Path $gitFolder $rebase 'head-name'
-            if ([System.IO.File]::Exists($headName) -and "$([System.IO.File]::ReadAllLines($headName) | Select-Object -First 1)".Trim() -ceq 'refs/heads/dev') { return 'a working tree is rebasing it' }
+            if ([System.IO.File]::Exists($headName) -and "$([System.IO.File]::ReadAllLines($headName) | Select-Object -First 1)".Trim() -ceq $ref) { return 'a working tree is rebasing it' }
         }
 
         # A rebase with --update-refs lists each branch it moves as it ends, by name, each followed by two commits.
         $updateRefs = Join-Path $gitFolder 'rebase-merge' 'update-refs'
-        if ([System.IO.File]::Exists($updateRefs) -and @([System.IO.File]::ReadAllLines($updateRefs) | ForEach-Object { $_.Trim() }) -ccontains 'refs/heads/dev') { return 'a working tree is rebasing it' }
+        if ([System.IO.File]::Exists($updateRefs) -and @([System.IO.File]::ReadAllLines($updateRefs) | ForEach-Object { $_.Trim() }) -ccontains $ref) { return 'a working tree is rebasing it' }
 
         $bisectStart = Join-Path $gitFolder 'BISECT_START'
-        if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$([System.IO.File]::ReadAllLines($bisectStart) | Select-Object -First 1)".Trim() -ceq 'dev') { return 'a working tree is bisecting from it' }
+        if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$([System.IO.File]::ReadAllLines($bisectStart) | Select-Object -First 1)".Trim() -ceq $Branch) { return 'a working tree is bisecting from it' }
+    }
+}
+
+# Brings a local branch level with a landed commit where nothing local is lost: fast-forwards it where the landed commit
+# holds it, and where the landing rebased it from -From, moves it to the landed commit, or rebases onto it the commits it
+# gained since. It moves in the working tree that has it checked out, or as a branch where none has. Returns why it
+# stays: the working tree that has it checked out holds a change to a tracked file or an ignored file the move would
+# overwrite, a working tree is rebasing it or bisecting from it, the rebase of its own commits conflicts, or it holds a
+# commit the landed one doesn't. Returns nothing where it moved, was there already, or doesn't exist.
+function Update-LocalBranch {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Branch, [Parameter(Mandatory)] [string] $Commit, [string] $From)
+
+    $ref = "refs/heads/$Branch"
+    $local = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "$ref^{commit}"
+
+    if ($local.Code -ne 0 -or $local.Text -ceq $Commit) {
+        return
     }
 
+    $isHeld = (Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $local.Text, $Commit).Code -eq 0
+    $isRebased = -not $isHeld -and $From -and (Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $From, $local.Text).Code -eq 0
+
+    if (-not $isHeld -and -not $isRebased) {
+        return "it holds commits $Commit doesn't"
+    }
+
+    try {
+        $worktree = Get-BranchWorktree -Path $Path -Branch $Branch
+    }
+    catch {
+        return "git can't list the working trees: $($_.Exception.Message)"
+    }
+
+    $hold = Get-BranchHold -Path $Path -Branch $Branch
+
+    if ($hold) {
+        return $hold
+    }
+
+    $gained = $isRebased -and $local.Text -cne $From
+
     if (-not $worktree) {
+        if ($gained) {
+            return "it gained commits since the landing's tip, $From, and no working tree has it checked out to rebase them in: git rebase --onto $Commit $From $Branch"
+        }
+
         # Moved only from the commit read above, so a commit made on it meanwhile keeps it where it is.
-        $moved = Invoke-GitCommand -Path $Path -Arguments 'update-ref', 'refs/heads/dev', $Commit, $local.Text
+        $moved = Invoke-GitCommand -Path $Path -Arguments 'update-ref', $ref, $Commit, $local.Text
         if ($moved.Code -ne 0) { return "git refused to move it: $($moved.Text)" }
         return
     }
@@ -132,71 +184,112 @@ function Update-LocalDev {
         return "$worktree, which has it checked out, holds changes"
     }
 
-    $merged = Invoke-GitCommand -Path $worktree -Arguments 'merge', '--ff-only', '--no-overwrite-ignore', '--quiet', $Commit
+    if ($gained) {
+        $rebased = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--quiet', '--no-update-refs', '--onto', $Commit, $From
 
-    if ($merged.Code -ne 0) {
-        return "git refused to fast-forward it in ${worktree}: $($merged.Text)"
+        if ($rebased.Code -ne 0) {
+            $conflicts = @((Invoke-GitCommand -Path $worktree -Arguments 'diff', '--name-only', '--diff-filter=U').Output | Where-Object { $_ })
+            $null = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--abort'
+            return "rebasing the commits it gained since $From onto it in $worktree conflicts in $(if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { "what git says: $($rebased.Text)" })"
+        }
+
+        return
+    }
+
+    # A fast-forward, or a move to the commit its tip was rebased to, which overwrites no ignored file.
+    $moved = if ($isHeld) {
+        Invoke-GitCommand -Path $worktree -Arguments 'merge', '--ff-only', '--no-overwrite-ignore', '--quiet', $Commit
+    }
+    else {
+        Invoke-GitCommand -Path $worktree -Arguments 'checkout', '--quiet', '--no-overwrite-ignore', '-B', $Branch, $Commit
+    }
+
+    if ($moved.Code -ne 0) {
+        return "git refused to move it in ${worktree}: $($moved.Text)"
     }
 }
 
-function Complete-IntegrationBranch {
+# Checks out a commit in the landing's snapshot, detached: a worktree slot of the repository, made where it's missing,
+# locked and kept for its build output. Throws where the slot is another repository's or holds anything beyond its
+# commit, which would widen the change.
+function Enter-LandingSnapshot {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Snapshot, [Parameter(Mandatory)] [string] $Commit, [Parameter(Mandatory)] [string] $Common)
+
+    if (-not (Test-Path -LiteralPath $Snapshot)) {
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Snapshot) -ErrorAction Stop -WhatIf:$false
+        $null = Invoke-LandingGit -Path $Path -Arguments 'worktree', 'add', '--quiet', '--lock', '--reason', 'the landing''s snapshot, kept for its build output', '--detach', $Snapshot, $Commit -What "Making the landing's snapshot at $Snapshot"
+        return
+    }
+
+    $own = Invoke-GitCommand -Path $Snapshot -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
+
+    if ($own.Code -ne 0 -or [System.IO.Path]::GetFullPath($own.Text) -cne [System.IO.Path]::GetFullPath($Common)) {
+        throw "The landing's snapshot, $Snapshot, isn't a worktree of the repository at $Path."
+    }
+
+    $held = Invoke-LandingGit -Path $Snapshot -Arguments 'status', '--porcelain', '--untracked-files=all' -What "Reading the changes in the landing's snapshot, $Snapshot"
+
+    if ($held.Text) {
+        throw "The landing's snapshot, $Snapshot, holds what its commit doesn't: $(@($held.Output | Where-Object { $_ } | ForEach-Object { $_.Substring(3) }) -join ', '). A landing works only where nothing widens the change."
+    }
+
+    $null = Invoke-LandingGit -Path $Snapshot -Arguments 'checkout', '--quiet', '--detach', $Commit -What "Checking out $Commit in the landing's snapshot"
+}
+
+function Complete-Landing {
     <#
     .SYNOPSIS
-    Lands an integration branch: moves dev to the commit the project's full workflow passed on there, as CI records
-    it, or to that commit rebased onto a dev that gained only roadmap changes since, and removes the branch.
+    Lands a branch on dev once its affected set passes on the machine, or an agent's branch on its batch's integration
+    branch, rebasing it where its target moved and building each commit the rebase changed.
 
     .DESCRIPTION
-    Holds the landing to what the integration run proved, read from CI: the integration branch is pushed, the
-    remote's branch is at the local branch's tip, and the project's full workflow passed on a push of the branch at
-    that commit. Where that commit is a fast-forward of the remote's dev, it pushes the commit to the remote's dev,
-    which moves by fast-forward alone.
+    Works in a snapshot: a worktree slot detached at the branch's tip, .sandbox/worktrees/landing in the main working
+    tree unless -Snapshot names another, made where it's missing, locked, and kept for its build output. The slot
+    holds nothing beyond its commit, so no file a working tree holds widens the change. One landing at a time holds a
+    slot, from checking out its commit to moving its target, and another landing that names it refuses. The landing:
 
-    Where the remote's dev moved since the branch's base, and every commit it gained since changes the roadmap alone,
-    the command makes the rebase itself, since the primary session commits the roadmap's status straight to dev as
-    work starts and ends, while the branch waits:
+    1. Rebases the branch onto its target where the target moved: the remote's dev, fetched, or the branch -Onto
+       names. It replays each of the branch's commits in turn in the snapshot, so it knows the commit each one became,
+       and moves no branch. A commit whose change the target already holds is dropped. A conflict refuses the landing,
+       naming its files, and so does a merge among the branch's commits.
+    2. Builds each commit the rebase rewrote whose build inputs it changed: for each check that builds, it compares
+       the hash of its inputs at the commit, as the record of passes reads them, with the hash at the commit it was
+       rewritten from, and where they differ and no recorded pass covers them, runs the check whole and records its
+       pass. A rebase that brings in only what no build reads builds nothing. On dev, the tip builds in its affected
+       set.
+    3. On dev, reads the records of each kind -Require names, as Add-ReviewRecord makes them, and refuses where one
+       doesn't cover a path the change holds at the content the tip holds, naming the paths.
+    4. On dev, runs the tip's affected set in the snapshot, from dev, through Invoke-AffectedSet: a check a recorded
+       pass covers skips, every other check the machine can run runs, and a check that runs in CI is named. A check
+       that fails refuses the landing, and so does a snapshot that holds anything but the tip once the set has run.
+    5. Moves its target to the tip, by fast-forward alone: it pushes the tip to the remote's dev, which refuses where
+       dev moved meanwhile, and the landing is run again; or it moves -Onto from the commit it read, where no working
+       tree has that branch checked out.
+    6. Removes the branch it landed where it's an integration branch landed on dev, or a branch landed on -Onto, at
+       the commit that landed: a branch that moved meanwhile, or that a working tree has checked out, is rebasing or
+       is bisecting from, stays, and a warning says why.
+    7. Brings the local branch level otherwise, and the local dev with a landing on dev, where nothing local is lost:
+       each is fast-forwarded where the landed commit holds it, moved to the landed commit where the landing rebased
+       its tip, and its own commits since rebased onto the landed commit, in the working tree that has it checked out,
+       where that working tree holds no change to a tracked file, or as a branch where none has it checked out. Each
+       stays where it holds a commit the landing doesn't, where its working tree holds changes or an ignored file the
+       move would overwrite, or where a working tree is rebasing it or bisecting from it, and a warning says why.
 
-    1. It makes a detached worktree at the branch's tip, under the repository's .sandbox.
-    2. It rebases onto the remote's dev there, moving no branch, which needs git 2.38 or later. A conflict refuses the
-       landing, naming the files it's in.
-    3. It checks that the rebased tree differs from the verified tip's in the roadmap alone.
-    4. It runs the documents check there, Test-DocumentLink and Test-DocumentStandard, given what the repository's
-       own documents check gives them.
-    5. It removes the worktree, however the landing ends.
-    6. It records the landing as a git note on the rebased tip, under refs/notes/landings, which a later run's
-       actions/reach counts its change from. The note names the verified commit and the run, a line each:
+    It reads no CI run and writes no note. -WhatIf rebases, builds and checks, and says what it would move. It needs
+    git 2.45 or later, and refuses an older one before it reads or changes anything.
 
-           verified <the verified tip's full SHA>
-           run <the run's id>
+    It returns the branch, its target, the commit the target moved to, the target's commit before, whether it
+    rebased, the rewritten commits it built, and the checks that run in CI the change reaches.
 
-       It fetches the remote's refs/notes/landings into a notes ref of the landing's own, adds the note on top there,
-       and removes that ref however the landing ends, so the local refs/notes/landings, and another landing from the
-       same repository, never change the note it pushes.
-    7. It pushes the rebased tip to the remote's dev, and the note's commit to refs/notes/landings, in one atomic
-       push. dev moves by fast-forward alone, and so does the notes ref, so where another landing moved the ref
-       meanwhile, neither moves, and the command refuses, saying so; the landing is run again. The rebased branch itself is never pushed.
+    .PARAMETER Branch
+    The local branch that lands; the one checked out at -Path unless given.
 
-    A landing that needs no rebase writes no note, since dev holds the commit the run passed on.
+    .PARAMETER Onto
+    The local integration branch, integration/<name>, an agent's branch lands on, in place of dev.
 
-    It then removes the integration branch, on the remote and locally. Nothing moves where a condition fails: a branch
-    not pushed, or moved since it was, is pushed and run again, and a dev that gained any other change, or a rebase
-    the documents check fails on, is rebased onto by hand and pushed, and the run repeats.
-
-    The local dev follows it where nothing local is lost: it's fast-forwarded in the working tree that has it checked
-    out, where that working tree holds no change to a tracked file, and moved as a branch where none has it checked
-    out. It stays where it holds a commit the landed one doesn't, where its working tree holds changes or an ignored
-    file the landing would overwrite, or where a working tree is rebasing it or bisecting from it, and a warning says
-    why.
-
-    It returns the branch, the commit dev moved to, the commit the run verified, dev's commit before, and the run.
-
-    .PARAMETER Name
-    What the integration merges, which names its branch.
-
-    .PARAMETER Workflow
-    The file name of the project's full workflow, which runs on a push of the integration branch, such as full.yml.
-
-    .PARAMETER Repository
-    The repository on GitHub, as owner/name: the remote's by default.
+    .PARAMETER Require
+    The records the change needs before it lands on dev: Review, for a risky change, and Walk, for a change a person
+    sees.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -204,226 +297,282 @@ function Complete-IntegrationBranch {
     .PARAMETER Remote
     The remote whose dev moves.
 
-    .PARAMETER RoadmapPath
-    The roadmap, relative to the repository's root, the one file dev's commits may change while the branch waits:
-    docs/roadmap.md by default.
-
-    .PARAMETER Release
-    The tag the documents check reads a link into the repository at as a relative link, as Test-DocumentLink takes
-    it; empty names none.
-
-    .PARAMETER LinkBranch
-    The branches the documents check reads a link into the repository at as a relative link: main by default.
-
-    .PARAMETER PinnedPath
-    The folders and documents that link into the repository at the release alone, as Test-DocumentLink takes them. A
-    path that names no document fails, as Test-DocumentLink sets out.
-
-    .PARAMETER Exclude
-    The folders whose documents the documents check leaves out, at any depth.
+    .PARAMETER Snapshot
+    The worktree slot the landing works in.
 
     .EXAMPLE
-    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
+    Complete-Landing -Require Review
+
+    .EXAMPLE
+    Complete-Landing -Branch feature/item -Onto integration/rc-11
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [Parameter(Mandatory)] [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $Name,
-        [Parameter(Mandatory)] [string] $Workflow,
-        [string] $Repository = '',
+        [string] $Branch = '',
+        [string] $Onto = '',
+        [ValidateSet('Review', 'Walk')] [string[]] $Require = @(),
         [string] $Path = (Get-Location).Path,
         [string] $Remote = 'origin',
-        [string] $RoadmapPath = 'docs/roadmap.md',
-        [string] $Release = '',
-        [string[]] $LinkBranch = @('main'),
-        [string[]] $PinnedPath = @(),
-        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules')
+        [string] $Snapshot = ''
     )
 
-    $branch = "integration/$Name"
-    $tip = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "refs/heads/$branch^{commit}"
+    # git's version is read before anything else, so a git too old for the rebase reads and changes nothing.
+    $reported = & $readGitVersion
+    if ($reported.Code -ne 0 -or $reported.Text -notmatch '^git version (?<version>\d+\.\d+(\.\d+)?)') { throw "Complete-Landing couldn't read git's version: $($reported.Text)" }
+    $gitVersion = [version]$Matches['version']
+    if ($gitVersion -lt $minimumGitVersion) { throw "Complete-Landing needs git $minimumGitVersion or later, whose cherry-pick --empty=drop its rebase runs, and found git $gitVersion." }
 
-    if ($tip.Code -ne 0) {
-        throw "$branch doesn't exist."
+    if (-not $Branch) {
+        $current = Invoke-GitCommand -Path $Path -Arguments 'symbolic-ref', '--quiet', '--short', 'HEAD'
+
+        if ($current.Code -ne 0) {
+            throw "$Path has no branch checked out, so give -Branch."
+        }
+
+        $Branch = $current.Text
     }
 
-    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', $Remote, "+refs/heads/${branch}:refs/remotes/$Remote/$branch"
+    $read = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "refs/heads/$Branch^{commit}"
 
-    if ($fetched.Code -ne 0) {
-        throw "$branch isn't pushed to $Remote; push it, and the integration run runs on it."
+    if ($read.Code -ne 0) {
+        throw "$Branch isn't a local branch."
     }
 
-    $pushed = (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', "refs/remotes/$Remote/$branch").Text
+    $tip = $read.Text
 
-    if ($pushed -cne $tip.Text) {
-        throw "$Remote's $branch is at $pushed, and the local one at $($tip.Text); push it, and the integration run runs on its tip."
-    }
-
-    if (-not $Repository) {
-        $url = (Invoke-GitCommand -Path $Path -Arguments 'remote', 'get-url', $Remote).Text
-
-        if ($url -notmatch 'github\.com[:/](?<repository>[^/]+/[^/]+?)(\.git)?$') {
-            throw "$Remote's address, $url, isn't a GitHub repository's; give -Repository."
+    if ($Onto) {
+        if ($Onto -ceq $Branch) {
+            throw "$Branch can't land on itself."
         }
 
-        $Repository = $Matches['repository']
-    }
+        $read = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "refs/heads/$Onto^{commit}"
 
-    $run = Find-GateRun -Repository $Repository -Workflow $Workflow -Commit $tip.Text -Branch $branch
-
-    if (-not $run) {
-        throw "$Workflow hasn't passed on a push of $branch at $($tip.Text); the integration run is that workflow on the branch's tip."
-    }
-
-    $dev = Get-RemoteDev -Path $Path -Remote $Remote
-    $landing = $tip.Text
-    $roadmap = $RoadmapPath.Replace('\', '/').TrimStart('/')
-    $remedy = "rebase the branch onto dev, push it, and the integration run repeats"
-
-    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $dev, $tip.Text).Code -ne 0) {
-        $base = Invoke-GitCommand -Path $Path -Arguments 'merge-base', $dev, $tip.Text
-        $gained = Invoke-GitCommand -Path $Path -Arguments 'rev-list', "$($base.Text)..$dev"
-
-        if ($base.Code -ne 0 -or $gained.Code -ne 0) {
-            throw "dev is at $dev, which $branch doesn't hold, and git couldn't read what dev gained since the branch's base: $($base.Text) $($gained.Text)"
+        if ($read.Code -ne 0) {
+            throw "-Onto names $Onto, which isn't a local branch."
         }
 
-        # Each commit dev gained, a merge against each of its parents, changes the roadmap alone.
-        foreach ($commit in @($gained.Output | Where-Object { $_ })) {
-            $changed = Invoke-GitCommand -Path $Path -Arguments 'diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--root', $commit
+        $target = $read.Text
+        $targetName = $Onto
+        $holder = Get-BranchWorktree -Path $Path -Branch $Onto
 
-            if ($changed.Code -ne 0) {
-                throw "git couldn't read what $commit on dev changes: $($changed.Text)"
-            }
-
-            $others = @($changed.Output | Where-Object { $_ -and $_ -cne $roadmap } | Select-Object -Unique)
-
-            if ($others.Count -gt 0) {
-                throw "dev is at $dev, which $branch doesn't hold, and its commit $commit changes $($others -join ', ') beside the roadmap, $roadmap; $remedy."
-            }
-        }
-
-        $top = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--show-toplevel'
-
-        if ($top.Code -ne 0) {
-            throw "git couldn't read the root of the working tree at ${Path}: $($top.Text)"
-        }
-
-        $worktree = Join-Path $top.Text '.sandbox' "integration-$Name-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $worktree) -ErrorAction Stop
-        $added = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'add', '--quiet', '--detach', $worktree, $tip.Text
-
-        if ($added.Code -ne 0) {
-            throw "git couldn't make a worktree at $worktree to rebase $branch onto dev: $($added.Text)"
-        }
-
-        try {
-            # The rebase moves no branch, whatever git's settings ask, so a refused landing leaves each in place.
-            $rebased = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--quiet', '--no-update-refs', $dev
-
-            if ($rebased.Code -ne 0) {
-                $conflicts = @((Invoke-GitCommand -Path $worktree -Arguments 'diff', '--name-only', '--diff-filter=U').Output | Where-Object { $_ })
-                $null = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--abort'
-                throw "Rebasing $branch onto dev at $dev conflicts in $(if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { "what git says: $($rebased.Text)" }); $remedy."
-            }
-
-            $landing = (Invoke-GitCommand -Path $worktree -Arguments 'rev-parse', 'HEAD').Text
-            $differs = Invoke-GitCommand -Path $Path -Arguments 'diff', '--name-only', $tip.Text, $landing
-
-            if ($differs.Code -ne 0) {
-                throw "git couldn't compare the rebased tip, $landing, with the verified one, $($tip.Text): $($differs.Text)"
-            }
-
-            $others = @($differs.Output | Where-Object { $_ -and $_ -cne $roadmap })
-
-            if ($others.Count -gt 0) {
-                throw "$branch rebased onto dev at $landing differs from the verified tip, $($tip.Text), in $($others -join ', ') beside the roadmap; $remedy."
-            }
-
-            $standard = Test-DocumentStandard -Root $worktree -Repository $Repository -Exclude $Exclude
-            $problems = @((Test-DocumentLink -Root $worktree -Repository $Repository -Release $Release -Branch $LinkBranch -PinnedPath $PinnedPath -Exclude $Exclude).Problems) + @($standard.Problems) + @($standard.Unrecorded)
-
-            if ($problems.Count -gt 0) {
-                throw "The documents check fails on $branch rebased onto dev, at ${landing}: $($problems -join '; '); fix the roadmap on dev, or $remedy."
-            }
-        }
-        finally {
-            $removedWorktree = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'remove', '--force', $worktree
-
-            if ($removedWorktree.Code -ne 0) {
-                Write-Warning "The worktree the landing rebased $branch in stays at ${worktree}: $($removedWorktree.Text)"
-            }
+        if ($holder) {
+            throw "$Onto is checked out in $holder, and the landing moves it only where no working tree has it checked out."
         }
     }
+    else {
+        $target = Get-RemoteDev -Path $Path -Remote $Remote
+        $targetName = 'dev'
+    }
 
-    $rebasedLanding = $landing -cne $tip.Text
-    $what = if (-not $rebasedLanding) { "$landing, which run $($run.id) of $Workflow passed on" } else { "$landing, $branch rebased onto dev's roadmap changes from $($tip.Text), which run $($run.id) of $Workflow passed on, with the landing's note naming them" }
+    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $tip, $target).Code -eq 0) {
+        throw "$Branch, at $tip, holds nothing $targetName, at $target, doesn't."
+    }
 
-    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $what, with the local dev, and remove $branch")) {
-        if (-not $rebasedLanding) {
-            $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "${landing}:refs/heads/dev"
+    $common = (Invoke-LandingGit -Path $Path -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir' -What "Reading the repository of $Path").Text
 
-            if ($moved.Code -ne 0) {
-                throw "Pushing dev failed, so it stays at ${dev}: $($moved.Text)"
+    if (-not $Snapshot) {
+        $Snapshot = Join-Path (Split-Path -Parent $common) @landingSlot
+    }
+
+    # One landing at a time holds a snapshot, from checking out its commit to moving its target, so no other landing's
+    # checkout reaches the tree its checks run on. The operating system releases the lock however the process ends.
+    $lockFile = Join-Path $common "dev-workflows-snapshot-$(Split-Path -Leaf $Snapshot).lock"
+    $lock = try { [System.IO.FileStream]::new($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [System.IO.IOException] { throw "Another landing holds the landing's snapshot, $Snapshot, so $Branch doesn't land: land it again once that landing ends, or give -Snapshot another slot." }
+
+    try {
+        Enter-LandingSnapshot -Path $Path -Snapshot $Snapshot -Commit $tip -Common $common
+        $landing = $tip
+        $pairs = @()
+        $isRebased = (Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $target, $tip).Code -ne 0
+
+        if ($isRebased) {
+            $merges = @((Invoke-LandingGit -Path $Path -Arguments 'rev-list', '--merges', "$target..$tip" -What "Listing the merges of $Branch").Output | Where-Object { $_ })
+
+            if ($merges.Count -gt 0) {
+                throw "$Branch holds the merge $($merges[-1]), and the landing rebases a branch of commits without merges; rebase it onto $targetName, and land it again."
             }
+
+            $commits = @((Invoke-LandingGit -Path $Path -Arguments 'rev-list', '--reverse', "$target..$tip" -What "Listing the commits of $Branch").Output | Where-Object { $_ })
+            Write-Host "$Branch rebases onto $targetName at $target, $($commits.Count) $(if ($commits.Count -eq 1) { 'commit' } else { 'commits' })."
+            $null = Invoke-LandingGit -Path $Snapshot -Arguments 'checkout', '--quiet', '--detach', $target -What "Checking out $target in the landing's snapshot"
+
+            $pairs = @(foreach ($commit in $commits) {
+                    $before = (Invoke-LandingGit -Path $Snapshot -Arguments 'rev-parse', 'HEAD' -What 'Reading the snapshot''s commit').Text
+                    $picked = Invoke-GitCommand -Path $Snapshot -Arguments 'cherry-pick', '--allow-empty', '--empty=drop', $commit
+
+                    if ($picked.Code -ne 0) {
+                        $conflicts = @((Invoke-GitCommand -Path $Snapshot -Arguments 'diff', '--name-only', '--diff-filter=U').Output | Where-Object { $_ })
+                        $null = Invoke-GitCommand -Path $Snapshot -Arguments 'cherry-pick', '--abort'
+                        throw "Rebasing $Branch onto $targetName at $target conflicts at its commit $commit, in $(if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { "what git says: $($picked.Text)" }); rebase it onto $targetName, and land it again."
+                    }
+
+                    $after = (Invoke-LandingGit -Path $Snapshot -Arguments 'rev-parse', 'HEAD' -What 'Reading the snapshot''s commit').Text
+                    [pscustomobject]@{ Old = $commit; New = if ($after -cne $before) { $after } else { $null } }
+                })
+
+            $landing = (Invoke-LandingGit -Path $Snapshot -Arguments 'rev-parse', 'HEAD' -What 'Reading the rebased tip').Text
         }
-        else {
-            # The record of a rebased landing, which a later run counts its reach from: a note on the landed commit
-            # naming the commit the run passed on and the run, added on top of the remote's notes and pushed with dev in
-            # one atomic push, so a record that moved meanwhile moves neither. The note is made in a notes ref of this
-            # landing's own and pushed by its commit, so another landing from the same repository can't change it.
-            $own = "refs/notes/landing-$([guid]::NewGuid().ToString('N'))"
 
-            try {
-                $record = Sync-LandingRecord -Path $Path -Remote $Remote -Into $own
-                $noted = Invoke-GitCommand -Path $Path -Arguments 'notes', "--ref=$own", 'add', '-m', "verified $($tip.Text)`nrun $($run.id)", $landing
+        # Each rewritten commit builds where the rebase changed its build inputs and no recorded pass covers them; on dev,
+        # the tip builds in its affected set.
+        $built = [System.Collections.Generic.List[string]]::new()
+        $rewritten = @($pairs | Where-Object { $_.New -and ($Onto -or $_.New -cne $landing) })
 
-                if ($noted.Code -ne 0) {
-                    throw "Noting the landing of $landing for $($record.Ref) failed, so dev stays at ${dev}: $($noted.Text)"
-                }
+        if ($rewritten.Count -gt 0 -and (Get-BuildInput -Path $Snapshot).Count -gt 0) {
+            foreach ($pair in $rewritten) {
+                $null = Invoke-LandingGit -Path $Snapshot -Arguments 'checkout', '--quiet', '--detach', $pair.Old -What "Checking out $($pair.Old) in the landing's snapshot"
+                $before = Get-BuildInput -Path $Snapshot
+                $null = Invoke-LandingGit -Path $Snapshot -Arguments 'checkout', '--quiet', '--detach', $pair.New -What "Checking out $($pair.New) in the landing's snapshot"
+                $after = Get-BuildInput -Path $Snapshot
+                $changed = [string[]] @($after.Keys | Where-Object { -not $after[$_].Covered -and (-not $before.Contains($_) -or $before[$_].Hash -cne $after[$_].Hash) })
 
-                $notes = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', "$own^{commit}"
-
-                if ($notes.Code -ne 0) {
-                    throw "Reading the note's commit for $($record.Ref) failed, so dev stays at ${dev}: $($notes.Text)"
-                }
-
-                $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', '--atomic', $Remote, "${landing}:refs/heads/dev", "$($notes.Text):$($record.Ref)"
-            }
-            finally {
-                $removedOwn = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', $own
-
-                if ($removedOwn.Code -ne 0) {
-                    Write-Warning "The notes ref the landing made its note in stays at ${own}: $($removedOwn.Text)"
+                if ($changed.Count -gt 0) {
+                    Write-Host "$($pair.New), rewritten from $($pair.Old), builds: the rebase changed the inputs of $($changed -join ', ')."
+                    try { Invoke-BuildCheck -Path $Snapshot -Name $changed }
+                    catch { throw "The rebase of $Branch onto $targetName rewrote $($pair.Old) as $($pair.New), which doesn't build: $($_.Exception.Message) So $targetName stays at $target." }
+                    $built.Add($pair.New)
                 }
             }
 
-            if ($moved.Code -ne 0) {
-                $now = try { Read-RemoteRef -Path $Path -Remote $Remote -Ref $record.Ref } catch { throw "Pushing dev with $($record.Ref) failed, so neither moved, and dev stays at ${dev}: $($moved.Text); and then $($_.Exception.Message)" }
+            $null = Invoke-LandingGit -Path $Snapshot -Arguments 'checkout', '--quiet', '--detach', $landing -What "Checking out $landing in the landing's snapshot"
+        }
 
-                if ("$now" -cne $record.Commit) {
-                    throw "$Remote's $($record.Ref) moved since the landing read it, from $(if ($record.Commit) { $record.Commit } else { 'none' }) to $(if ($now) { $now } else { 'none' }), so neither it nor dev moved, and dev stays at ${dev}; land the branch again: $($moved.Text)"
+        $ci = @()
+
+        if (-not $Onto) {
+            foreach ($kind in $Require) {
+                $unrecorded = @(Get-UnreviewedPath -Path $Snapshot -Base $target -Commit $landing -Kind $kind)
+
+                if ($unrecorded.Count -gt 0) {
+                    throw "No record of a $($kind.ToLowerInvariant()) covers $($unrecorded -join ', ') at the content $landing holds, so dev stays at $target; once it's done at $landing, record it with Add-ReviewRecord -Kind $kind -Commit $landing, and land the branch again."
                 }
+            }
 
-                throw "Pushing dev with $($record.Ref) failed, so neither moved, and dev stays at ${dev}: $($moved.Text)"
+            $outcomes = try { @(Invoke-AffectedSet -Path $Snapshot -Base $target) } catch { throw "$($_.Exception.Message) So dev stays at $target." }
+            $ci = [string[]] @($outcomes | Where-Object { $_.Outcome -ceq 'left' } | ForEach-Object { $_.Name })
+
+            # The set ran on the commit the landing checked out, and on nothing beside it.
+            $held = Invoke-LandingGit -Path $Snapshot -Arguments 'rev-parse', 'HEAD' -What "Reading the commit of the landing's snapshot, $Snapshot"
+            $changes = Invoke-LandingGit -Path $Snapshot -Arguments 'status', '--porcelain', '--untracked-files=all' -What "Reading the changes in the landing's snapshot, $Snapshot"
+
+            if ($held.Text -cne $landing -or $changes.Text) {
+                $found = @(if ($held.Text -cne $landing) { "is at $($held.Text)" }) + @(if ($changes.Text) { "holds changes to $(@($changes.Output | Where-Object { $_ } | ForEach-Object { "$_".Substring(3) }) -join ', ')" })
+                throw "The landing's snapshot, $Snapshot, no longer holds $landing alone once its affected set has run, since it $($found -join ' and '), so dev stays at ${target}: land the branch again."
             }
         }
 
-        foreach ($removal in @(@('push', '--quiet', $Remote, '--delete', $branch), @('branch', '--delete', '--force', $branch))) {
-            $removed = Invoke-GitCommand -Path $Path -Arguments $removal
+        $what = "Move $targetName from $target to $landing$(if ($isRebased) { ", $Branch rebased from $tip" }), and bring the local branches level"
 
-            if ($removed.Code -ne 0) {
-                Write-Warning "dev is at $landing, and $branch stays: $($removed.Text)"
+        if ($PSCmdlet.ShouldProcess($Path, $what)) {
+            if ($Onto) {
+                $null = Invoke-LandingGit -Path $Path -Arguments 'update-ref', "refs/heads/$Onto", $landing, $target -What "Moving $Onto from $target to $landing"
+            }
+            else {
+                $pushed = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "${landing}:refs/heads/dev"
+
+                if ($pushed.Code -ne 0) {
+                    throw "Pushing $landing to $Remote's dev failed, so dev stays where it was; where dev moved meanwhile, land the branch again: $($pushed.Text)"
+                }
+            }
+
+            if ($Onto -or $Branch -clike 'integration/*') {
+                # The branch goes only at the commit that landed, so a commit it gained meanwhile stays on it, and only where
+                # no working tree has it checked out, rebases it or bisects from it.
+                $hold = try {
+                    $holder = Get-BranchWorktree -Path $Path -Branch $Branch
+                    if ($holder) { "$holder has it checked out" } else { Get-BranchHold -Path $Path -Branch $Branch }
+                }
+                catch { "git can't list the working trees: $($_.Exception.Message)" }
+
+                if ($hold) {
+                    Write-Warning "$targetName is at $landing, and $Branch stays, since $hold."
+                }
+                else {
+                    $removed = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', "refs/heads/$Branch", $tip
+
+                    if ($removed.Code -ne 0) {
+                        Write-Warning "$targetName is at $landing, and $Branch stays, since it no longer points at $tip, the commit that landed: $($removed.Text)"
+                    }
+                }
+            }
+            else {
+                $stays = Update-LocalBranch -Path $Path -Branch $Branch -Commit $landing -From $(if ($isRebased) { $tip } else { '' })
+
+                if ($stays) {
+                    Write-Warning "$targetName is at $landing, and $Branch stays where it is, since $stays"
+                }
+            }
+
+            if (-not $Onto -and $Branch -cne 'dev') {
+                $stays = Update-LocalBranch -Path $Path -Branch 'dev' -Commit $landing
+
+                if ($stays) {
+                    Write-Warning "$Remote's dev is at $landing, and the local dev stays where it is, since $stays"
+                }
             }
         }
 
-        $stays = Update-LocalDev -Path $Path -Commit $landing
-
-        if ($stays) {
-            Write-Warning "$Remote's dev is at $landing, and the local dev stays where it is, since $stays"
-        }
+        [pscustomobject]@{ Branch = $Branch; Target = $targetName; Commit = $landing; Previous = $target; Rebased = $isRebased; Built = $built.ToArray(); CI = $ci }
     }
-
-    [pscustomobject]@{ Branch = $branch; Commit = $landing; Verified = $tip.Text; Previous = $dev; Run = $run.id }
+    finally {
+        $lock.Dispose()
+    }
 }
 
-Export-ModuleMember -Function Start-IntegrationBranch, Complete-IntegrationBranch
+function Add-ReviewRecord {
+    <#
+    .SYNOPSIS
+    Records that a change was reviewed or walked: each path the change holds, at the content a commit gives it.
+
+    .DESCRIPTION
+    Records a review, the independent review a risky change takes, or a walk, the manual check of what a change shows a
+    person, once it's done. The change runs from the merge base of -Commit, the commit reviewed or walked, and -Base, to
+    -Commit. Each path it holds is recorded at the content -Commit gives it, its git blob id, or as removed, in the
+    record of passes in the main working tree's .sandbox/gate/check-passes.txt, beside the checks' passes, and released
+    as they are after 14 days. What the working tree holds beyond the commit is never recorded.
+
+    Complete-Landing reads the records of the kinds the change needs: it lands only where a record of each covers every
+    path the change holds, at the content its tip holds. A path changed after its record is uncovered, so a fix made
+    after a review is reviewed again, and a page changed after its walk is walked again. Where a landing's rebase
+    changed a path, its refusal names the rebased commit, which the review or the walk reads and the record names.
+
+    It returns the paths it recorded.
+
+    .PARAMETER Kind
+    Review, for an independent review, or Walk, for a manual check.
+
+    .PARAMETER Path
+    A folder of the repository; the current one unless given.
+
+    .PARAMETER Base
+    The branch or commit the change runs from, as Get-AffectedSet takes it.
+
+    .PARAMETER Commit
+    The commit reviewed or walked; the one checked out unless given.
+
+    .EXAMPLE
+    Add-ReviewRecord -Kind Review
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [ValidateSet('Review', 'Walk')] [string] $Kind,
+        [string] $Path = (Get-Location).Path,
+        [string] $Base,
+        [string] $Commit = 'HEAD'
+    )
+
+    $change = Get-ReviewedChange -Path $Path -Base $Base -Commit $Commit -Kind $Kind
+
+    if ($change.Files.Count -eq 0) {
+        throw "The change holds no path, so there's no $($Kind.ToLowerInvariant()) to record."
+    }
+
+    if ($PSCmdlet.ShouldProcess($change.Record, "Record a $($Kind.ToLowerInvariant()) of $($change.Files.Count) paths")) {
+        Add-ReviewPass -Change $change -Kind $Kind
+    }
+
+    @($change.Files | ForEach-Object { $_.File })
+}
+
+Export-ModuleMember -Function Start-IntegrationBranch, Complete-Landing, Add-ReviewRecord

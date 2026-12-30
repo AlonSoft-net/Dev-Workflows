@@ -236,13 +236,18 @@ Each check that passes is recorded against a hash of what it reads. A later run 
   - Evidence: its pass is recorded, as every check's is, so a build that passed on its inputs never runs again only to
     prove it did.
   - Output: what it built, on disk in the worktree, which the checks after it read. It runs, though its pass covers
-    it, wherever a check after it in the run has to run, since only the build establishes that its output is there and
-    current. An incremental build makes that run cheap. Where no check after it runs, its pass skips it.
+    it or the change doesn't reach it, wherever a check after it in the run has to run, since only the build
+    establishes that its output is there and current. An incremental build makes that run cheap. Where no check after
+    it runs, it runs only where the change reaches it and no pass covers it.
 - **The record is one file in the main working tree's `.sandbox`,** so every worktree of the repository reads it. Each
   pass is a line: the hash, the check, the folder or selected item, the commit and the time. Runs append under a lock.
 - **A pass is valid while its hash matches,** and released after 14 days, when a run next writes the file. Removing the
   file releases every pass.
 - **A run records only passes,** never a failure, a skip or a check that runs in CI.
+- **A pass is recorded only where the check left the working tree as it found it:** the commit checked out,
+  the index, and each path git doesn't ignore. Where any of them changed while the check ran, the run stops at
+  that check, records no pass for it, and names what changed. A project has its checks write only what git
+  ignores.
 - **CI keeps no record.** A run in CI runs its jobs where `actions/reach` finds them reached.
 
 ## The rules

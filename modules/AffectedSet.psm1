@@ -371,10 +371,10 @@ function Get-SetRoot {
 }
 
 # The base a change runs from: -Base where it's given, or else the remote's dev, or its default branch where it has
-# no dev. The remote is origin, or the repository's one remote. Returns the base's name and the merge base of the
-# commit checked out with it.
+# no dev. The remote is origin, or the repository's one remote. Returns the base's name and the merge base of -Commit,
+# the commit checked out unless given, with it.
 function Resolve-SetBase {
-    param([Parameter(Mandatory)] [string] $Root, [string] $Base)
+    param([Parameter(Mandatory)] [string] $Root, [string] $Base, [string] $Commit = 'HEAD')
 
     if (-not $Base) {
         $remotes = @(Invoke-SetGit -Root $Root -Arguments 'remote')
@@ -401,14 +401,14 @@ function Resolve-SetBase {
         }
     }
 
-    $mergeBase = Invoke-GitCommand -Path $Root -Arguments 'merge-base', 'HEAD', $Base
+    $mergeBase = Invoke-GitCommand -Path $Root -Arguments 'merge-base', $Commit, $Base
 
     if ($mergeBase.Code -ne 0) {
         if ((Invoke-GitCommand -Path $Root -Arguments 'rev-parse', '--verify', '--quiet', "$Base^{commit}").Code -ne 0) {
             throw "-Base names $Base, which isn't a commit in $Root."
         }
 
-        throw "The commit checked out in $Root and $Base share no history, so the change has no merge base to run from."
+        throw "$(if ($Commit -ceq 'HEAD') { "The commit checked out in $Root" } else { "$Commit in $Root" }) and $Base share no history, so the change has no merge base to run from."
     }
 
     [pscustomobject]@{ Name = $Base; MergeBase = $mergeBase.Output -join '' }
@@ -417,13 +417,15 @@ function Resolve-SetBase {
 # The change from a merge base to the working tree, and every path the working tree holds that git doesn't ignore,
 # each with its git blob id: the index's for a file the working tree holds as the index does, and its content's
 # otherwise. The change holds the files changed since the merge base, committed or not, and the files git doesn't track
-# or ignore.
+# or ignore. Its state is a hash of the index, the status and the blobs it read.
 function Get-SetChange {
     param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string] $MergeBase)
 
     $content = [System.Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
 
-    foreach ($line in Invoke-SetGit -Root $Root -Arguments 'ls-files', '--stage') {
+    $indexLines = @(Invoke-SetGit -Root $Root -Arguments 'ls-files', '--stage')
+
+    foreach ($line in $indexLines) {
         $tab = $line.IndexOf("`t")
         $content[$line.Substring($tab + 1)] = $line.Split(' ')[1]
     }
@@ -432,7 +434,9 @@ function Get-SetChange {
     $changed = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     $hashed = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($line in Invoke-SetGit -Root $Root -Arguments 'status', '--porcelain', '--untracked-files=all', '--no-renames') {
+    $statusLines = @(Invoke-SetGit -Root $Root -Arguments 'status', '--porcelain', '--untracked-files=all', '--no-renames')
+
+    foreach ($line in $statusLines) {
         $file = $line.Substring(3)
 
         if ($line.StartsWith('??')) {
@@ -462,7 +466,13 @@ function Get-SetChange {
         }
     }
 
-    [pscustomobject]@{ Changed = [string[]] @($changed); Content = $content }
+    # What the working tree held as the change was read: its index, its status and each changed file's blob, so a run
+    # tells a tree that changed since from the one its inputs were hashed from.
+    $blobLines = @(for ($index = 0; $index -lt $hashed.Count; $index++) { "$($hashed[$index]) $($content[$hashed[$index]])" })
+    $stateText = "index`n$($indexLines -join "`n")`nstatus`n$($statusLines -join "`n")`nblobs`n$($blobLines -join "`n")`n"
+    $state = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($stateText))).ToLowerInvariant()
+
+    [pscustomobject]@{ Changed = [string[]] @($changed); Content = $content; State = $state }
 }
 
 # The .NET projects the repository holds, each with its folder and the projects it depends on through project
@@ -1057,9 +1067,10 @@ function Invoke-SelectCommand {
 }
 
 # Works out a change's affected set, as Get-AffectedSet sets out, and returns it with what a run needs to record its
-# passes: each check's items with their inputs' hashes.
+# passes: each check's items with their inputs' hashes. -Builds holds every check that builds, whole, whatever the change
+# reaches, and no other.
 function Resolve-AffectedSet {
-    param([Parameter(Mandatory)] [string] $Path, [string] $Base)
+    param([Parameter(Mandatory)] [string] $Path, [string] $Base, [switch] $Builds)
 
     $repository = Get-SetRoot -Path $Path
     $root = $repository.Root
@@ -1187,6 +1198,12 @@ function Resolve-AffectedSet {
         $selection = $null
         $count = $null
         $answer = $null
+
+        if ($Builds) {
+            if (-not $check.Builds) { continue }
+            $entry.Whole = $true
+        }
+
         $isReached = $entry.Whole -or $entry.Folders.Count -gt 0
 
         if ($check.Select -and -not $entry.Whole -and $given.Count -gt 0) {
@@ -1200,8 +1217,14 @@ function Resolve-AffectedSet {
             $entry.Whole = $answer.Whole
         }
 
+        # A check that builds stays in the set, whole, where the change doesn't reach it, so it runs where a check
+        # after it runs and reads what it builds.
+        $isUnreached = $false
+
         if ($check.Runs -cne 'always' -and -not $isReached) {
-            continue
+            if (-not $check.Builds -or $check.Runs -ceq 'ci') { continue }
+            $isUnreached = $true
+            $entry.Whole = $true
         }
 
         if ($check.Runs -ceq 'always' -or $entry.Whole) {
@@ -1221,7 +1244,7 @@ function Resolve-AffectedSet {
 
         # A check that runs in CI is never run on the machine, so it has no items to record.
         if ($check.Runs -ceq 'ci') {
-            $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = @(); Configuration = $null })
+            $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = @(); Configuration = $null; Unreached = $false })
             continue
         }
 
@@ -1264,7 +1287,7 @@ function Resolve-AffectedSet {
             $item | Add-Member -NotePropertyName Pass -NotePropertyValue $passes["$($item.Hash)`t$($unit.Name)`t$($item.Entry)"]
         }
 
-        $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = $items.ToArray(); Configuration = $configuration })
+        $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = $items.ToArray(); Configuration = $configuration; Unreached = $isUnreached })
     }
 
     [pscustomobject]@{
@@ -1272,6 +1295,8 @@ function Resolve-AffectedSet {
         Base      = $resolvedBase.Name
         MergeBase = $resolvedBase.MergeBase
         Commit    = $commit
+        State     = $change.State
+        Content   = $change.Content
         Paths     = [string[]] $changed
         Map       = $map
         Record    = $record
@@ -1320,6 +1345,149 @@ function ConvertTo-AffectedCheck {
         Paths     = $Check.Paths
         Passes    = $passes
     }
+}
+
+# Runs the checks given, each with its selection, as one heavy run, in their order: it stops at the first that fails,
+# naming it, records each that passes, and marks its outcome passed.
+function Invoke-SetRun {
+    param([Parameter(Mandatory)] [object] $Set, [Parameter(Mandatory)] [object[]] $Runs, [Parameter(Mandatory)] [System.Collections.IDictionary] $Outcomes)
+
+    Invoke-HeavyRun {
+        foreach ($run in $Runs) {
+            $check = $run.Check
+            $name = $check.Unit.Name
+            $definition = $check.Unit.Check
+            $arguments = [ordered]@{}
+            foreach ($argument in $definition.Arguments.Keys) { $arguments[$argument] = $definition.Arguments[$argument] }
+            if ($check.Unit.Project) { $arguments['Project'] = $check.Unit.Project.Path }
+            if ($null -ne $run.Selection) { $arguments['Selection'] = $run.Selection }
+            Write-Host "$name runs$(if ($null -ne $run.Selection) { " for $($run.Selection -join ', ')" })."
+            Push-Location -LiteralPath $Set.Root
+
+            try {
+                $global:LASTEXITCODE = 0
+                Invoke-MapScript (Join-Path $Set.Root $definition.Script) -Parameter $arguments | Out-Host
+                $code = $global:LASTEXITCODE
+            }
+            catch {
+                throw "The affected set stopped at $name, whose script $($definition.Script) failed: $($_.Exception.Message)"
+            }
+            finally {
+                Pop-Location
+            }
+
+            if ($code -ne 0) {
+                throw "The affected set stopped at $name, whose script $($definition.Script) ended with exit code $code."
+            }
+
+            # A pass describes the tree its inputs were hashed from, so a tree that changed while the check ran records
+            # none.
+            $now = (Get-SetRoot -Path $Set.Root).Commit
+            $after = Get-SetChange -Root $Set.Root -MergeBase $Set.MergeBase
+
+            if ($now -cne $Set.Commit -or $after.State -cne $Set.State) {
+                $files = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+                foreach ($file in @($Set.Content.Keys) + @($after.Content.Keys)) { $null = $files.Add($file) }
+                $moved = @($files | Where-Object { -not $Set.Content.ContainsKey($_) -or -not $after.Content.ContainsKey($_) -or $Set.Content[$_] -cne $after.Content[$_] })
+                $what = if ($now -cne $Set.Commit) { "the commit $($Set.Root) holds moved from $($Set.Commit) to $now" } elseif ($moved.Count -gt 0) { "$($moved -join ', ') changed in $($Set.Root)" } else { "the index of $($Set.Root) changed" }
+                throw "The affected set stopped at $name, since $what while it ran, so its pass isn't recorded: have each check write only what git ignores, and run the set again on a tree nothing else changes while it runs."
+            }
+
+            $Outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'passed'; Selection = $run.Selection }
+
+            # The configuration is read again once the check passes, so a check that fetched what it ran on records it.
+            $configuration = [string[]] @(Get-CheckConfiguration -Root $Set.Root -Shared @(Get-MapConfiguration -Root $Set.Root -Map $Set.Map) -Check $definition)
+            $ran = @($check.Items | Where-Object { $null -eq $run.Selection -or $run.Selection -ccontains $_.Entry })
+            $time = [datetimeoffset]::UtcNow
+            $passes = @($ran | ForEach-Object { [pscustomobject]@{ Hash = Get-InputHash -Configuration $configuration -Inputs $_.Inputs -Digest $_.Digest; Check = $name; Item = $_.Entry; Commit = $Set.Commit; Time = $time } })
+
+            if ($passes.Count -gt 0) {
+                Add-PassRecord -File $Set.Record -Passes $passes
+            }
+        }
+    }
+}
+
+# Each check that builds, run whole, by its name: the hash of its inputs at what a working tree holds, and whether a
+# recorded pass covers them.
+function Get-BuildInput {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $inputs = [ordered]@{}
+
+    foreach ($check in (Resolve-AffectedSet -Path $Path -Base HEAD -Builds).Checks) {
+        $whole = @($check.Items | Where-Object { $_.Entry -ceq '' })[0]
+        $inputs[$check.Unit.Name] = [pscustomobject]@{ Hash = $whole.Hash; Covered = $null -ne $whole.Pass }
+    }
+
+    $inputs
+}
+
+# Runs each check that builds whose name is given, whole, at what a working tree holds, as one heavy run, and records
+# each pass.
+function Invoke-BuildCheck {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Name)
+
+    $set = Resolve-AffectedSet -Path $Path -Base HEAD -Builds
+    $runs = @($set.Checks | Where-Object { $Name -ccontains $_.Unit.Name } | ForEach-Object { [pscustomobject]@{ Check = $_; Selection = $null } })
+
+    if ($runs.Count -gt 0) {
+        Invoke-SetRun -Set $set -Runs $runs -Outcomes ([ordered]@{})
+    }
+}
+
+# The hash a record of a review or a walk keeps for one path at its content: its blob id, or - where the change
+# removes it.
+function Get-ReviewHash {
+    param([Parameter(Mandatory)] [string] $Kind, [Parameter(Mandatory)] [string] $File, [Parameter(Mandatory)] [string] $Content)
+
+    $text = "review`n$Kind`n$File`n$Content`n"
+    [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+}
+
+# The paths of a change, from the merge base of a commit and a base to that commit, each with the hash of the content
+# the commit gives it for a kind of review, and the commit and the record of passes. The commit is the one checked out
+# unless given.
+function Get-ReviewedChange {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Base, [string] $Commit = 'HEAD', [Parameter(Mandatory)] [string] $Kind)
+
+    $repository = Get-SetRoot -Path $Path
+    $read = Invoke-GitCommand -Path $repository.Root -Arguments 'rev-parse', '--verify', '--quiet', "$Commit^{commit}"
+
+    if ($read.Code -ne 0) {
+        throw "-Commit names $Commit, which isn't a commit in $($repository.Root)."
+    }
+
+    $reviewed = $read.Text
+    $resolvedBase = Resolve-SetBase -Root $repository.Root -Base $Base -Commit $reviewed
+    $content = @{}
+
+    foreach ($line in Invoke-SetGit -Root $repository.Root -Arguments 'ls-tree', '-r', $reviewed) {
+        $tab = $line.IndexOf("`t")
+        $content[$line.Substring($tab + 1)] = $line.Substring(0, $tab).Split(' ')[2]
+    }
+
+    $files = @(foreach ($file in Invoke-SetGit -Root $repository.Root -Arguments 'diff', '--name-only', '--no-renames', $resolvedBase.MergeBase, $reviewed, '--') {
+            if ($file -match '[\t\r\n]') {
+                throw "The change's path '$file' holds a tab or a line break, which the record of reviews can't hold."
+            }
+
+            $blob = if ($content.ContainsKey($file)) { $content[$file] } else { '-' }
+            [pscustomobject]@{ File = $file; Hash = Get-ReviewHash -Kind $Kind -File $file -Content $blob }
+        })
+
+    [pscustomobject]@{ Files = $files; Commit = $reviewed; Record = Join-Path $repository.Main @passRecordPath }
+}
+
+# The paths of a change, from the merge base of a commit and a base to that commit, that no record of the kind given
+# covers at the content the commit gives them. The commit is the one checked out unless given.
+function Get-UnreviewedPath {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Base, [string] $Commit = 'HEAD', [Parameter(Mandatory)] [ValidateSet('Review', 'Walk')] [string] $Kind)
+
+    $change = Get-ReviewedChange -Path $Path -Base $Base -Commit $Commit -Kind $Kind
+    $recorded = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($pass in @(Read-PassRecord -File $change.Record)) { $null = $recorded.Add("$($pass.Hash)`t$($pass.Check)`t$($pass.Item)") }
+    @($change.Files | Where-Object { -not $recorded.Contains("$($_.Hash)`t$Kind`t$($_.File)") } | ForEach-Object { $_.File })
 }
 
 function Get-AffectedSet {
@@ -1375,7 +1543,7 @@ function Get-AffectedSet {
         Base      = $set.Base
         MergeBase = $set.MergeBase
         Paths     = $set.Paths
-        Checks    = @($set.Checks | ForEach-Object { ConvertTo-AffectedCheck -Check $_ })
+        Checks    = @($set.Checks | Where-Object { -not $_.Unreached } | ForEach-Object { ConvertTo-AffectedCheck -Check $_ })
     }
 
     if ($Json) {
@@ -1402,8 +1570,9 @@ function Invoke-AffectedSet {
     - It stops between checks, at the first that fails, and throws, naming it. A check runs its whole selection.
     - It skips a check whose inputs and configuration match a recorded pass, naming the pass, and runs only the items
       of a selection that no pass covers.
-    - A check that builds runs, though a pass covers it, where a check after it runs, since only the build establishes
-      the output that check reads. Where no check after it runs, its pass skips it.
+    - A check that builds runs, though a pass covers it or the change doesn't reach it, where a check after it runs,
+      since only the build establishes the output that check reads. Where no check after it runs, it runs only where
+      the change reaches it and no pass covers it.
     - It runs as one heavy run through Invoke-HeavyRun where a check runs, so it starts once the machine has room. A run
       that skips every check doesn't wait.
     - A check that runs in CI is never run, and the run names it.
@@ -1455,17 +1624,17 @@ function Invoke-AffectedSet {
         $coveredItems = [string[]] @($covering | ForEach-Object { $_.Entry })
         $remaining = [string[]] @($check.Selection | Where-Object { $coveredItems -cnotcontains $_ })
         $covered = $covering.Count -gt 0 -and ($check.Whole -or $coveredItems -ccontains '' -or $remaining.Count -eq 0)
-        $plans.Add([pscustomobject]@{ Check = $check; Covering = $covering; Remaining = $remaining; Runs = -not $covered; ForOutput = $false })
+        $plans.Add([pscustomobject]@{ Check = $check; Covering = $covering; Remaining = $remaining; Runs = -not $covered -and -not $check.Unreached; ForOutput = $false })
     }
 
-    # A check that builds runs its whole selection, though passes cover it, where a check after it runs, since only the
-    # build establishes the output that check reads.
+    # A check that builds runs its whole selection, though passes cover it or the change doesn't reach it, where a check
+    # after it runs, since only the build establishes the output that check reads.
     $laterRuns = $false
 
     for ($index = $plans.Count - 1; $index -ge 0; $index--) {
         $plan = $plans[$index]
 
-        if ($plan.Check.Unit.Check.Builds -and $laterRuns -and $plan.Covering.Count -gt 0) {
+        if ($plan.Check.Unit.Check.Builds -and $laterRuns -and ($plan.Covering.Count -gt 0 -or $plan.Check.Unreached)) {
             $plan.Runs = $true
             $plan.ForOutput = $true
         }
@@ -1482,13 +1651,21 @@ function Invoke-AffectedSet {
         $named = @($covering | ForEach-Object { "$(if ($_.Entry) { "for $($_.Entry) " })on $($_.Pass.Commit.Substring(0, 12)) at $($_.Pass.Time.ToLocalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture))" }) -join ', '
         $passNoun = if ($covering.Count -eq 1) { 'pass' } else { 'passes' }
 
+        if (-not $plan.Runs -and $check.Unreached) {
+            $outcomes.Remove($name)
+            continue
+        }
+
         if (-not $plan.Runs) {
             Write-Host "$name skips: its inputs match the $passNoun recorded $named."
             $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'skipped'; Selection = $check.Selection }
             continue
         }
 
-        if ($plan.ForOutput) {
+        if ($plan.ForOutput -and $check.Unreached) {
+            Write-Host "$name runs, though the change doesn't reach it, since a check after it runs and reads what it builds."
+        }
+        elseif ($plan.ForOutput) {
             Write-Host "$name runs, though its inputs match the $passNoun recorded $named, since a check after it runs and reads what it builds."
         }
         elseif ($covering.Count -gt 0) {
@@ -1501,47 +1678,7 @@ function Invoke-AffectedSet {
     }
 
     if ($runs.Count -gt 0) {
-        Invoke-HeavyRun {
-            foreach ($run in $runs) {
-                $check = $run.Check
-                $name = $check.Unit.Name
-                $definition = $check.Unit.Check
-                $arguments = [ordered]@{}
-                foreach ($argument in $definition.Arguments.Keys) { $arguments[$argument] = $definition.Arguments[$argument] }
-                if ($check.Unit.Project) { $arguments['Project'] = $check.Unit.Project.Path }
-                if ($null -ne $run.Selection) { $arguments['Selection'] = $run.Selection }
-                Write-Host "$name runs$(if ($null -ne $run.Selection) { " for $($run.Selection -join ', ')" })."
-                Push-Location -LiteralPath $set.Root
-
-                try {
-                    $global:LASTEXITCODE = 0
-                    Invoke-MapScript (Join-Path $set.Root $definition.Script) -Parameter $arguments | Out-Host
-                    $code = $global:LASTEXITCODE
-                }
-                catch {
-                    throw "The affected set stopped at $name, whose script $($definition.Script) failed: $($_.Exception.Message)"
-                }
-                finally {
-                    Pop-Location
-                }
-
-                if ($code -ne 0) {
-                    throw "The affected set stopped at $name, whose script $($definition.Script) ended with exit code $code."
-                }
-
-                $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'passed'; Selection = $run.Selection }
-
-                # The configuration is read again once the check passes, so a check that fetched what it ran on records it.
-                $configuration = [string[]] @(Get-CheckConfiguration -Root $set.Root -Shared @(Get-MapConfiguration -Root $set.Root -Map $set.Map) -Check $definition)
-                $ran = @($check.Items | Where-Object { $null -eq $run.Selection -or $run.Selection -ccontains $_.Entry })
-                $time = [datetimeoffset]::UtcNow
-                $passes = @($ran | ForEach-Object { [pscustomobject]@{ Hash = Get-InputHash -Configuration $configuration -Inputs $_.Inputs -Digest $_.Digest; Check = $name; Item = $_.Entry; Commit = $set.Commit; Time = $time } })
-
-                if ($passes.Count -gt 0) {
-                    Add-PassRecord -File $set.Record -Passes $passes
-                }
-            }
-        }
+        Invoke-SetRun -Set $set -Runs $runs.ToArray() -Outcomes $outcomes
     }
     else {
         Write-Host 'No check runs, so the run doesn''t wait for room.'
@@ -1550,4 +1687,12 @@ function Invoke-AffectedSet {
     @($outcomes.Values)
 }
 
-Export-ModuleMember -Function Get-AffectedSet, Invoke-AffectedSet
+# Records each path of a change, as Get-ReviewedChange gives it, as reviewed or walked, in the record of passes.
+function Add-ReviewPass {
+    param([Parameter(Mandatory)] [object] $Change, [Parameter(Mandatory)] [ValidateSet('Review', 'Walk')] [string] $Kind)
+
+    $time = [datetimeoffset]::UtcNow
+    Add-PassRecord -File $Change.Record -Passes @($Change.Files | ForEach-Object { [pscustomobject]@{ Hash = $_.Hash; Check = $Kind; Item = $_.File; Commit = $Change.Commit; Time = $time } })
+}
+
+Export-ModuleMember -Function Get-AffectedSet, Invoke-AffectedSet, Get-BuildInput, Invoke-BuildCheck, Get-ReviewedChange, Get-UnreviewedPath, Add-ReviewPass

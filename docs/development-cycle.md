@@ -41,7 +41,7 @@ flowchart TD
     plan ==> approve ==> design ==> change
     change -.->|a decision to keep| decision
     decision -.-> change
-    change ==> review ==> walk ==>|affected set passes, or<br/>the agents' integration run| dev
+    change ==> review ==> walk ==>|affected set passes, or<br/>the agents' combined set| dev
     taker -->|integration run passes| dev
     dev --> report
     report -.->|what's open| approve
@@ -183,11 +183,10 @@ How to read the diagrams:
 - **`dev` fast-forwards to the change.** A push to `dev` runs nothing in CI, as
   [Landing work](branches.md#landing-work) sets out.
 - **Several agents' work lands through an integration branch,** as
-  [Landing several agents' work](agents.md#landing-several-agents-work) sets out. Each agent's work is reviewed
-  before it reaches the branch. `dev` moves only once the branch's integration run passes in CI.
-- **A .NET SDK patch lands the same way,** through the SDK taker's integration branch. It lands on its integration
-  run alone, since it moves only the pinned SDK and its lock files, as [The SDK taker](../README.md#the-sdk-taker)
-  sets out.
+  [Landing several agents' work](agents.md#landing-several-agents-work) sets out. The batch's risky work is reviewed
+  on the branch. `dev` moves only once the combined result's affected set passes on the machine.
+- **A .NET SDK patch lands through the SDK taker's integration branch,** on its integration run in CI alone, since it
+  moves only the pinned SDK and its lock files, as [The SDK taker](../README.md#the-sdk-taker) sets out.
 - **The session ends its task with a report the maintainer reads,** as
   [When a task ends](reporting.md#when-a-task-ends) sets out. The report gives what changed, its commits, what the
   checks said, what the review found, each decision it recorded, and what's open, each with a recommendation. The

@@ -15,6 +15,25 @@
   - **Migration** — in `.config/checks.json`, make each check whose `runs` is `integration` `ci` where the machine can't
     run it, and `always` or `reached` where it can, and remove each `limit`. Read a check the set leaves to CI from its
     `Runs`, `ci`, rather than from `Left`.
+- **`Complete-Landing` replaces `Complete-IntegrationBranch`,** as [Integration](docs/verification.md#integration) and
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) set out. It lands the current branch, or
+  `-Branch`, on the remote's `dev` once its tip's affected set passes in the landing's snapshot, or with `-Onto` an
+  agent's branch on its batch's integration branch. It rebases where its target moved, and builds each commit whose
+  build inputs the rebase changed. It reads no CI run, takes no `-Workflow`, `-Release`, `-PinnedPath`, `-LinkBranch` or
+  `-Exclude`, and writes no note. One landing at a time holds a snapshot, and it needs git 2.45 or later.
+  - **Migration** — land a change with `Complete-Landing`, and a risky one with `Complete-Landing -Require Review` once
+    `Add-ReviewRecord` records its review, rather than pushing an integration branch for a CI run. Use git 2.45 or
+    later.
+- **`Invoke-AffectedSet` records no pass for a check that changed the working tree while it ran,** as [The record of
+  passes](docs/proposals/affected-set-design.md#the-record-of-passes) sets out: the commit checked out, the index or a
+  path git doesn't ignore. It stops at that check and names what changed.
+  - **Migration** — have each check write only what git ignores, such as its test results and its build output.
+
+### Added features
+
+- **`Add-ReviewRecord` records that a change was reviewed or walked,** each path at the content a commit gives it,
+  `-Commit` or the one checked out, which `Complete-Landing -Require` reads, as
+  [Integration](docs/verification.md#integration) sets out.
 
 ### Changed behavior
 
@@ -26,8 +45,10 @@
   consumer meets after the release becomes such a test in the fix that answers it.
 - **A check that builds has its pass recorded like any other,** as [The record of
   passes](docs/proposals/affected-set-design.md#the-record-of-passes) sets out. Where no check after it runs, its pass
-  skips it. Where one does, it runs, though a pass covers it, since only the build establishes the output that check
-  reads.
+  skips it. Where one does, it runs, though a pass covers it or the change doesn't reach it, since only the build
+  establishes the output that check reads.
+- **`Start-IntegrationBranch`'s branch stays on the machine,** and lands through `Complete-Landing`, as [Landing several
+  agents' work](docs/agents.md#landing-several-agents-work) sets out.
 
 ## `1.0.0-rc.10`
 
@@ -70,7 +91,7 @@
 ### Changed behavior
 
 - **A batch's affected set runs on the machine beside its integration run,** as [The integration
-  run](docs/verification.md#the-integration-run) sets out: the orchestrator pushes the integration branch as it starts
+  run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) sets out: the orchestrator pushes the integration branch as it starts
   the combined result's affected set, and cancels the integration run as soon as the machine's run fails. `dev` moves
   only once the integration run passes, and a failure the machine's run finds holds the landing. Answers request 40.
 
@@ -1765,7 +1786,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   command reads a ruleset naming the default branch as the branch it names in that repository, and holds a
   repository's default branch to `main`, saying how to change it. A project that applied `1.0.0-preview.8`'s
   rulesets applies them again.
-- **The [integration run](docs/verification.md#the-integration-run) builds, tests and checks everything at once:** the
+- **The [integration run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) builds, tests and checks everything at once:** the
   project's full workflow on the pushed integration branch, in CI, sharded, and `dev` moves only once it passes.
   `Complete-IntegrationBranch` reads that run from CI, taking `-Workflow` in place of `-Commit`. A project following
   an earlier release pushes its integration branch for the integration run rather than running it on the machine,

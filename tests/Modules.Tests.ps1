@@ -158,16 +158,6 @@ function New-DiagramStandIn {
     }
 }
 
-# Defines the gh command the integration cases read CI through: the full workflow passed on a push of each commit
-# $global:IntegrationPassed lists, in a run numbered 7.
-$useIntegrationGh = {
-    function global:gh {
-        $global:LASTEXITCODE = 0
-        $commit = if ("$($args[1])" -match 'head_sha=([0-9a-f]+)') { $Matches[1] } else { '' }
-        $runs = @(if ($global:IntegrationPassed -ccontains $commit) { @{ id = 7; head_sha = $commit; status = 'completed'; conclusion = 'success' } })
-        @{ workflow_runs = $runs } | ConvertTo-Json -Depth 5 -Compress
-    }
-}
 # Writes a NuGet package holding only its nuspec, of an id and a version, and returns its path.
 function New-TestNuGetPackage {
     param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version)
@@ -329,6 +319,51 @@ function New-TestRepository {
     $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
 
     [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
+}
+
+# A remote with dev at a first commit, and a clone of it, as New-TestRepository makes them, whose dev also holds a check
+# map for the landing's cases: Build, a check that builds from src/**, notes the commit it built in .sandbox/ran.txt and
+# writes its output in .sandbox/out; Tests, reached by src/** and tests/**, which notes itself and fails where that
+# output is missing; Linux, which runs in CI; and docs/**, which reaches no check. Each check fails where
+# .sandbox/fail-<name> exists, and Tests runs the script $env:LANDING_CASE_DURING_CHECK names, where it names one, in
+# the folder the check runs in. The clone ignores .sandbox.
+function New-LandingRepository {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    $repository = New-TestRepository -Name $Name
+    $build = @'
+param([Parameter(Mandatory)] [string] $Name)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path (Join-Path $sandbox 'out')
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name $(git -C $PSScriptRoot rev-parse HEAD)`n")
+[System.IO.File]::WriteAllText((Join-Path $sandbox 'out' 'built.txt'), 'built')
+if (Test-Path -LiteralPath (Join-Path $sandbox "fail-$Name")) { exit 1 }
+'@
+    $tests = @'
+param([Parameter(Mandatory)] [string] $Name)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name`n")
+if ($env:LANDING_CASE_DURING_CHECK) { & $env:LANDING_CASE_DURING_CHECK }
+if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'out' 'built.txt'))) { throw 'the build output is missing' }
+if (Test-Path -LiteralPath (Join-Path $sandbox "fail-$Name")) { exit 1 }
+'@
+    $map = '{ "noCheck": ["docs/**"], "checks": [{ "name": "Build", "runs": "reached", "builds": true, "paths": ["src/**"], "script": "build.ps1", "arguments": { "Name": "Build" } }, { "name": "Tests", "runs": "reached", "paths": ["src/**", "tests/**"], "script": "tests.ps1", "arguments": { "Name": "Tests" } }, { "name": "Linux", "runs": "ci", "paths": ["src/**"] }] }'
+    Set-AffectedFile -Path $repository.Clone -File @{ '.gitignore' = ".sandbox/`n"; 'build.ps1' = $build; 'tests.ps1' = $tests; '.config/checks.json' = $map; 'src/a.txt' = 'a'; 'tests/a.txt' = 'a'; 'docs/roadmap.md' = "# Roadmap`n" }
+    $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--all'
+    $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'checks'
+    $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
+    $repository | Add-Member -NotePropertyName Snapshot -NotePropertyValue (Join-Path $repository.Clone '.sandbox' 'worktrees' 'landing') -PassThru
+}
+
+# Writes the files given into a repository, commits them, and returns the commit.
+function New-LandingCommit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [System.Collections.IDictionary] $File, [string] $Message = 'change')
+
+    Set-AffectedFile -Path $Path -File $File
+    $null = Invoke-TestGit -Path $Path -Arguments (@('add', '--') + @($File.Keys))
+    $null = Invoke-TestGit -Path $Path -Arguments 'commit', '--quiet', '-m', $Message
+    Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
 }
 
 # A time past the cleanup's window of seven days and a remote branch's retention of 21 days, within git's 30 days for
@@ -5851,14 +5886,15 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             if (-not ($said | Where-Object { "$_" -like 'First skips: its inputs match the pass recorded on *' })) { "the second run didn't name the pass it counted: $($said -join ' | ')" }
             if (-not ($said | Where-Object { "$_" -ceq 'No check runs, so the run doesn''t wait for room.' }) -or $roomReads.Count -ne $readsBefore) { "the run that skipped every check read the machine: $($said -join ' | ')" }
 
-            # A check reached whole runs, however much it reaches, and a check that runs in CI is named and never run.
+            # A check reached whole runs, however much it reaches, with the check before it that builds, which the change
+            # doesn't reach, and a check that runs in CI is named and never run.
             Set-AffectedFile -Path $path -File @{ 'third/a.txt' = 'a'; 'expensive/a.txt' = 'changed' }
             $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
             $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
             Set-AffectedFile -Path $path -File @{ 'expensive/a.txt' = 'changed again' }
             $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
             $ran = @(Read-AffectedRun -Path $path)
-            if (($ran -join ' | ') -cne 'First|| | Expensive||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Expensive passed, Linux left') { "the change that reaches the expensive check ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+            if (($ran -join ' | ') -cne 'First|| | Third|| | Expensive||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Third passed, Expensive passed, Linux left') { "the change that reaches the expensive check ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
             if (-not ($said | Where-Object { "$_" -ceq 'Linux runs in CI alone, so the nightly run and the candidate verify it.' })) { "the check that runs in CI wasn't named: $($said -join ' | ')" }
             if ((Get-Content -LiteralPath (Join-Path $path '.sandbox' 'gate' 'check-passes.txt') | Where-Object { $_.Split("`t")[1] -ceq 'Linux' })) { 'a check that runs in CI was recorded' }
         }
@@ -5913,6 +5949,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'out' 'built.txt'))) { thro
             Set-AffectedFile -Path $path -File @{ 'src/a.txt' = 'changed again' }
             $inputs = & $run
             if ($inputs.Ran -cne 'Build' -or $inputs.Outcomes -cne 'Build passed, Tests skipped') { "the run whose build inputs changed ran '$($inputs.Ran)', as $($inputs.Outcomes)" }
+
+            # Where the change doesn't reach the build, it runs where a check after it runs, its output gone, and
+            # nothing runs where no check does.
+            $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
+            $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
+            Remove-Item -LiteralPath (Join-Path $path '.sandbox' 'out') -Recurse
+            Set-AffectedFile -Path $path -File @{ 'tests/a.txt' = 'tests alone' }
+            $unreached = & $run
+            if ($unreached.Ran -cne 'Build | Tests' -or $unreached.Outcomes -cne 'Build passed, Tests passed') { "the run whose change reaches the tests alone, with the build's output gone, ran '$($unreached.Ran)', as $($unreached.Outcomes)" }
+            if ($unreached.Said -cnotcontains 'Build runs, though the change doesn''t reach it, since a check after it runs and reads what it builds.') { "the build that ran for its output, though the change doesn't reach it, wasn't named: $($unreached.Said -join ' | ')" }
+            Set-AffectedFile -Path $path -File @{ 'tests/a.txt' = 'changed again' }
+            $none = & $run
+            if ($none.Ran -cne '' -or $none.Outcomes -cne '') { "the run of an empty change ran '$($none.Ran)', as $($none.Outcomes)" }
         }
         finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
     }
@@ -6556,74 +6605,420 @@ Import-Module '$manifest' -Force
         }
     }
 
-    'an integration branch starts at dev''s tip, takes agents'' work, and lands where CI''s full workflow passed on its pushed tip' = {
-        $repository = New-TestRepository -Name 'integration'
-        $started = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
-
-        if ($started.Branch -cne 'integration/work' -or $started.Commit -cne $repository.First) { "the branch started as $($started | ConvertTo-Json -Compress)" }
-
-        $again = try { $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone } catch { $_.Exception.Message }
-        if (-not $again) { 'a second integration branch of the same name was started' }
-
-        $agent = Join-Path $repository.Directory 'agent'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '-b', 'feature/item', $agent, 'integration/work'
-        $item = New-TestCommit -Path $agent -Name 'item'
-        $null = Invoke-TestGit -Path $agent -Arguments 'push', '--quiet', '.', 'HEAD:integration/work'
-        $land = { try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
+    'a landing on dev runs the tip''s affected set in its snapshot, building what changed, skips what a recorded pass covers though the build''s output is gone, names what CI alone runs, writes no note, and brings the local dev level' = {
+        $repository = New-LandingRepository -Name 'landing'
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
 
         try {
-            . $useIntegrationGh
-            $global:IntegrationPassed = @($item)
-            $unpushed = & $land
+            # A change to the build's inputs builds, and the checks after it run.
+            $changed = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'changed' }
+            $landed = Complete-Landing -Path $repository.Clone 6>$null
+            $ran = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+            if ($ran -cne "Build $changed | Tests" -or $dev -cne $changed -or $landed.Commit -cne $changed -or $landed.Previous -cne (Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev~1') -or $landed.Rebased -or $landed.Built.Count -ne 0 -or ($landed.CI -join ',') -cne 'Linux') { "the first landing ran '$ran', put dev at $dev, and was reported as $($landed | ConvertTo-Json -Compress)" }
 
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
-            $global:IntegrationPassed = @($repository.First)
-            $unpassed = & $land
+            # A tip whose checks passed where the session ran them lands and runs nothing, its build's output gone from
+            # the snapshot.
+            $passed = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'changed again' }
+            $null = Invoke-AffectedSet -Path $repository.Clone -Base origin/dev 6>$null
+            $ranThere = @(Read-AffectedRun -Path $repository.Clone) -join ' | '
+            Remove-Item -LiteralPath (Join-Path $repository.Snapshot '.sandbox' 'out') -Recurse
+            $null = Complete-Landing -Path $repository.Clone 6>$null
+            $ran = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+            if ($ranThere -cne "Build $passed | Tests" -or $ran -cne '' -or $dev -cne $passed) { "the landing of a tip that passed ran '$ran', after '$ranThere' where the session ran it, and put dev at $dev" }
 
-            $global:IntegrationPassed = @($item)
-            $landed = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
+            # A check that fails refuses the landing, and dev stays.
+            $failing = New-LandingCommit -Path $repository.Clone -File @{ 'tests/a.txt' = 'fails' }
+            Set-AffectedFile -Path $repository.Snapshot -File @{ '.sandbox/fail-Tests' = '' }
+            $refused = try { $null = Complete-Landing -Path $repository.Clone 6>$null; 'nothing' } catch { $_.Exception.Message }
+            Remove-Item -LiteralPath (Join-Path $repository.Snapshot '.sandbox' 'fail-Tests')
+            $null = Read-AffectedRun -Path $repository.Snapshot
+            if ($refused -cne "The affected set stopped at Tests, whose script tests.ps1 ended with exit code 1. So dev stays at $passed.") { "a landing whose check fails was refused as: $refused" }
+            if ((Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $passed) { 'dev moved though a check failed' }
+            $null = Complete-Landing -Path $repository.Clone 6>$null
+
+            $notes = Invoke-TestGit -Path $repository.Remote -Arguments 'for-each-ref', 'refs/notes/'
+            $localDev = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev'
+            $locked = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'list', '--porcelain'
+            if ($notes) { "the landings wrote a note: $notes" }
+            if ($localDev -cne $failing) { "the local dev is at $localDev after landing $failing" }
+            if ($locked -notmatch 'locked the landing''s snapshot, kept for its build output') { "the landing's snapshot isn't locked: $locked" }
+
+            # The snapshot holds nothing beyond its commit, or the landing refuses.
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/a.txt' = 'once more' }
+            Set-AffectedFile -Path $repository.Snapshot -File @{ 'stray.txt' = 'stray' }
+            $refused = try { $null = Complete-Landing -Path $repository.Clone 6>$null; 'nothing' } catch { $_.Exception.Message }
+            if ($refused -cne "The landing's snapshot, $($repository.Snapshot), holds what its commit doesn't: stray.txt. A landing works only where nothing widens the change.") { "a snapshot holding a stray file was refused as: $refused" }
         }
-        finally {
-            $global:IntegrationPassed = @()
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-        }
-
-        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
-        $localDev = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
-        $branches = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
-        $remoteBranches = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/*'
-        $notes = Invoke-TestGit -Path $repository.Remote -Arguments 'for-each-ref', 'refs/notes/'
-
-        if ($unpushed -notmatch "isn't pushed") { "a branch CI never saw landed, or was refused as: $unpushed" }
-        if ($unpassed -notmatch "full.yml hasn't passed") { "a tip the full workflow didn't pass on landed, or was refused as: $unpassed" }
-        if ($dev -cne $item -or $landed.Commit -cne $item -or $landed.Previous -cne $repository.First -or $landed.Run -ne 7) { "dev is at $dev after landing $item, which was reported as $($landed | ConvertTo-Json -Compress)" }
-        if ($branches -or $remoteBranches) { "the integration branch stayed: $branches $remoteBranches" }
-        if ($localDev -cne $item) { "the local dev, checked out and clean, is at $localDev after landing $item" }
-        if ($notes) { "a landing that needed no rebase wrote a note: $notes" }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
     }
 
-    'an integration branch''s landing moves the local dev only where nothing local is lost or in use, and says why it stays' = {
-        $repository = New-TestRepository -Name 'integration-local'
+    'a landing rebases onto a dev that moved, builds each rewritten commit whose build inputs the rebase changed and no other, brings the local dev to the rebased tip, and refuses a conflict, a merge and a dev that moved during it' = {
+        $repository = New-LandingRepository -Name 'landing-rebase'
+        $other = Join-Path $repository.Directory 'other'
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+        $push = { param([System.Collections.IDictionary] $File) $null = Invoke-TestGit -Path $other -Arguments 'pull', '--quiet', '--ff-only', 'origin', 'dev'; $commit = New-LandingCommit -Path $other -File $File; $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'; $commit }
+        $land = { try { $landed = Complete-Landing -Path $repository.Clone 6>$null; $landed } catch { $_.Exception.Message } }
+        $subjects = { param([string] $Range) @((Invoke-TestGit -Path $repository.Clone -Arguments 'log', '--reverse', '--format=%H', $Range) -split "`n" | Where-Object { $_ }) }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            # dev gains a change to the build's inputs: both rewritten commits build, the first on its own and the tip
+            # in its affected set.
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/one.txt' = 'one' } -Message 'one'
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/two.txt' = 'two' } -Message 'two'
+            $moved = & $push @{ 'src/base.txt' = 'base' }
+            $landed = & $land
+            $rewritten = & $subjects "$moved..origin/dev"
+            $ran = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            if ($landed -is [string]) { return "the landing over a change to the build's inputs was refused as: $landed" }
+            if ($rewritten.Count -ne 2 -or -not $landed.Rebased -or ($landed.Built -join ',') -cne $rewritten[0] -or $ran -cne "Build $($rewritten[0]) | Build $($rewritten[1]) | Tests") { "the landing over a change to the build's inputs built $($landed.Built -join ', ') and ran '$ran', where dev holds $($rewritten -join ', ')" }
+            if ((Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev') -cne $landed.Commit) { 'the local dev didn''t move to the rebased tip' }
+
+            # dev gains what no build reads: no rewritten commit builds on its own, and the tip's build, which the change
+            # doesn't reach, runs only for the output the check the change reaches reads.
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/three.txt' = 'three' } -Message 'three'
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/four.txt' = 'four' } -Message 'four'
+            $roadmap = & $push @{ 'docs/roadmap.md' = "# Roadmap`n`nUnder way.`n" }
+            $landed = & $land
+            $ran = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            if ($landed -is [string]) { return "the landing over the roadmap's change was refused as: $landed" }
+            if (-not $landed.Rebased -or $landed.Built.Count -ne 0 -or $ran -cne "Build $($landed.Commit) | Tests" -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev~2') -cne $roadmap) { "the landing over the roadmap's change built $($landed.Built -join ', ') and ran '$ran'" }
+
+            # A conflict refuses, naming its file, and leaves dev, the local dev and the snapshot as they were.
+            $before = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev'
+            $conflicting = New-LandingCommit -Path $repository.Clone -File @{ 'docs/roadmap.md' = "# Roadmap`n`nThe branch's.`n" }
+            $null = & $push @{ 'docs/roadmap.md' = "# Roadmap`n`nDev's.`n" }
+            $conflict = & $land
+            if ($conflict -notlike "Rebasing dev onto dev at * conflicts at its commit $conflicting, in docs/roadmap.md; rebase it onto dev, and land it again.") { "a conflict was refused as: $conflict" }
+            if ((Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev') -cne $conflicting -or (Invoke-TestGit -Path $repository.Snapshot -Arguments 'status', '--porcelain')) { 'a refused conflict moved the local dev or left the snapshot changed' }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'reset', '--quiet', '--hard', $before
+
+            # A merge among the branch's commits refuses.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '-c', 'feature/merged', 'origin/dev'
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/left.txt' = 'left' }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '-c', 'feature/right', 'origin/dev'
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'tests/right.txt' = 'right' }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'feature/merged'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'merge', '--quiet', '--no-edit', 'feature/right'
+            $merge = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
+            $null = & $push @{ 'docs/roadmap.md' = "# Roadmap`n`nMerged.`n" }
+            $merged = & $land
+            if ($merged -cne "feature/merged holds the merge $merge, and the landing rebases a branch of commits without merges; rebase it onto dev, and land it again.") { "a merge was refused as: $merged" }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
+
+            # dev moves while the landing runs: the push refuses, and dev stays where the other clone put it.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'pull', '--quiet', '--ff-only', 'origin', 'dev'
+            $racing = New-LandingCommit -Path $repository.Clone -File @{ 'tests/racing.txt' = 'racing' }
+            $null = Invoke-TestGit -Path $other -Arguments 'pull', '--quiet', '--ff-only', 'origin', 'dev'
+            $hooks = Join-Path $repository.Directory 'hooks'
+            $null = New-Item -ItemType Directory -Path $hooks
+            $hook = Join-Path $hooks 'pre-push'
+            $otherPath = $other.Replace('\', '/')
+            [System.IO.File]::WriteAllText($hook, "#!/bin/sh`nunset `$(git rev-parse --local-env-vars)`necho meanwhile > '$otherPath/docs/meanwhile.md'`ngit -C '$otherPath' add docs/meanwhile.md`ngit -C '$otherPath' commit --quiet -m meanwhile`ngit -C '$otherPath' push --quiet origin dev`n")
+            if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($hook, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', 'core.hooksPath', $hooks
+
+            try { $raced = & $land }
+            finally { $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', '--unset', 'core.hooksPath' }
+
+            $meanwhile = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'HEAD'
+            if ($raced -notlike "Pushing $racing to origin's dev failed, so dev stays where it was; where dev moved meanwhile, land the branch again: *") { "a landing that dev moved past during it gave: $raced" }
+            if ((Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $meanwhile) { 'dev isn''t where the other clone moved it' }
+        }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
+    }
+
+    'a landing on dev that needs a review or a walk refuses where no record covers a path the change holds at its tip''s content, naming the paths, and lands once each does' = {
+        $repository = New-LandingRepository -Name 'landing-review'
+        $land = { param([string[]] $Require) try { $null = Complete-Landing -Path $repository.Clone -Require $Require 6>$null; 'landed' } catch { $_.Exception.Message } }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'reviewed'; 'docs/guide.md' = 'guide' }
+            $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+            $tip = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev'
+            $unreviewed = & $land 'Review'
+            if ($unreviewed -cne "No record of a review covers docs/guide.md, src/a.txt at the content $tip holds, so dev stays at $dev; once it's done at $tip, record it with Add-ReviewRecord -Kind Review -Commit $tip, and land the branch again.") { "a change no review covers was refused as: $unreviewed" }
+
+            # A review of the change, recorded beside a file git doesn't track, which the record leaves out, and then a
+            # fix to one of its paths, which the review no longer covers.
+            Set-AffectedFile -Path $repository.Clone -File @{ 'notes.txt' = 'untracked' }
+            $recorded = @(Add-ReviewRecord -Kind Review -Path $repository.Clone) -join ', '
+            Remove-Item -LiteralPath (Join-Path $repository.Clone 'notes.txt')
+            if ($recorded -cne 'docs/guide.md, src/a.txt') { "the review recorded $recorded" }
+            $fixed = New-LandingCommit -Path $repository.Clone -File @{ 'docs/guide.md' = 'guide, fixed' }
+            $afterFix = & $land 'Review'
+            if ($afterFix -cne "No record of a review covers docs/guide.md at the content $fixed holds, so dev stays at $dev; once it's done at $fixed, record it with Add-ReviewRecord -Kind Review -Commit $fixed, and land the branch again.") { "a path changed after its review was refused as: $afterFix" }
+
+            # A record made while the working tree holds an edit records the commit, so the edit, once committed, isn't
+            # covered.
+            Set-AffectedFile -Path $repository.Clone -File @{ 'docs/guide.md' = 'guide, edited after the review' }
+            $null = Add-ReviewRecord -Kind Review -Path $repository.Clone
+            $edited = New-LandingCommit -Path $repository.Clone -File @{ 'docs/guide.md' = 'guide, edited after the review' }
+            $afterEdit = & $land 'Review'
+            if ($afterEdit -cne "No record of a review covers docs/guide.md at the content $edited holds, so dev stays at $dev; once it's done at $edited, record it with Add-ReviewRecord -Kind Review -Commit $edited, and land the branch again.") { "an edit the working tree held as its review was recorded was refused as: $afterEdit" }
+
+            # The review again, and a walk the change needs too, which no record covers yet.
+            $null = Add-ReviewRecord -Kind Review -Path $repository.Clone
+            $unwalked = & $land 'Review', 'Walk'
+            if ($unwalked -notlike 'No record of a walk covers docs/guide.md, src/a.txt at the content *') { "a change no walk covers was refused as: $unwalked" }
+            $null = Add-ReviewRecord -Kind Walk -Path $repository.Clone
+            $landed = & $land 'Review', 'Walk'
+            if ($landed -cne 'landed' -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $edited) { "the reviewed and walked change gave: $landed" }
+
+            # A reviewed change whose rebase onto a dev that moved merges a change into a path it holds isn't covered at
+            # the rebased content, and lands once the rebased commit is reviewed and recorded.
+            $null = New-LandingCommit -Path $repository.Clone -File @{ 'docs/notes.md' = "one`ntwo`nthree`nfour`nfive`nsix`nseven`neight`n" }
+            $null = & $land @()
+            $reviewed = New-LandingCommit -Path $repository.Clone -File @{ 'docs/notes.md' = "one, reviewed`ntwo`nthree`nfour`nfive`nsix`nseven`neight`n" }
+            $null = Add-ReviewRecord -Kind Review -Path $repository.Clone
+            $other = Join-Path $repository.Directory 'other'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+            $moved = New-LandingCommit -Path $other -File @{ 'docs/notes.md' = "one`ntwo`nthree`nfour`nfive`nsix`nseven`neight, elsewhere`n" }
+            $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+            $rebasedRefusal = & $land 'Review'
+            $rebased = if ($rebasedRefusal -cmatch '^No record of a review covers docs/notes\.md at the content (?<commit>[0-9a-f]{40}) holds, so dev stays at (?<dev>[0-9a-f]{40}); once it''s done at \k<commit>, record it with Add-ReviewRecord -Kind Review -Commit \k<commit>, and land the branch again\.$') { $Matches['commit'] } else { '' }
+            if (-not $rebased -or $rebased -ceq $reviewed -or $Matches['dev'] -cne $moved) { "a reviewed change its rebase merged into was refused as: $rebasedRefusal" }
+
+            if ($rebased) {
+                $recordedRebased = @(Add-ReviewRecord -Kind Review -Path $repository.Clone -Commit $rebased) -join ', '
+                $landedRebased = & $land 'Review'
+                $remoteDev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+                if ($recordedRebased -cne 'docs/notes.md' -or $landedRebased -cne 'landed' -or (Invoke-TestGit -Path $repository.Remote -Arguments 'show', "${remoteDev}:docs/notes.md") -cne "one, reviewed`ntwo`nthree`nfour`nfive`nsix`nseven`neight, elsewhere") { "the rebased commit, recorded as $recordedRebased, gave: $landedRebased" }
+            }
+        }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
+    }
+
+    'a landing holds its snapshot to itself, records no pass where the snapshot changed while a check ran, lands only the commit its set ran on, and removes the branch it landed only at the commit that landed, where no working tree holds it' = {
+        $repository = New-LandingRepository -Name 'landing-held'
+        $land = { param([string] $Branch) try { $null = Complete-Landing -Path $repository.Clone -Branch $Branch -WarningVariable landingWarnings -WarningAction SilentlyContinue 6>$null; $script:warned = @($landingWarnings) -join ' | '; 'landed' } catch { $_.Exception.Message } }
+        $common = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
+        $lockFile = Join-Path $common 'dev-workflows-snapshot-landing.lock'
+        $during = Join-Path $repository.Directory 'during-check.ps1'
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $outerDuring = $env:LANDING_CASE_DURING_CHECK
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            # Another landing holding the snapshot refuses this one before it checks anything out.
+            $first = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'one' }
+            $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+            $held = [System.IO.FileStream]::new($lockFile, 'OpenOrCreate', 'ReadWrite', 'None')
+            try { $refused = & $land 'dev' } finally { $held.Dispose() }
+            if ($refused -cne "Another landing holds the landing's snapshot, $($repository.Snapshot), so dev doesn't land: land it again once that landing ends, or give -Snapshot another slot.") { "a landing whose snapshot another held was refused as: $refused" }
+            if ((Test-Path -LiteralPath $repository.Snapshot) -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $dev) { 'the landing refused for a held snapshot made the snapshot or moved dev' }
+
+            # The landing holds its snapshot while its checks run.
+            [System.IO.File]::WriteAllText($during, "try { [System.IO.FileStream]::new('$lockFile', 'OpenOrCreate', 'ReadWrite', 'None').Dispose(); `$answer = 'free' } catch [System.IO.IOException] { `$answer = 'held' }`n[System.IO.File]::WriteAllText('$(Join-Path $repository.Directory 'lock.txt')', `$answer)`n")
+            $env:LANDING_CASE_DURING_CHECK = $during
+            $landed = & $land 'dev'
+            $answer = [System.IO.File]::ReadAllText((Join-Path $repository.Directory 'lock.txt'))
+            if ($landed -cne 'landed' -or $answer -cne 'held' -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $first) { "a landing whose checks found its snapshot $answer gave: $landed" }
+            $null = Read-AffectedRun -Path $repository.Snapshot
+
+            # A check during which the snapshot changes records no pass, and dev stays.
+            $second = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'two' }
+            [System.IO.File]::WriteAllText($during, "[System.IO.File]::WriteAllText((Join-Path (Get-Location).Path 'tests' 'a.txt'), 'changed while the check ran')`n")
+            $changed = & $land 'dev'
+            $env:LANDING_CASE_DURING_CHECK = $outerDuring
+            $null = Invoke-TestGit -Path $repository.Snapshot -Arguments 'checkout', '--quiet', '--', 'tests/a.txt'
+            $null = Read-AffectedRun -Path $repository.Snapshot
+            if ($changed -cnotlike "The affected set stopped at Tests, since tests/a.txt changed in * while it ran, so its pass isn't recorded: have each check write only what git ignores, and run the set again on a tree nothing else changes while it runs. So dev stays at $first.") { "a landing whose snapshot changed while a check ran was refused as: $changed" }
+            if ((Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $first) { 'dev moved though the snapshot changed while a check ran' }
+            $again = & $land 'dev'
+            $ranAgain = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            if ($again -cne 'landed' -or $ranAgain -cne "Build $second | Tests" -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $second) { "the landing after a check whose snapshot changed ran '$ranAgain' and gave: $again" }
+
+            # An integration branch that gains a commit while it lands stays, at that commit.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--create', 'integration/batch'
+            $batch = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'batch' }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
+            [System.IO.File]::WriteAllText($during, "`$later = git commit-tree 'refs/heads/integration/batch^{tree}' -p refs/heads/integration/batch -m later`ngit update-ref refs/heads/integration/batch `$later $batch`n[System.IO.File]::WriteAllText('$(Join-Path $repository.Directory 'later.txt')', `$later)`n")
+            $env:LANDING_CASE_DURING_CHECK = $during
+            $script:warned = ''
+            $landedBatch = & $land 'integration/batch'
+            $env:LANDING_CASE_DURING_CHECK = $outerDuring
+            $later = [System.IO.File]::ReadAllText((Join-Path $repository.Directory 'later.txt')).Trim()
+            $kept = Invoke-GitCommand -Path $repository.Clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/integration/batch'
+            if ($landedBatch -cne 'landed' -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $batch) { "the integration branch gave: $landedBatch" }
+            if ($kept.Code -ne 0 -or $kept.Text -cne $later) { "the integration branch that gained $later while it landed is at '$($kept.Text)'" }
+            if ($script:warned -cnotlike "dev is at $batch, and integration/batch stays, since it no longer points at $batch, the commit that landed: *") { "the integration branch that moved while it landed was warned of as: $($script:warned)" }
+
+            # A snapshot that no longer holds the landing's commit once its set has run stops the landing.
+            $third = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'three' }
+            $integration = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Integration'
+            $saved = & $integration { ${function:Invoke-AffectedSet} }
+            & $integration { function script:Invoke-AffectedSet { param([string] $Path, [string] $Base) $null = git -C $Path checkout --quiet --detach $Base; AffectedSet\Invoke-AffectedSet -Path $Path -Base $Base; [System.IO.File]::WriteAllText((Join-Path $Path 'stray.txt'), 'stray') } }
+            try { $moved = & $land 'dev' }
+            finally { & $integration { param($Block) Set-Item -LiteralPath function:script:Invoke-AffectedSet -Value $Block } $saved }
+            Remove-Item -LiteralPath (Join-Path $repository.Snapshot 'stray.txt')
+            $null = Invoke-TestGit -Path $repository.Snapshot -Arguments 'checkout', '--quiet', '--detach', $third
+            if ($moved -cnotlike "The landing's snapshot, *, no longer holds $third alone once its affected set has run, since it is at $batch and holds changes to stray.txt, so dev stays at ${batch}: land the branch again.") { "a landing whose snapshot moved before its set ran was refused as: $moved" }
+            if ((Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $batch) { 'dev moved though the snapshot moved before its set ran' }
+
+            # An integration branch a working tree is rebasing, detached, stays.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--create', 'integration/rebasing'
+            $rebasing = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'rebasing' }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
+            $rebaser = Join-Path $repository.Directory 'rebaser'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', $rebaser, 'integration/rebasing'
+            $rebaserGit = Invoke-TestGit -Path $rebaser -Arguments 'rev-parse', '--path-format=absolute', '--git-dir'
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $rebaserGit 'rebase-merge')
+            [System.IO.File]::WriteAllText((Join-Path $rebaserGit 'rebase-merge' 'head-name'), "refs/heads/integration/rebasing`n")
+            $script:warned = ''
+
+            try { $landedRebasing = & $land 'integration/rebasing' }
+            finally {
+                Remove-Item -LiteralPath (Join-Path $rebaserGit 'rebase-merge') -Recurse -Force
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'remove', '--force', $rebaser
+            }
+
+            $keptRebasing = Invoke-GitCommand -Path $repository.Clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/integration/rebasing'
+            if ($landedRebasing -cne 'landed' -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $rebasing) { "the integration branch a working tree is rebasing gave: $landedRebasing" }
+            if ($keptRebasing.Text -cne $rebasing -or $script:warned -cne "dev is at $rebasing, and integration/rebasing stays, since a working tree is rebasing it.") { "the integration branch a working tree is rebasing is at '$($keptRebasing.Text)', and was warned of as: $($script:warned)" }
+        }
+        finally {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+            $env:LANDING_CASE_DURING_CHECK = $outerDuring
+        }
+    }
+
+    'a landing refuses a git older than 2.45 before it reads or changes anything' = {
+        $repository = New-LandingRepository -Name 'landing-old-git'
+        $null = New-LandingCommit -Path $repository.Clone -File @{ 'src/a.txt' = 'changed' }
+        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+        $integration = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Integration'
+        $saved = & $integration { Get-Variable -Name readGitVersion -Scope Script -ValueOnly -ErrorAction SilentlyContinue }
+
+        try {
+            & $integration { param($Step) $script:readGitVersion = $Step } { [pscustomobject]@{ Code = 0; Text = 'git version 2.44.2.windows.1' } }
+            $refused = try { $null = Complete-Landing -Path $repository.Clone 6>$null; '' } catch { $_.Exception.Message }
+        }
+        finally {
+            & $integration { param($Step) $script:readGitVersion = $Step } $saved
+        }
+
+        if ($refused -cne 'Complete-Landing needs git 2.45.0 or later, whose cherry-pick --empty=drop its rebase runs, and found git 2.44.2.') { "a git older than 2.45 wasn't refused, or was refused with: $refused" }
+        if ((Test-Path -LiteralPath $repository.Snapshot) -or (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev') -cne $dev) { 'the landing with a git older than 2.45 made its snapshot or moved dev' }
+    }
+
+    'an agent''s branch lands on its batch''s integration branch, rebased and built where the rebase changed its build inputs and no pass covers them, the batch lands on dev, and each branch that landed goes' = {
+        $repository = New-LandingRepository -Name 'landing-batch'
+        $started = Start-IntegrationBranch -Name 'batch' -Path $repository.Clone
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+        $first = Join-Path $repository.Directory 'first-agent'
+        $second = Join-Path $repository.Directory 'second-agent'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '-b', 'feature/first', $first, 'integration/batch'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '-b', 'feature/second', $second, 'integration/batch'
+
+        try {
+            if ($started.Branch -cne 'integration/batch' -or $started.Commit -cne (Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev')) { "the batch started as $($started | ConvertTo-Json -Compress)" }
+            $again = try { $null = Start-IntegrationBranch -Name 'batch' -Path $repository.Clone; 'nothing' } catch { $_.Exception.Message }
+            if ($again -notlike 'integration/batch already exists, at *') { "a second batch of the same name was refused as: $again" }
+
+            # The first agent's change to the build's inputs lands without a rebase, and builds nothing on its own.
+            $firstCommit = New-LandingCommit -Path $first -File @{ 'src/a.txt' = 'first' }
+            $null = Invoke-TestGit -Path $first -Arguments 'switch', '--quiet', '--detach'
+            $landedFirst = Complete-Landing -Branch 'feature/first' -Onto 'integration/batch' -Path $repository.Clone 6>$null
+            $ranFirst = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+
+            # The second agent's change rebases onto it, and builds, since the rebase changed its build inputs.
+            $secondCommit = New-LandingCommit -Path $second -File @{ 'tests/second.txt' = 'second' }
+            $null = Invoke-TestGit -Path $second -Arguments 'switch', '--quiet', '--detach'
+            $landedSecond = Complete-Landing -Branch 'feature/second' -Onto 'integration/batch' -Path $repository.Clone 6>$null
+            $ranSecond = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            $batchTip = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'integration/batch'
+
+            if ($landedFirst.Commit -cne $firstCommit -or $landedFirst.Target -cne 'integration/batch' -or $landedFirst.Rebased -or $ranFirst -cne '') { "the first agent's branch landed as $($landedFirst | ConvertTo-Json -Compress), and ran '$ranFirst'" }
+            if (-not $landedSecond.Rebased -or $landedSecond.Commit -cne $batchTip -or ($landedSecond.Built -join ',') -cne $batchTip -or $ranSecond -cne "Build $batchTip") { "the second agent's branch landed as $($landedSecond | ConvertTo-Json -Compress), and ran '$ranSecond'" }
+            if ((Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', "$batchTip~1") -cne $firstCommit) { 'the second agent''s commit isn''t on the first''s' }
+
+            # A rewritten commit whose build inputs no pass covers, and that doesn't build, refuses the landing, naming it,
+            # and the batch stays.
+            $null = Invoke-TestGit -Path $second -Arguments 'switch', '--quiet', '--detach', $firstCommit
+            $null = Invoke-TestGit -Path $second -Arguments 'reset', '--quiet', '--hard', 'HEAD~1'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', 'feature/broken', (New-LandingCommit -Path $second -File @{ 'src/broken.txt' = 'broken' })
+            Set-AffectedFile -Path $repository.Snapshot -File @{ '.sandbox/fail-Build' = '' }
+            $broken = try { $null = Complete-Landing -Branch 'feature/broken' -Onto 'integration/batch' -Path $repository.Clone 6>$null; 'nothing' } catch { $_.Exception.Message }
+            Remove-Item -LiteralPath (Join-Path $repository.Snapshot '.sandbox' 'fail-Build')
+            $null = Read-AffectedRun -Path $repository.Snapshot
+            if ($broken -notlike "The rebase of feature/broken onto integration/batch rewrote * as *, which doesn't build: The affected set stopped at Build, whose script build.ps1 ended with exit code 1. So integration/batch stays at $batchTip.") { "a rewritten commit that doesn't build was refused as: $broken" }
+            if ((Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'integration/batch') -cne $batchTip) { 'the batch moved though a rewritten commit didn''t build' }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--delete', '--force', 'feature/broken'
+            $null = Invoke-TestGit -Path $second -Arguments 'switch', '--quiet', '--detach', $secondCommit
+            if (Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'feature/*') { 'an agent''s branch stayed once it landed' }
+
+            # A third agent's branch, on the second's commit as it was before it landed, isn't moved onto the batch while a
+            # working tree has the batch's branch checked out.
+            $null = Invoke-TestGit -Path $first -Arguments 'switch', '--quiet', 'integration/batch'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', 'feature/third', (New-LandingCommit -Path $second -File @{ 'tests/third.txt' = 'third' })
+            $held = try { $null = Complete-Landing -Branch 'feature/third' -Onto 'integration/batch' -Path $repository.Clone 6>$null; 'nothing' } catch { $_.Exception.Message }
+            if ($held -cne "integration/batch is checked out in $($first.Replace('\', '/')), and the landing moves it only where no working tree has it checked out.") { "a landing on a branch checked out was refused as: $held" }
+            $null = Invoke-TestGit -Path $first -Arguments 'switch', '--quiet', '--detach'
+
+            # Once none has, it lands: the rebase drops the second's commit, which the batch holds already, and nothing
+            # builds, since the pass the second's build recorded covers the build inputs the rebase gave it.
+            $landedThird = Complete-Landing -Branch 'feature/third' -Onto 'integration/batch' -Path $repository.Clone 6>$null
+            $ranThird = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            $thirdTip = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'integration/batch'
+            if (-not $landedThird.Rebased -or $landedThird.Commit -cne $thirdTip -or $landedThird.Built.Count -ne 0 -or $ranThird -cne '' -or (Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', "$thirdTip~1") -cne $batchTip) { "the third agent's branch landed as $($landedThird | ConvertTo-Json -Compress), and ran '$ranThird'" }
+
+            # A fourth agent's change to the build's inputs, which no pass covers, rebases past a change to the documents
+            # alone and builds nothing, since the rebase left its build inputs as they were.
+            $null = Invoke-TestGit -Path $first -Arguments 'switch', '--quiet', '--detach', 'integration/batch'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', 'feature/fourth', (New-LandingCommit -Path $first -File @{ 'src/a.txt' = 'fourth' })
+            $null = Invoke-TestGit -Path $second -Arguments 'switch', '--quiet', '--detach', 'integration/batch'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', 'feature/guide', (New-LandingCommit -Path $second -File @{ 'docs/guide.md' = 'guide' })
+            $null = Complete-Landing -Branch 'feature/guide' -Onto 'integration/batch' -Path $repository.Clone 6>$null
+            $landedFourth = Complete-Landing -Branch 'feature/fourth' -Onto 'integration/batch' -Path $repository.Clone 6>$null
+            $ranFourth = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            $fourthTip = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'integration/batch'
+            if (-not $landedFourth.Rebased -or $landedFourth.Commit -cne $fourthTip -or $landedFourth.Built.Count -ne 0 -or $ranFourth -cne '') { "the fourth agent's branch landed as $($landedFourth | ConvertTo-Json -Compress), and ran '$ranFourth'" }
+
+            # The batch lands on dev, building what no pass covers, and its branch goes.
+            $landedBatch = Complete-Landing -Branch 'integration/batch' -Path $repository.Clone 6>$null
+            $ranBatch = @(Read-AffectedRun -Path $repository.Snapshot) -join ' | '
+            $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+            if ($dev -cne $fourthTip -or $landedBatch.Target -cne 'dev' -or $ranBatch -cne "Build $fourthTip | Tests" -or ($landedBatch.CI -join ',') -cne 'Linux') { "the batch landed as $($landedBatch | ConvertTo-Json -Compress), ran '$ranBatch', with dev at $dev" }
+            if (Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*') { 'the batch''s branch stayed once it landed' }
+            if ((Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'dev') -cne $fourthTip) { 'the local dev didn''t follow the batch' }
+        }
+        finally {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+            foreach ($worktree in $first, $second) { $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'remove', '--force', $worktree }
+        }
+    }
+
+    'a landing brings the local dev level only where nothing local is lost or in use, and says why it stays' = {
+        $repository = New-LandingRepository -Name 'landing-local'
         $agent = Join-Path $repository.Directory 'agent'
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', $agent, 'dev'
-        # Lands one commit through an integration branch of a name, and returns it, with the warnings the landing gave.
+        # Lands one commit through an integration branch of a name, once what -Before does is done, and returns it, with
+        # the warnings the landing gave.
         $land = {
-            param([string] $Name)
+            param([string] $Name, [scriptblock] $Before)
             $null = Start-IntegrationBranch -Name $Name -Path $repository.Clone
-            $null = Invoke-TestGit -Path $agent -Arguments 'switch', '--quiet', '-C', "feature/$Name", "integration/$Name"
+            $null = Invoke-TestGit -Path $agent -Arguments 'switch', '--quiet', '--detach', "integration/$Name"
             $commit = New-TestCommit -Path $agent -Name $Name
-            $null = Invoke-TestGit -Path $agent -Arguments 'push', '--quiet', '.', "HEAD:integration/$Name"
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', "integration/$Name"
-            $global:IntegrationPassed = @($commit)
-            $warnings = @(Complete-IntegrationBranch -Name $Name -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone 3>&1 |
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'update-ref', "refs/heads/integration/$Name", $commit
+            if ($Before) { & $Before }
+            $warnings = @(Complete-Landing -Branch "integration/$Name" -Path $repository.Clone 3>&1 6>$null |
                     Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
             [pscustomobject]@{ Commit = $commit; Warnings = $warnings }
         }
         $localDev = { Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'refs/heads/dev' }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+        $first = & $localDev
 
         try {
-            . $useIntegrationGh
-
             # A change to a tracked file in the working tree that has dev checked out.
             [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'first.txt'), 'changed')
             $changed = & $land 'changed'
@@ -6637,12 +7032,16 @@ Import-Module '$manifest' -Force
 
             # An ignored file in the working tree that has dev checked out, which the landed commit adds.
             $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
-            [System.IO.File]::WriteAllText((Join-Path $repository.Clone '.gitignore'), "ignored.txt`n")
-            [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'ignored.txt'), 'local')
-            $ignored = & $land 'ignored'
+            $exclude = Join-Path $repository.Clone '.git' 'info' 'exclude'
+            $excluded = [System.IO.File]::ReadAllText($exclude)
+            $ignored = & $land 'ignored' {
+                [System.IO.File]::WriteAllText($exclude, "ignored.txt`n")
+                [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'ignored.txt'), 'local')
+            }
             $afterIgnored = & $localDev
             $ignoredText = [System.IO.File]::ReadAllText((Join-Path $repository.Clone 'ignored.txt'))
-            Remove-Item -Force -LiteralPath (Join-Path $repository.Clone '.gitignore'), (Join-Path $repository.Clone 'ignored.txt')
+            [System.IO.File]::WriteAllText($exclude, $excluded)
+            Remove-Item -Force -LiteralPath (Join-Path $repository.Clone 'ignored.txt')
 
             # A rebase of dev, stopped at a command that fails, which leaves it detached.
             $null = & git -C $repository.Clone rebase --quiet --exec false 'HEAD~1' 2>&1
@@ -6670,291 +7069,16 @@ Import-Module '$manifest' -Force
             $diverged = & $land 'diverged'
             $afterDiverged = & $localDev
         }
-        finally {
-            $global:IntegrationPassed = @()
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-        }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
 
-        if ($afterChanged -cne $repository.First -or "$($changed.Warnings)" -notmatch 'holds changes') { "the local dev under a change is at $afterChanged, with the warnings: $($changed.Warnings)" }
+        if ($afterChanged -cne $first -or "$($changed.Warnings)" -notmatch 'holds changes') { "the local dev under a change is at $afterChanged, with the warnings: $($changed.Warnings)" }
         if ([System.IO.File]::ReadAllText((Join-Path $repository.Clone 'first.txt')) -cne 'first') { 'the change stayed after the case restored it' }
         if ($afterUnchecked -cne $unchecked.Commit -or $unchecked.Warnings) { "the local dev checked out nowhere is at $afterUnchecked rather than $($unchecked.Commit), with the warnings: $($unchecked.Warnings)" }
-        if ($afterIgnored -cne $unchecked.Commit -or $ignoredText -cne 'local' -or "$($ignored.Warnings)" -notmatch 'refused to fast-forward') { "the local dev under an ignored file the landing adds is at $afterIgnored, the file reads $ignoredText, with the warnings: $($ignored.Warnings)" }
+        if ($afterIgnored -cne $unchecked.Commit -or $ignoredText -cne 'local' -or "$($ignored.Warnings)" -notmatch 'refused to move it') { "the local dev under an ignored file the landing adds is at $afterIgnored, the file reads $ignoredText, with the warnings: $($ignored.Warnings)" }
         if ($afterRebasing -cne $unchecked.Commit -or "$($rebasing.Warnings)" -notmatch 'is rebasing it') { "the local dev under a rebase is at $afterRebasing, with the warnings: $($rebasing.Warnings)" }
         if ($afterBisected -cne $unchecked.Commit -or "$($bisected.Warnings)" -notmatch 'is bisecting from it') { "the local dev under a bisect is at $afterBisected, with the warnings: $($bisected.Warnings)" }
         if ($afterStacked -cne $unchecked.Commit -or "$($stacked.Warnings)" -notmatch 'is rebasing it') { "the local dev in a rebase's branches to update is at $afterStacked, with the warnings: $($stacked.Warnings)" }
         if ($afterDiverged -cne $own -or "$($diverged.Warnings)" -notmatch "holds commits $($diverged.Commit) doesn't") { "the local dev with a commit of its own is at $afterDiverged rather than $own, with the warnings: $($diverged.Warnings)" }
-    }
-
-    'an integration branch doesn''t land where its pushed tip isn''t its own, or once dev has moved past where it started' = {
-        $repository = New-TestRepository -Name 'integration-moved'
-        $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
-        $item = New-TestCommit -Path $repository.Clone -Name 'item'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
-        $later = New-TestCommit -Path $repository.Clone -Name 'later'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', 'dev'
-        $land = { try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
-
-        try {
-            . $useIntegrationGh
-            $global:IntegrationPassed = @($item, $later)
-            $behind = & $land
-
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
-            $other = Join-Path $repository.Directory 'other'
-            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
-            $moved = New-TestCommit -Path $other -Name 'moved'
-            $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
-            $refused = & $land
-        }
-        finally {
-            $global:IntegrationPassed = @()
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-        }
-
-        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
-
-        if ($behind -notmatch 'and the local one at') { "a local branch past its pushed tip landed, or was refused as: $behind" }
-        if ($refused -cne "dev is at $moved, which integration/work doesn't hold, and its commit $moved changes moved.txt beside the roadmap, docs/roadmap.md; rebase the branch onto dev, push it, and the integration run repeats.") { "a branch over a dev that had moved landed, or was refused as: $refused" }
-        if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
-    }
-
-    'an integration branch lands rebased onto a dev that gained roadmap commits alone, and refuses a conflict, a change the rebase loses, and a documents check that fails' = {
-        $repository = New-TestRepository -Name 'integration-roadmap'
-        $other = Join-Path $repository.Directory 'other'
-        $roadmap = Join-Path $repository.Clone 'docs' 'roadmap.md'
-        $documents = Write-TestStandardDocuments -Path $repository.Clone
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments (@('add', '--') + $documents)
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'documents'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
-        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
-        # A rebase that moves the branches at the commits it rebases, as this setting asks, would move the local branch.
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', 'rebase.updateRefs', 'true'
-        $sandbox = Join-Path $repository.Clone '.sandbox'
-        # Commits a roadmap on dev, from another clone: the standard's, under the introduction given, or the text given.
-        $commitRoadmap = {
-            param([string] $Focus, [string] $Text = (Get-TestRoadmap -Focus $Focus))
-            $null = Invoke-TestGit -Path $other -Arguments 'pull', '--quiet', '--ff-only', 'origin', 'dev'
-            [System.IO.File]::WriteAllText((Join-Path $other 'docs' 'roadmap.md'), $Text)
-            $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-am', 'docs: update the roadmap'
-            $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
-        }
-        # Starts an integration branch of a name, makes its work by the script block given in the clone, pushes it and
-        # marks its tip passed, and returns the tip.
-        $prepare = {
-            param([string] $Name, [scriptblock] $Work)
-            $null = Start-IntegrationBranch -Name $Name -Path $repository.Clone
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', "integration/$Name"
-            & $Work
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--force', "integration/$Name", 'HEAD'
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', "integration/$Name"
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
-            $tip = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', "integration/$Name"
-            $global:IntegrationPassed = @($tip)
-            $tip
-        }
-        $land = { param([string] $Name) try { $null = Complete-IntegrationBranch -Name $Name -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
-        $remoteDev = { Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev' }
-        $leftWorktrees = { @((Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'list', '--porcelain') -split "`n" | Where-Object { $_ -like 'worktree *' }).Count - 1 }
-
-        try {
-            . $useIntegrationGh
-
-            # The work lands rebased onto a roadmap commit, and the rebased branch is never pushed.
-            $verified = & $prepare 'rebased' { $null = New-TestCommit -Path $repository.Clone -Name 'item' }
-            & $commitRoadmap 'The item is under way.'
-            $roadmapCommit = & $remoteDev
-            $landed = Complete-IntegrationBranch -Name 'rebased' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
-            $afterRebased = & $remoteDev
-            $parent = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev~1'
-            $files = Invoke-TestGit -Path $repository.Remote -Arguments 'ls-tree', '--name-only', '-r', 'dev'
-            $remoteBranches = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/*'
-            $worktreesAfterLanding = & $leftWorktrees
-            $note = Invoke-TestGit -Path $repository.Remote -Arguments 'notes', '--ref=landings', 'show', $afterRebased
-
-            # A rebase that conflicts, where the branch changed the roadmap too.
-            $null = & $prepare 'conflict' {
-                [System.IO.File]::WriteAllText($roadmap, (Get-TestRoadmap -Focus 'The branch wrote this.'))
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-am', 'roadmap on the branch'
-            }
-            & $commitRoadmap 'Dev wrote this.'
-            $beforeConflict = & $remoteDev
-            $conflict = & $land 'conflict'
-            $afterConflict = & $remoteDev
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', '--delete', 'integration/conflict'
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--quiet', '--delete', '--force', 'integration/conflict'
-
-            # A merge whose commit adds a file of its own, which the rebase leaves out.
-            $null = & $prepare 'merged' {
-                $start = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
-                $null = New-TestCommit -Path $repository.Clone -Name 'left'
-                $left = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', $start
-                $null = New-TestCommit -Path $repository.Clone -Name 'right'
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'merge', '--quiet', '--no-commit', '--no-ff', $left
-                [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'resolution.txt'), 'only in the merge')
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--', 'resolution.txt'
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'merge'
-            }
-            & $commitRoadmap 'The merge is under way.'
-            $beforeMerged = & $remoteDev
-            $merged = & $land 'merged'
-            $afterMerged = & $remoteDev
-
-            # A documents check that fails on the rebased tip, by the links, and by the standard.
-            $brokenTip = & $prepare 'broken' { $null = New-TestCommit -Path $repository.Clone -Name 'broken' }
-            & $commitRoadmap '[A link](missing.md) that names nothing.'
-            $beforeBroken = & $remoteDev
-            $broken = & $land 'broken'
-            & $commitRoadmap -Text "# Roadmap`n`nThe broken link is gone, and so are the sections.`n"
-            $standard = & $land 'broken'
-            $afterBroken = & $remoteDev
-            $branchesLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
-            $brokenLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'integration/broken'
-            $worktreesLeft = & $leftWorktrees
-            $sandboxLeft = @(Get-ChildItem -LiteralPath $sandbox -Filter 'integration-*' -ErrorAction SilentlyContinue)
-        }
-        finally {
-            $global:IntegrationPassed = @()
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-        }
-
-        if ($landed.Verified -cne $verified -or $landed.Commit -ceq $verified -or $landed.Commit -cne $afterRebased -or $landed.Previous -cne $roadmapCommit) { "the rebased landing was reported as $($landed | ConvertTo-Json -Compress), with dev at $afterRebased" }
-        if ($parent -cne $roadmapCommit -or $files -notmatch 'item\.txt') { "dev's tip after the rebased landing has the parent $parent rather than the roadmap commit, $roadmapCommit, and holds: $files" }
-        if ($remoteBranches -or $worktreesAfterLanding -ne 0) { "the rebased landing left the branch on the remote, '$remoteBranches', or $worktreesAfterLanding worktrees" }
-        if ($note -cne "verified $verified`nrun 7") { "the rebased landing's note on dev's tip, in the remote's refs/notes/landings, reads '$note'" }
-        if ($conflict -notlike "Rebasing integration/conflict onto dev at * conflicts in docs/roadmap.md; rebase the branch onto dev*" -or $afterConflict -cne $beforeConflict) { "a rebase that conflicts gave: $conflict, with dev at $afterConflict" }
-        if ($merged -notlike "integration/merged rebased onto dev at * differs from the verified tip, *, in resolution.txt beside the roadmap; rebase the branch onto dev*" -or $afterMerged -cne $beforeMerged) { "a rebase that leaves a change out gave: $merged, with dev at $afterMerged" }
-        if ($broken -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md:7 links to missing.md, and missing.md doesn't exist; fix the roadmap on dev*") { "a rebased tip whose links don't resolve gave: $broken" }
-        if ($standard -notlike "The documents check fails on integration/broken rebased onto dev, at *: *docs/roadmap.md's sections are none, where the standard gives Progress, *; fix the roadmap on dev*") { "a rebased tip that breaks the standard gave: $standard" }
-        if ((Invoke-TestGit -Path $repository.Remote -Arguments 'log', '--format=%s', '-1', 'dev') -cne 'docs: update the roadmap') { 'dev moved past its roadmap commit on a refused landing' }
-        if ($branchesLeft -notmatch 'integration/broken' -or $branchesLeft -notmatch 'integration/merged') { "a refused landing removed its branch: $branchesLeft" }
-        if ($brokenLeft -cne $brokenTip) { "a refused landing moved its branch from $brokenTip to $brokenLeft" }
-        if ($worktreesLeft -ne 0 -or $sandboxLeft.Count -gt 0) { "the refused landings left $worktreesLeft worktrees, and in .sandbox: $(@($sandboxLeft | ForEach-Object Name) -join ', ')" }
-    }
-
-    'a rebased landing whose landings'' record moved meanwhile refuses, moving neither dev nor the record, and lands on top of it again' = {
-        $repository = New-TestRepository -Name 'integration-record'
-        $other = Join-Path $repository.Directory 'other'
-        $documents = Write-TestStandardDocuments -Path $repository.Clone
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments (@('add', '--') + $documents)
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'roadmap'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
-        $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
-        $verified = New-TestCommit -Path $repository.Clone -Name 'item'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
-
-        # Another clone commits the roadmap on dev, and holds a note of another landing, which a pre-push hook of the
-        # landing's clone pushes to the remote's record once the landing has read it.
-        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
-        [System.IO.File]::WriteAllText((Join-Path $other 'docs' 'roadmap.md'), (Get-TestRoadmap -Focus 'The item is under way.'))
-        $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-am', 'docs: update the roadmap'
-        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
-        $roadmapCommit = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'HEAD'
-        $null = Invoke-TestGit -Path $other -Arguments 'notes', '--ref=landings', 'add', '-m', "verified $($repository.First)`nrun 3", $roadmapCommit
-        $otherRecord = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'refs/notes/landings'
-        $hooks = Join-Path $repository.Directory 'hooks'
-        $null = New-Item -ItemType Directory -Path $hooks
-        $hook = Join-Path $hooks 'pre-push'
-        [System.IO.File]::WriteAllText($hook, "#!/bin/sh`nunset `$(git rev-parse --local-env-vars)`ngit -C '$($other.Replace('\', '/'))' push --quiet origin refs/notes/landings:refs/notes/landings`n")
-
-        if (-not $IsWindows) {
-            [System.IO.File]::SetUnixFileMode($hook, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-        }
-
-        try {
-            . $useIntegrationGh
-            $global:IntegrationPassed = @($verified)
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', 'core.hooksPath', $hooks
-
-            try {
-                $refused = try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message }
-            }
-            finally {
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', '--unset', 'core.hooksPath'
-            }
-
-            $devAfterRefusal = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
-            $recordAfterRefusal = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'refs/notes/landings'
-            $branchAfterRefusal = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/work'
-
-            $landed = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
-            $recordParent = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'refs/notes/landings~1'
-            $note = Invoke-TestGit -Path $repository.Remote -Arguments 'notes', '--ref=landings', 'show', $landed.Commit
-            $otherNote = Invoke-TestGit -Path $repository.Remote -Arguments 'notes', '--ref=landings', 'show', $roadmapCommit
-        }
-        finally {
-            $global:IntegrationPassed = @()
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-        }
-
-        if ($refused -notlike "origin's refs/notes/landings moved since the landing read it, from none to $otherRecord, so neither it nor dev moved, and dev stays at $roadmapCommit; land the branch again: *") { "a landing whose record moved meanwhile gave: $refused" }
-        if ($devAfterRefusal -cne $roadmapCommit) { "dev moved to $devAfterRefusal on a refused landing, from $roadmapCommit" }
-        if ($recordAfterRefusal -cne $otherRecord) { "the remote's record is at $recordAfterRefusal after a refused landing, where the other landing put it at $otherRecord" }
-        if (-not $branchAfterRefusal) { 'a refused landing removed its branch from the remote' }
-        if ($recordParent -cne $otherRecord -or $note -cne "verified $verified`nrun 7" -or $otherNote -cne "verified $($repository.First)`nrun 3") { "landing again put its note '$note' on a record whose parent is $recordParent, where the other landing's, $otherRecord, reads '$otherNote'" }
-    }
-
-    'a rebased landing pushes the note it made, whatever another landing from the same repository makes the local record meanwhile' = {
-        $repository = New-TestRepository -Name 'integration-own-note'
-        $other = Join-Path $repository.Directory 'other'
-        $documents = Write-TestStandardDocuments -Path $repository.Clone
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments (@('add', '--') + $documents)
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'roadmap'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
-        $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
-        $verified = New-TestCommit -Path $repository.Clone -Name 'item'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
-        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
-
-        # Another clone commits the roadmap on dev and an earlier landing's note to the remote's record.
-        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
-        [System.IO.File]::WriteAllText((Join-Path $other 'docs' 'roadmap.md'), (Get-TestRoadmap -Focus 'The item is under way.'))
-        $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-am', 'docs: update the roadmap'
-        $roadmapCommit = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'HEAD'
-        $null = Invoke-TestGit -Path $other -Arguments 'notes', '--ref=landings', 'add', '-m', "verified $($repository.First)`nrun 3", $roadmapCommit
-        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev', 'refs/notes/landings:refs/notes/landings'
-        $earlierRecord = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'refs/notes/landings'
-
-        # Each time the landing changes a notes ref of the landings, the hook resets the clone's own record to the
-        # remote's, as another landing from the clone would on fetching it.
-        $hooks = Join-Path $repository.Directory 'hooks'
-        $null = New-Item -ItemType Directory -Path $hooks
-        $hook = Join-Path $hooks 'reference-transaction'
-        [System.IO.File]::WriteAllText($hook, "#!/bin/sh`nif [ `"`$1`" != committed ] || [ -n `"`$LANDING_RESET`" ]; then cat > /dev/null; exit 0; fi`nif grep -q ' refs/notes/landing'; then LANDING_RESET=1 git update-ref refs/notes/landings $earlierRecord; fi`n")
-
-        if (-not $IsWindows) {
-            [System.IO.File]::SetUnixFileMode($hook, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
-        }
-
-        try {
-            . $useIntegrationGh
-            $global:IntegrationPassed = @($verified)
-            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', 'core.hooksPath', $hooks
-
-            try {
-                $landed = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
-            }
-            finally {
-                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', '--unset', 'core.hooksPath'
-            }
-
-            $note = (& git -C $repository.Remote notes --ref=landings show $landed.Commit 2>&1) -join "`n"
-            $recordParent = (& git -C $repository.Remote rev-parse --verify --quiet 'refs/notes/landings~1') -join ''
-            $ownLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'for-each-ref', '--format=%(refname)', 'refs/notes/landing-*'
-        }
-        finally {
-            $global:IntegrationPassed = @()
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-        }
-
-        if ($note.Trim() -cne "verified $verified`nrun 7") { "the landing's note on $($landed.Commit), with the local record reset meanwhile, reads '$note'" }
-        if ($recordParent -cne $earlierRecord) { "the landing's record has the parent $recordParent, where the remote's was $earlierRecord" }
-        if ($ownLeft) { "the landing left its own notes ref: $ownLeft" }
     }
 
     'Remove-Leftover lists and removes the items untouched for the window, and keeps a recent item, a kept one and the tooling''s folders' = {

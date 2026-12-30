@@ -230,11 +230,11 @@ A feature built in stages that depend on each other runs its independent stages 
    builds on none, as far as [capacity](#capacity) carries, each on a branch of its own from the feature's
    integration branch. A stage that builds on another starts once that stage is on the integration branch.
 2. **Each agent writes its stage's code and its tests first,** then runs them once, and fixes them until they pass.
-3. **The stages run together** in the [integration run](verification.md#the-integration-run), and are fixed until
-   the combined run passes.
+3. **The stages are verified together** in [integration](verification.md#integration), and are fixed until the
+   combined result's affected set passes.
 4. **One independent review covers the combined change,** before the integration branch lands, with focused tests on
    its sensitive paths. It's the review the feature's risky change needs, so no stage is reviewed apart.
-5. **The feature's records are written last,** once the combined run passes, in a commit on the integration branch:
+5. **The feature's records are written last,** once the combined set passes, in a commit on the integration branch:
    its changelog lines, its decisions and its requests' answers. The roadmap's state reaches `dev` as it changes, as
    [Landing several agents' work](#landing-several-agents-work) sets out.
 
@@ -318,8 +318,9 @@ incremental rather than from nothing.
 
 ## Landing several agents' work
 
-Several agents' work reaches `dev` through an integration branch, `integration/<name>`, which the orchestrator
-branches from `dev` and names for the work it merges.
+Several agents' work reaches `dev` through an integration branch, `integration/<name>`, which the orchestrator starts
+at `dev`'s tip, names for the work it merges, and keeps on the machine. Both landings below go through the tooling's
+`Complete-Landing`, which works in the landing's snapshot, a worktree slot detached at the branch's tip.
 
 1. Each agent works on a branch of its own, from the integration branch. Agents never change the roadmap: the primary
    session commits a row's start and its end straight to `dev`'s roadmap as each happens, so `dev` shows where the
@@ -329,35 +330,33 @@ branches from `dev` and names for the work it merges.
    batch's risky work is reviewed once, on the integration branch, and the review's loop runs to its end, as
    [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
    [run at once](#resource-efficiency).
-3. Once its items are done, their affected set passes and their review is done, the agent puts its work on the
-   integration branch, before it reports:
-   1. It runs the project's whole-tree checks that take seconds, such as a format check, since the integration run
-      starts with them.
-   2. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
-   3. It passes its affected set again wherever the rebase brought in anything that set reads.
-   4. It fast-forwards the integration branch to its head.
-4. Once every agent's branch is on it, the orchestrator pushes the integration branch and, at the same time, runs the
-   affected set of the combined result on the machine, counted from the commit the batch started from. The [integration
-   run](verification.md#the-integration-run) builds, tests and checks everything meanwhile: the project's full workflow
-   on the branch, in CI, sharded. Where the machine's run fails, the orchestrator cancels the integration run at once,
-   or holds the landing where that run already passed, fixes the failures, and starts both again on the new tip. A
-   landing doesn't wait for the machine's run to end, and a failure the machine's run finds once `dev` moved is fixed on
-   `dev`. The independent reviewer reads the batch's risky work meanwhile. Its fixes join the branch, and both runs
-   repeat on the new tip.
-5. `dev` fast-forwards to the commit that run passed on, the branch's tip, once it passes and the review is done.
-   Where `dev` moved meanwhile:
-   - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
-     that passed, once the rebased tree differs from the passed one in the roadmap alone and its documents pass the
-     links' and the standard's checks there. It records the landing in a note on the rebased tip, naming the commit
-     the run passed on and the run, and pushes the note with `dev` in one push, so a later candidate
-     [counts its reach](verification.md#a-candidate-runs-what-its-change-reaches) from that commit;
-   - by anything else, the integration branch is rebased onto it and pushed again, and the run repeats.
-6. The primary session moves the work's row to the roadmap's On dev in the commit that follows the landing, with its
+3. Each agent runs the inner loop and the targeted checks of its items, and proves each fix by its probe, once. It
+   runs no affected set of its own, and nothing again after a rebase, since integration runs the combined set once.
+4. Once an agent's items pass and it has reported, the orchestrator lands its branch on the integration branch, with
+   the agent's worktree detached from it:
+   1. Where the integration branch moved, the landing rebases the agent's branch onto it, commit by commit, and drops
+      each commit the integration branch already holds. A conflict refuses the landing, naming its files: the branch
+      is rebased onto the integration branch, its conflicts resolved, and the landing runs again.
+   2. It builds each commit whose build inputs the rebase changed, where no recorded pass covers them.
+   3. It fast-forwards the integration branch and removes the agent's branch. It refuses where a working tree has the
+      integration branch checked out.
+5. Once every agent's branch is on it, the orchestrator lands the integration branch on `dev`, which runs
+   [integration](verification.md#integration): the combined result's affected set, in the snapshot, counted from the
+   merge base with `dev`. The independent reviewer reads the batch's risky work meanwhile. Its fixes join the branch,
+   the review is recorded once its loop ends, and the landing runs again, where each check a recorded pass covers
+   skips.
+6. `dev` fast-forwards to the branch's tip once a pass covers every check the machine runs, and a record of each
+   review and walk the batch needs covers every path it holds, at the content the tip holds. The landing removes the
+   branch, and the local `dev` follows where nothing local is lost. Where `dev` moved meanwhile, the landing rebases the
+   branch onto it, builds each rewritten commit whose build inputs changed, and runs the rebased tip's set. Where `dev`
+   moves while the landing runs, the push refuses, and the landing runs again.
+7. The primary session moves the work's row to the roadmap's On dev in the commit that follows the landing, with its
    model time.
 
-A failure in the integration run goes back to the agent whose change it reaches, reproduced in a
-[probe](verification.md#a-failure), and is never studied by running the run again. An open item of an agent's report
-that isn't a defect in the approved work goes to the maintainer's list, never into another round of agents.
+A failure at integration goes back to the agent whose change reaches the failing check, as the set names the changed
+paths that reached it, reproduced in a [probe](verification.md#a-failure), and is never studied by running the set
+again. An open item of an agent's report that isn't a defect in the approved work goes to the maintainer's list, never
+into another round of agents.
 
 ## Leftovers
 

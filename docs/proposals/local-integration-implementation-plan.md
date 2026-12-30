@@ -67,7 +67,7 @@ others, and the release waits for neither.
 
 ### 3. The landing command reads the record of passes
 
-*Planned*
+*Done*
 
 - **Change** — `Complete-Landing` replaces `Complete-IntegrationBranch`, as
   [the landing command](local-integration-design.md#the-landing-command) sets out:
@@ -88,6 +88,15 @@ others, and the release waits for neither.
   - a missing review or walk refuses, naming the paths, and a change to a reviewed path after its review refuses;
   - an agent's branch lands on its batch's integration branch;
   - no note is written.
+- **Landed** — `Complete-Landing` replaces `Complete-IntegrationBranch`, and `Add-ReviewRecord` records a review or a
+  walk in the record of passes, each path at its content. A rewritten commit builds where the rebase changed its build
+  inputs and no recorded pass covers them, so a rebase onto a tip whose build passed builds nothing. It departs from
+  the design in one point the cases found, which both designs now state: a check that builds also runs where the
+  change doesn't reach it and a check after it runs, since that check reads its output. Step 6's rules for
+  integration moved with it, which completes the MVP: [Agents](../agents.md#landing-several-agents-work)' landing,
+  [Verification](../verification.md#integration)'s integration and its tables, Branches, the development cycle,
+  Permissions, the project rules, both skills that land work, the README and this project's `CLAUDE.md`. Each new case
+  failed on its planted defect, and the module's affected-set and landing cases passed.
 
 ### 4. CI runs every job on every run that checks a commit
 

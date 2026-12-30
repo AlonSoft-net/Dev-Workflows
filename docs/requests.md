@@ -92,11 +92,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     minutes](verification.md#a-fix-runs-in-minutes) sets out.
 - **Current workaround** — the project runs the two at once where its maintainer approves it for a batch.
 - **Related record** — [its decision](decisions.md#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9).
-- **Acceptance** — a release's [integration run](verification.md#the-integration-run), [landing
+- **Acceptance** — a release's [integration run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run), [landing
   steps](agents.md#landing-several-agents-work) and orchestrating skill say so, and the project verifies a batch that
   way.
 - **Answered in** — [`1.0.0-rc.9`](../CHANGELOG.md#100-rc9), as [The integration
-  run](verification.md#the-integration-run) and [Landing several agents' work](agents.md#landing-several-agents-work)
+  run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) and [Landing several agents' work](agents.md#landing-several-agents-work)
   set out.
 
 ## 39. A decision entry carries a field its project's own rules require
@@ -686,7 +686,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The rule asked for: a project names a limit on what its affected set runs on one machine. A change set past that
     limit, or one that reaches every check, runs three things where it's made: its targeted checks, the probe that
     proves its fix, and the fast gate. It then lands as commits on an integration branch. That branch's
-    [integration run](verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
+    [integration run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
     passes.
 - **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](proposals/affected-set-design.md) sets
   out. A project's check map names a `limit` for a check, and an `integration` check for one the machine can't run. A

@@ -12,11 +12,11 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
   Import-Module ./modules/Dev-Workflows.psd1
   ```
 
-- **Land an integration branch with the gate's documents settings,** so a landing past the roadmap's commits checks
-  the links and the standard as the gate does:
+- **Land a change through `Complete-Landing`,** which runs its affected set, the gate's parts and groups the change
+  reaches, in the landing's snapshot. Name the records the change needs, a review for a risky one:
 
   ```powershell
-  Complete-IntegrationBranch -Name <name> -Workflow ci.yml -Release "v$((Get-Content VERSION -Raw).Trim())" -PinnedPath instructions/project.md, instructions/machine.md, .claude/skills, .claude/agents -Exclude .git, .sandbox, node_modules, templates
+  Complete-Landing -Require Review
   ```
 
 - **The candidate, release, install and cleanup commands run from a released checkout** in the machine's

@@ -80,7 +80,7 @@ function Find-ReachBase {
 }
 
 # Where a landing rebased the commit a workflow's run passed on, that commit and the landing, read from the remote's
-# landings' record, which Complete-IntegrationBranch writes: a note on the landed commit, of a verified <commit> line
+# landings' record, the notes a rebased landing left: a note on the landed commit, of a verified <commit> line
 # and a run <id> line. The notes read are those on the commits -Commit holds that -Base doesn't, or on every commit it
 # holds where -Base is empty, newest first. A note counts where its run is among -Runs, passed, on a push rather than a
 # pull request, and checked the commit the note names, as -CheckedCommit gives, and where that commit is in the
