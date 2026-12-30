@@ -39,6 +39,14 @@
   `GIT_WORK_TREE` or `GIT_COMMON_DIR` names in the caller's environment, as a hook's or an alias's shell sets them,
   and so does the work watchdog, which reads each project's folder through it.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 81 | A project's sessions clean up what they created | | 1.0 h |
+| 82 | Each project's sessions found by its name | [The project sessions design](docs/proposals/project-sessions-design.md) | 2.2 h |
+| | **Total** | | **3.2 h** |
+
 ## `1.0.0-rc.11`
 
 *December 30, 2026*

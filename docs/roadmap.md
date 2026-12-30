@@ -2,16 +2,16 @@
 
 ## Progress
 
-**Latest release** [`1.0.0-rc.11`](../CHANGELOG.md#100-rc11) · **[On dev](#on-dev)** `1.0.0-rc.12`
+**Latest release** [`1.0.0-rc.12`](../CHANGELOG.md#100-rc12) · **[On dev](#on-dev)** —
 
-**Current focus** Each project takes `1.0.0-rc.11`: its check map, its workflows' triggers, and its landings through
-`Complete-Landing`.
+**Current focus** Each project takes `1.0.0-rc.11` or a later release: its check map, its workflows' triggers, its
+landings through `Complete-Landing`, and from `1.0.0-rc.12` its name.
 
 ### In progress
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
-| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | — | Implementing | Each project takes `1.0.0-rc.11`, as [the implementation plan's step 10](proposals/local-integration-implementation-plan.md#10-each-project-takes-the-release) sets out |
+| 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | — | Implementing | Each project takes `1.0.0-rc.11` or a later release, as [the implementation plan's step 10](proposals/local-integration-implementation-plan.md#10-each-project-takes-the-release) sets out |
 | 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
 
 ### Next
@@ -33,10 +33,7 @@
 
 ## On dev
 
-| # | Change | Target | Model time |
-| ---: | --- | --- | --- |
-| 82 | [Each project's sessions found by its name](proposals/project-sessions-design.md) | `1.0.0-rc.12` | 1.1 h |
-| 81 | [A project's sessions clean up what they created](decisions.md#a-projects-sessions-clean-up-what-they-created-and-a-pulled-image-stays-until-the-maintainer-decides) | `1.0.0-rc.12` | 0.7 h |
+*None.*
 
 ## Outstanding work
 
