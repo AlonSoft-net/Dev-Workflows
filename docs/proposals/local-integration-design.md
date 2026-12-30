@@ -3,14 +3,17 @@
 How a change is verified from its first edit to its release: on the developer's machine while it's made and as it
 lands, and in CI on the nightly run and on each release's candidate. It carries out
 [the decision](../decisions.md#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release)
-that approved this direction, and it's written for the maintainer approving it and for whoever builds it.
+that approved this direction, as
+[approved with its amendments](../decisions.md#the-local-integration-design-and-its-plan-are-approved-with-amendments),
+and it's written for whoever builds it and for every session that works by it.
 [Its implementation plan](local-integration-implementation-plan.md) lists the steps.
 
-It amends four approved documents, each of which takes its part once this design is approved, as
+It amends four approved documents, each of which takes its part as the plan builds it, as
 [Where each document lives](../records.md#where-each-document-lives) sets out for an amendment:
 
 - [The affected set design](affected-set-design.md): the wide change, a check's `limit` and the `integration` run go;
-  a check the machine can't run is a `ci` check; every project has a map.
+  a check the machine can't run is a `ci` check; a check that `builds` has its pass recorded as evidence; every
+  project has a map.
 - [The candidate reach design](candidate-reach-design.md): retired, since every candidate runs every job.
 - [The fast and full gates design](fast-and-full-gates-design.md): its table of when each gate runs.
 - [The development cycle design](development-cycle-design.md): what the SDK taker's integration run stands for.
@@ -52,8 +55,8 @@ implementation begins.
 ### A feature
 
 1. Its overall design and intended capabilities are established.
-2. Its MVP introduces the essential functionality: the smallest coherent, usable version. The MVP is functional,
-   maintainable and consistent with the intended design's architecture.
+2. Its MVP introduces the essential functionality: the smallest coherent version that delivers functionality a user
+   can use. The MVP is functional, maintainable and consistent with the intended design's architecture.
 3. The MVP is implemented, verified and integrated first.
 4. More functionality follows in increments, each verified and integrated.
 
@@ -87,8 +90,13 @@ an independent review, a planning document or a complete verification cycle: eac
 it, as for any change. Dividing a feature into increments adds no agents, reviews, approval requests, records,
 commits or verification runs on that account alone:
 
-- **An increment lands as any change does,** through integration and its affected set, and joins the next batch's
-  review where it's risky, as [Reviews](#reviews) sets out.
+- **An increment is verifiable on its own and can be integrated:** it builds, its checks pass, and it leaves the
+  product working.
+- **Several coherent increments may share one integration run.** An increment doesn't by itself bring an affected-set
+  run, a landing, a review, a commit or an approval of its own.
+- **Development goes on while integration runs,** wherever the next work doesn't depend on its outcome.
+- **An increment lands as any change does,** through integration, and joins the next batch's review where it's risky,
+  as [Reviews](#reviews) sets out.
 - **Increments add no roadmap rows and no plan steps:** a feature keeps its roadmap row, and a plan its steps,
   however many increments build them.
 
@@ -109,9 +117,10 @@ separate build of each commit runs where that verification covers it:
 
 - **A commit the session makes builds:** it commits once its inner loop has built and tested what the commit holds.
 - **The combined result builds,** since its affected set holds the project's build.
-- **A commit a rebase rewrote is built again** where the rebase brought in a change that reaches a check that
-  `builds`, before the landing. The landing command builds each such commit in the snapshot, incrementally, and
-  nothing else. A rebase that brings in only what no build reads, such as the roadmap's commits, rebuilds nothing.
+- **A commit a rebase rewrote is built again** where the rebase changed its inputs to a check that `builds`. The
+  landing command makes every rebase onto `dev`, and onto a batch's integration branch, itself, so it knows each commit
+  it rewrote. It builds each such commit in the snapshot, incrementally, and nothing else. A rebase that brings in only
+  what no build reads, such as the roadmap's commits, rebuilds nothing.
 
 ## Integration
 
@@ -127,8 +136,9 @@ integrated on its own branch, `integration/<name>` for a batch, kept on the mach
 3. **The batch's independent review runs beside it,** where the batch holds a risky change, as
    [Reviews](#reviews) sets out.
 4. **The manual checks the change reaches run beside it:** the browser walk of the pages it touched.
-5. **The landing command moves `dev` to the tip** once the record of passes covers every check of the tip's affected
-   set and the review is done. It refuses otherwise, naming what's uncovered.
+5. **The landing command moves `dev` to the tip** once recorded passes cover every check of the tip's affected set,
+   and the review and the manual checks the change needs are recorded for what the tip holds. It refuses otherwise,
+   naming what's uncovered.
 
 The session goes on with the next change while integration runs, since the snapshot holds its own build.
 
@@ -147,10 +157,44 @@ The session goes on with the next change while integration runs, since the snaps
   - a path no check places reaches every check whole, unless `noCheck` names it;
   - a `select` command reports `whole` for a path it can't place;
   - a version-only change widens to every check where a project file has no lock file.
-- **Every project has a check map,** since the landing command reads it. A project's first map, written as it takes
-  the release, can be one check that runs everything the machine can run, reached by every path. The project narrows
-  it from there. No default stands in for a missing map, since a project's gate script can leave out a check the
-  machine runs, and a guessed default would drop it in silence.
+- **Every project has a check map,** since the landing command reads it. No default stands in for a missing map,
+  since a project's gate script can leave out a check the machine runs, and a guessed default would drop it in
+  silence.
+- **A project's map keeps the selection the project has.** Its own affected-set selection, dependency analysis,
+  module-level filtering and incremental builds reach the map through its checks' `select` commands, projects and
+  narrowing, and are never replaced by a coarser rule. One check that runs everything the machine can run, reached by
+  every path, is a starting point only for a project without reliable selection.
+- **A migration is verified:** for the same changes, the map selects at least what the project's own selection did,
+  and its runs are timed against the existing ones.
+
+### Build evidence and build output
+
+A check that `builds` gives two things, and the tooling keeps them apart:
+
+- **Evidence:** its pass on its inputs is recorded, as every check's is. The landing reads that pass, so a build that
+  passed on the tip's inputs never runs again only to prove it did.
+- **Output:** what it built, on disk in the worktree, which the checks after it read. A run runs a check that builds
+  wherever a later check in the run has to run, even where its pass is recorded, since only the build establishes that
+  its output is there and current. The build is incremental, so output that's current costs it little. Where no later
+  check runs, the recorded pass skips it.
+
+| Case | What happens |
+| --- | --- |
+| The build and the rest of the integration passed on the tip | The landing lands, and runs nothing |
+| The build's pass is recorded, its output is missing or out of date, and a later check has to run | The build runs first, then the check |
+| The change alters the build's inputs | The build runs, since no pass covers them |
+| A rebase alters the build's inputs | The rebased tip's build runs, and so does each rewritten commit's whose build inputs changed |
+| A rebase alters none of them | Nothing builds again, since the recorded passes cover the rebased tip |
+
+### Reviews and manual checks at landing
+
+- **The review and the manual checks a change needs are recorded** once they're done: what was reviewed or walked,
+  each path at the content it had.
+- **The landing reads them.** The session names the kinds a change needs, as the rules set them: an independent
+  review for a risky change, and a walk for a change a person sees. The landing lands only where a record of each kind
+  covers every path the change holds, at the content the tip holds.
+- **A later change to a covered path takes that path out of its record,** so a fix made after a review is reviewed
+  again, as the review loop asks, and a page changed after its walk is walked again.
 
 ### Checks the machine can't run, and expensive ones
 
@@ -165,8 +209,11 @@ The check map tells the two apart, and only the first is left to CI:
   out of local integration for its cost.
 - **A `ci` check is never run on the machine,** and the affected set names each one the change reaches, so the landing
   says what the nightly run is left to verify.
-- **A check the machine can run is `ci` only on a decision** the project records with its reason, so no check leaves
-  local integration in silence.
+- **A check the machine can run stays in local integration** wherever the change reaches it, whatever it costs. No
+  project decision makes it a `ci` check: any exception to this rule is a change to the approved policy.
+- **A failure that shows only in CI keeps verification's rules:** it's explained, its diagnostics are added, and it's
+  reproduced locally and deterministically wherever it can be, as [A failure](../verification.md#a-failure) sets
+  out.
 - **A project whose machine can host a platform runs it locally,** as [Platforms](../verification.md#platforms) asks:
   a Linux container or WSL for a project developed on Windows and deployed on Linux.
 
@@ -177,21 +224,28 @@ The check map tells the two apart, and only the first is left to CI:
 - **An agent proves each fix by its probe,** once, as it does today.
 - **A failure at integration goes back to the agent whose change reaches the failing check,** as the affected set names
   the changed paths that reached it, reproduced in a probe.
-- **The orchestrator integrates:** it rebases each agent's finished branch onto the integration branch, resolves what
-  the agent didn't, and runs integration once every agent's work is on it.
+- **The orchestrator integrates:** it lands each agent's finished branch onto the integration branch through the
+  landing command, which rebases it and builds what the rebase changed, resolves what the agent didn't, and runs
+  integration once every agent's work is on it.
 
 ### The landing command
 
-`Complete-Landing` replaces `Complete-IntegrationBranch`, and lands any branch, or the current commit, on `dev`:
+`Complete-Landing` replaces `Complete-IntegrationBranch`. It lands the current branch or a named one on `dev`, or an
+agent's branch on its batch's integration branch:
 
-- **It reads the record of passes, never CI.** It computes the tip's affected set from `dev`, and lands only where a
-  recorded pass covers each check the machine runs. A `ci` check the change reaches is named in its output.
-- **It fast-forwards `dev` to the tip,** and removes an integration branch it landed.
-- **Where `dev` moved, it refuses,** naming the commits that moved it. The session rebases onto `dev`, and the
-  affected set reruns only what the incoming commits reach.
-- **It builds a commit a rebase rewrote** where the incoming change reaches a check that `builds`, as
-  [Every commit builds](#every-commit-builds) sets out.
-- **It writes no note on `dev`,** since no CI run counts reach from an earlier commit.
+- **It makes the rebase itself,** in a snapshot, where its target moved, so it knows each commit the rebase rewrote. A
+  conflict refuses the landing, naming its files.
+- **It builds each rewritten commit whose build inputs the rebase changed,** as
+  [Every commit builds](#every-commit-builds) sets out, and no other.
+- **On `dev`, it runs the tip's affected set** in the snapshot: a check a recorded pass covers skips, and every other
+  check runs. It lands only once every check the machine runs is covered, and names each `ci` check the change
+  reaches.
+- **On `dev`, it reads the records of the review and the manual checks** the change needs, as
+  [Reviews and manual checks at landing](#reviews-and-manual-checks-at-landing) sets out.
+- **It fast-forwards its target to the tip,** pushing `dev` or moving the local integration branch, and removes an
+  agent's or a batch's branch it landed. Where `dev` moved again meanwhile, it refuses, and the landing runs again.
+  The local branch follows where nothing local is lost.
+- **It reads no CI run and writes no note on `dev`.**
 
 A session's change and a batch both land through it, so the rule that a change's affected set passes before `dev`
 moves is held by the tooling rather than by a session's care.
@@ -356,12 +410,14 @@ from December 1. Each hour of a change's time is counted once, under the one thi
 | The causes of failure CI's integration runs met first | 67 of 103: 9 a local check could have caught, 30 none could, 28 unknown | The 30 that need CI's platforms or GitHub are found by the nightly run, and 9 of them, faults of CI's own infrastructure, no longer stop a change |
 | The product defects among those 30 | 6, about one a week across four projects | Each reaches `dev` and is found by the nightly run within a day |
 
-The other 36 causes were met first in CI's other runs.
+The 28 causes whose local detectability is unknown are kept apart: none is counted as caught or missed. The other 36
+causes were met first in CI's other runs.
 
 Verification is a small share of a change's time. Of the 1,790 hours the 945 changes took from their start to `dev`,
 sessions worked 311.0, 67.4 of them with a question to the maintainer open, and waited 62.0 on checks and CI. They
 waited 593.6 hours on decisions and 282.3 on other projects, and 453.0 hours went idle, with no question or other
-project pending.
+project pending. Those five make 1,701.9 hours. The other 88.1 are 37.5 waiting on agents, 32.1 in compaction, 14.0
+of blocked shell time of other kinds, and 4.5 hours in 67 changes the method attributes to nothing.
 
 A whole feature reaches `dev` soon after its request, and its release waits longer. Of 18 features measured from
 their request, 14 reached `dev` within 1.5 hours. The other four waited on decisions and other projects, or shared

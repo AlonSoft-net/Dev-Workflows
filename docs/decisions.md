@@ -25,6 +25,47 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The local integration design and its plan are approved, with amendments
+
+*December 30, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** [the local integration design](proposals/local-integration-design.md) and
+  [its implementation plan](proposals/local-integration-implementation-plan.md) are approved, with these amendments,
+  and are built without another approval round:
+  - **An increment is verifiable on its own and can be integrated.** Several coherent increments may share one
+    integration run, and an increment brings no affected-set run, landing, review, commit or approval of its own.
+    Development goes on while integration runs wherever the next work doesn't depend on its outcome. The MVP delivers
+    usable functionality, and later increments come in the same release or later ones.
+  - **A build's evidence is kept apart from its output.** A build that passed on the required inputs is recorded, and
+    a successful integration lands without rebuilding only to prove the build passed. Its output's availability for
+    later checks is a separate question. The landing also reads the required independent review and manual
+    verification, and reconsiders them where a later change invalidates their results.
+  - **A check the machine can run stays in local integration** wherever the change reaches it, however expensive. No
+    recorded project decision makes it CI-only, and any future exception changes the approved policy. A failure
+    reproducible only in CI keeps the rules for diagnostics, investigation and local reproduction.
+  - **A project's migration keeps its selection:** its affected-set selection, dependency analysis, module-level
+    filtering and incremental builds. One check that runs everything is a starting point only for a project without
+    reliable selection. A migration is verified to keep coverage, and timed against the existing implementation.
+  - **The MVP is approved,** the performance work goes on apart from the release, and the release proceeds on the
+    maintainer's authorization once the core changes, the migration support, the rules, the documents and their
+    verification are done.
+  - **A version opens in a commit of its own where the maintainer explicitly asks,** beside its advance with the
+    first change that needs it, with no approval or commit added to ordinary development.
+  - **The measurements are reconciled and measured again after adoption,** with the failures of unknown local
+    detectability kept apart, and the time to a working implementation, a usable MVP, each increment, local
+    verification and `dev` measured apart from the time to release. The corrections don't hold up implementation.
+  - **Model effort is studied in comparable paired tasks before any default changes,** by total completion time,
+    correctness, review findings, rework and verification failures. Shorter reasoning helps only where the whole
+    cycle improves.
+  - Release authorization, standing permissions and the Docker cleanup stay separate decisions.
+- **Why:** the design makes ordinary development fast and continuous, and the amendments keep its guarantees exact
+  where the design left them open.
+- **Alternatives:** a landing that rebuilds to prove a build passed; a project decision that moves a runnable check to
+  CI; a project's precise selection replaced by one check that runs everything; a release that waits for the
+  performance work; and an approval or a commit added to ordinary development to open a version.
+- **Applies to:** [The local integration design](proposals/local-integration-design.md) and
+  [its implementation plan](proposals/local-integration-implementation-plan.md)
+
 ## Work is built in increments that take minutes
 
 *December 30, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5777,6 +5818,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [The local integration design and its plan are approved, with amendments](#the-local-integration-design-and-its-plan-are-approved-with-amendments)
 - [Changes are verified locally through integration, and CI verifies the nightly run and each release](#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release)
 - [A version-only change to a shared build file reaches the checks whose paths name it](#a-version-only-change-to-a-shared-build-file-reaches-the-checks-whose-paths-name-it)
 - [A change to a shared build file reaches what its changed lines reach, in `1.0.0-rc.10`](#a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach-in-100-rc10)

@@ -1,6 +1,6 @@
 # Local integration implementation plan
 
-[Proposed design](local-integration-design.md) · [Roadmap](../roadmap.md)
+[Approved design](local-integration-design.md) · [Roadmap](../roadmap.md)
 
 The steps build [the local integration design](local-integration-design.md) in Dev-Workflows, release it, and take it
 into each project that follows Dev-Workflows. Each step lands on its own, through the cycle it builds wherever that
@@ -9,7 +9,8 @@ cycle exists by then, and each changes the records its change makes false in the
 Each step lands in increments that take minutes, as [Increments](local-integration-design.md#increments) sets out,
 and its increments add no steps here. The MVP is steps 1 to 3 with step 6's rules for integration: from their landing,
 Dev-Workflows integrates its own changes on the machine, since it follows its working tree's rules. The other steps
-follow as increments of their own.
+follow as increments of their own. Step 8's performance work and step 12's study of model effort go on beside the
+others, and the release waits for neither.
 
 ## Steps
 
@@ -27,6 +28,9 @@ follow as increments of their own.
     since the gate it cites has no `-Since`, and an agent no longer runs its checks again after a rebase.
   - The development cycle states that a producer whose rules verify its own changes, as Dev-Workflows' do, has its
     candidate released without consumers' pre-tests.
+  - [Versions](../versions.md#advancing-a-version) opens a version in a commit of its own where the maintainer asks
+    for one, beside its advance with the first change that needs it, and adds no approval or commit to ordinary
+    development.
 - **Verification** — The documents check passes on a snapshot.
 
 ### 2. The check map tells the checks the machine can't run from expensive ones
@@ -39,31 +43,40 @@ follow as increments of their own.
   - The wide change goes: the `limit` field, the result's `Wide` and `WideBy`, and the rule that leaves a check to the
     integration run.
   - A map that names `integration` or `limit` is refused, naming the field and its migration.
+  - A check that `builds` has its pass recorded as evidence, and runs where a later check in the run has to run, as
+    [Build evidence and build output](local-integration-design.md#build-evidence-and-build-output) sets out.
 - **Verification** — The module's cases:
   - a `ci` check reached is named and never run;
   - an expensive `reached` check runs at integration;
-  - a map naming `integration` or `limit` is refused.
+  - a map naming `integration` or `limit` is refused;
+  - a build and its checks that passed are all skipped on the next run;
+  - a recorded build runs again where a later check has to run, as where its output went missing;
+  - a change to a build's inputs runs the build.
+
   Each new case is first seen to fail by planting the defect it catches.
 
 ### 3. The landing command reads the record of passes
 
 *Planned*
 
-- **Change** — `Complete-Landing` replaces `Complete-IntegrationBranch`, in `modules/Integration.psm1`:
-  - It computes the tip's affected set from `dev` in a snapshot detached at the tip, so files the working tree holds
-    beyond the commit never widen it.
-  - It lands only where a recorded pass covers each check the machine runs. It names each uncovered check and each
-    `ci` check the change reaches.
-  - It refuses where `dev` moved, naming the commits that moved it.
-  - It builds each commit a rebase rewrote where the incoming change reaches a check that `builds`.
-  - It fast-forwards `dev` and removes the integration branch it landed. It lands a session's own commit the same way.
+- **Change** — `Complete-Landing` replaces `Complete-IntegrationBranch`, as
+  [the landing command](local-integration-design.md#the-landing-command) sets out:
+  - It works in a snapshot detached at the tip, so files a working tree holds beyond the commit never widen the set.
+  - It rebases onto its target where the target moved, and builds each rewritten commit whose build inputs changed.
+  - On `dev`, it runs the tip's affected set, skipping what recorded passes cover, and reads the records of the
+    review and the manual checks the change needs.
+  - It fast-forwards its target, removes a branch it landed, and brings the local branch level where nothing local is
+    lost.
+  - The records of reviews and manual checks are made through a command of their own.
   - The landings' notes go, and `Start-IntegrationBranch` keeps the branch on the machine.
-- **Verification** — The landing cases, rewritten:
-  - a covered tip lands;
-  - an uncovered check refuses and names it;
-  - a moved `dev` refuses;
-  - a rebase that brings in a change a build reads builds the rewritten commits, and one that brings in a document
-    builds none;
+- **Verification** — The landing cases:
+  - a tip whose build and checks passed lands and runs nothing;
+  - a tip whose build output is missing lands on the build's recorded pass;
+  - a change to the build's inputs builds before it lands;
+  - a rebase that changes build inputs builds the rebased tip and each rewritten commit whose build inputs changed;
+  - a rebase that changes none builds nothing;
+  - a missing review or walk refuses, naming the paths, and a change to a reviewed path after its review refuses;
+  - an agent's branch lands on its batch's integration branch;
   - no note is written.
 
 ### 4. CI runs every job on every run that checks a commit
@@ -147,6 +160,8 @@ follow as increments of their own.
 
 *Planned*
 
+This step goes on beside the others, and the release waits for it only where a change of it is ready.
+
 - **Change** —
   - The gate's Build part, 456 to 555 seconds in the study's two runs and the part whose end is the gate's, is
     measured case by case, and its slowest cases are sped up or divided, in the order
@@ -161,8 +176,9 @@ follow as increments of their own.
 
 *Planned*
 
-- **Change** — On the maintainer's word naming the version, the release carries steps 1 to 8. Its candidate is the
-  first to run every job under the new rule.
+- **Change** — Once steps 1 to 7 and their verification are done, the release proceeds on the maintainer's word
+  naming the version, with whatever step 8 has landed by then. Its candidate is the first to run every job under the
+  new rule.
 - **Verification** — The candidate's run passes every job, and the release command's checks hold.
 
 ### 10. Each project takes the release
@@ -171,7 +187,11 @@ follow as increments of their own.
 
 - **Change** — The release's notes name the migration, and each project's session takes the release in its own
   commit, as [Taking a release](../requesting.md#taking-a-release) sets out:
-  - it writes its first check map, at least one check that runs everything its machine can run;
+  - it writes its check map from the selection it has: its own affected-set selection, dependency analysis,
+    module-level filtering and incremental builds reach the map through `select` commands, projects and narrowing,
+    and one check that runs everything its machine can run stands only where it has no reliable selection;
+  - it verifies the migration: for the same changes, the map selects at least what its own selection did, and paired
+    runs time the map's against the existing ones;
   - its workflows take the design's triggers and the plan step, and run every job;
   - its own rules align, so no project runs its whole gate on each change where its affected set is narrower;
   - its measured performance items reach it as a request, in the design's order.
@@ -182,13 +202,27 @@ follow as increments of their own.
 
 *Planned*
 
-- **Change** — Two weeks after the projects take the release, the study's measurements are run again: by change
-  category, the median and the 90th percentile of the time to reproduce a defect, to feedback after an edit, to verify
-  a fix locally, and from a change's start to `dev`, and the time of a feature's increment. Also active against
-  blocked time, checks repeated, the time from candidate to release, and the defects that escaped each stage, counted
-  once each.
+- **Change** — Two weeks after the projects take the release, the study's measurements are run again, with the
+  corrections the study found. By change category, the median and the 90th percentile of:
+  - the time to reproduce a defect, to feedback after an edit, and to verify a fix locally;
+  - the time from a request to its first working implementation, to its first usable MVP, to local verification and
+    to `dev`, and the time of each increment, apart from the time to release;
+  - active against blocked time, checks repeated, the time from candidate to release, and the defects that escaped
+    each stage, counted once each, with the failures whose local detectability is unknown kept apart.
 - **Verification** — The report compares each figure with this study's, by the same method, and names any that didn't
   improve.
+
+### 12. Model effort is measured before any default changes
+
+*Planned*
+
+This step goes on beside the others.
+
+- **Change** — Comparable tasks are run in pairs at two effort levels: the same kind of change, on the same project,
+  from the same starting commit. Each pair measures the total time to completion, correctness, the review's findings,
+  the rework and the verification failures. A default changes only where a lower effort makes the whole development
+  cycle faster with none of those worse.
+- **Verification** — The report gives each pair's figures, and the spread between runs at the same effort.
 
 ## Open issues
 
