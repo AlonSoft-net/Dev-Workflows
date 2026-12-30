@@ -37,6 +37,7 @@
 
 | # | Work | Area | Expected outcome |
 | ---: | --- | --- | --- |
+| 81 | [Each session cleans up what it made](decisions.md#each-session-cleans-up-what-it-made-and-another-projects-resources-are-its-own-sessions) | Agents and the machine | The machine rules and [Leftovers](agents.md#leftovers) say that a session removes the containers, volumes, images and networks it made once no work needs them, and asks another project's session about that project's own. |
 | 72 | [A test of each way a project uses Dev-Workflows](decisions.md#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate) | Verification | The gate catches what a project's pre-test of a candidate would, so no release waits on another project. |
 | 67 | [The fast gate beside other projects' runs](#work-67) | Verification | The fast gate meets its two-minute aim beside other projects' runs, as well as its five-minute budget. |
 

@@ -25,6 +25,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Each session cleans up what it made, and another project's resources are its own sessions'
+
+*December 30, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** each session removes the containers, volumes, images and networks it made once no work needs them,
+  beside its `.sandbox` items, which the work registry and `Remove-Leftover` clean up. A resource another project made
+  is that project's sessions' to remove: a session asks that project's session about it rather than removing it, and
+  Dev-Workflows' session clears no other project's resources.
+- **Why:** the session that made a resource knows whether work still needs it. Forma's build volumes belong to working
+  trees git still lists, and its package cache serves every Linux run, which no session outside Forma could tell.
+- **Alternatives:** Dev-Workflows' session clearing every project's Docker resources on each project's answer, as it
+  asked two projects' sessions to answer on December 30, 2026.
+- **Applies to:** [Leftovers](agents.md#leftovers), [The shared machine](../instructions/machine.md#the-shared-machine)
+
 ## Another part's script cases move into runspaces only where paired runs show the saving
 
 *December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
@@ -5818,6 +5832,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Cleanup
 
+- [Each session cleans up what it made, and another project's resources are its own sessions'](#each-session-cleans-up-what-it-made-and-another-projects-resources-are-its-own-sessions)
 - [A record replaced while another process holds it open is moved again for a few seconds](#a-record-replaced-while-another-process-holds-it-open-is-moved-again-for-a-few-seconds)
 - [A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays](#a-remote-branch-goes-in-an-atomic-push-that-leases-dev-and-a-branch-with-no-reflog-stays)
 - [A merged local branch goes after 24 hours, and a merged remote branch after 21 days](#a-merged-local-branch-goes-after-24-hours-and-a-merged-remote-branch-after-21-days)
