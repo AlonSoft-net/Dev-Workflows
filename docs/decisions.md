@@ -29,14 +29,13 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
 
-- **Decision:** the rule that a project's sessions clean up what they created is released as `1.0.0-rc.12`, on the
-  day `1.0.0-rc.11` was released, and `v1.0.0-rc.11` stays at `120cdf4`.
+- **Decision:** the rule that a project's sessions clean up what they created is released as `1.0.0-rc.12`, and
+  `v1.0.0-rc.11` stays at `120cdf4`.
 - **Why:** three projects were taking `1.0.0-rc.11` at `120cdf4`, one with its take pushed, and a moved tag would
   leave each take pinning a commit the tag no longer marks. A pushed tag is never moved, as
   [The tag](releases.md#the-tag) sets out.
-- **Alternatives:** `1.0.0-rc.11` released again with the rule, its tag moved, which the maintainer first chose on the
-  session's report that no project had taken it, a report the pin records showed false; the rule held for the next
-  release's batch, which leaves the machine rules without it until then.
+- **Alternatives:** `1.0.0-rc.11` released again with the rule, its tag moved, so each take pins a commit the tag no
+  longer marks; the rule held for the next release's batch, which leaves the machine rules without it until then.
 - **Applies to:** [The tag](releases.md#the-tag)
 
 ## A project's sessions clean up what they created, and a pulled image stays until the maintainer decides
@@ -45,17 +44,19 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** a project's sessions own the containers, volumes and networks any of its sessions or agents created,
   and the images they built. Any of its sessions removes one on its own once no work needs it, as `Remove-Leftover`
-  removes what earlier sessions left in the project's `.sandbox`. A pulled image is shared, and stays until the
-  maintainer decides. Another project's resources are that project's sessions' to remove: a session asks that
-  project's session about one, or the maintainer where that project has no session running, and Dev-Workflows'
-  session clears no other project's resources.
+  removes what earlier sessions left in the project's `.sandbox`: by name, where its name, its labels or the
+  project's records show the project created it, and never while another running session of the project uses it.
+  A pulled image is shared, and stays until the maintainer decides. Another project's resources are that project's
+  sessions' to remove: a session asks that project's session about one, or the maintainer where that project has no
+  session running, and Dev-Workflows' session clears no other project's resources.
 - **Why:** the project whose sessions created a resource knows whether its work still needs it, as Forma's session
   knew its build volumes belong to working trees git still lists. A rule held to the session that created a resource
   leaves an ended session's to the maintainer, though the project's next session knows as much. Any project may use a
   pulled image, so no one project can tell that no work needs it.
 - **Alternatives:** each session removing only what it created itself, an ended session's resources left to the
   maintainer; a pulled image removed by the project that pulled it once its own work no longer needs it.
-- **Applies to:** [Leftovers](agents.md#leftovers), [Permissions](permissions.md#on-its-own)
+- **Applies to:** [Leftovers](agents.md#leftovers), [Permissions](permissions.md#on-its-own),
+  [The shared machine](../instructions/machine.md#the-shared-machine)
 - **Supersedes:** [Each session cleans up what it made, and another project's resources are its own sessions'](#each-session-cleans-up-what-it-made-and-another-projects-resources-are-its-own-sessions)
 
 ## Each session cleans up what it made, and another project's resources are its own sessions'
