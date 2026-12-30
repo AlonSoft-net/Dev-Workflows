@@ -6,9 +6,10 @@
 Runs the cases of the gate itself: how it runs its parts, and the parts a change reaches.
 
 .DESCRIPTION
-Each case runs build.ps1 for real, in a PowerShell of its own, in a repository made for it: this checkout's build.ps1
-and module, a changelog and a document, and for each part's cases a stand-in that says it ran. It names what it found
-wrong. The script writes each case's result and returns one line for each problem, so the gate can fail on them.
+Each case runs build.ps1 for real, in a runspace of its own, or in a PowerShell of its own where the case stops the
+gate or its process, in a repository made for it: this checkout's build.ps1 and module, a changelog and a document,
+and for each part's cases a stand-in that says it ran. It names what it found wrong. The script writes each case's
+result and returns one line for each problem, so the gate can fail on them.
 #>
 
 [CmdletBinding()]
@@ -111,15 +112,77 @@ function New-BuildRepository {
     $path
 }
 
-# Runs a repository's build.ps1, or a copy of it at -Script, in a PowerShell of its own with the arguments given, and
+# Runs PowerShell in a runspace of its own in this process, at this location, and returns what it wrote to the console's
+# output and error writers, to Out-Host and to each of its streams, as one text in the order written, as a PowerShell of
+# its own writes them to its output, and its exit code: what -ExitCode gives once -Body ends, or 1 where -Body throws,
+# its message written whole, where PowerShell's view of an error would wrap it. The process's environment, current
+# directory, console encodings and console writers are restored once it ends.
+function Invoke-CaseRunspace {
+    param([Parameter(Mandatory)] [string] $Body, [string] $ExitCode = 'if ($LASTEXITCODE) { $LASTEXITCODE } else { 0 }')
+
+    $console = [Console]::Out
+    $consoleError = [Console]::Error
+    $outputEncoding = [Console]::OutputEncoding
+    $inputEncoding = [Console]::InputEncoding
+    $directory = [Environment]::CurrentDirectory
+    $writer = [System.IO.StringWriter]::new()
+    $environment = [Environment]::GetEnvironmentVariables()
+    $state = [initialsessionstate]::CreateDefault2()
+    # A runspace has no host to show what Out-Host is given, so Out-Host writes it to the console, formatted as it comes.
+    $state.Commands.Add([System.Management.Automation.Runspaces.SessionStateFunctionEntry]::new('Out-Host', @'
+[CmdletBinding()]
+param([switch] $Paging, [Parameter(ValueFromPipeline)] [psobject] $InputObject)
+begin { $pipeline = { Out-String -Stream | ForEach-Object { [Console]::Out.WriteLine($_) } }.GetSteppablePipeline(); $pipeline.Begin($PSCmdlet) }
+process { $pipeline.Process($InputObject) }
+end { $pipeline.End() }
+'@))
+    $runspace = [runspacefactory]::CreateRunspace($state)
+    $shell = [powershell]::Create()
+    $shell.Runspace = $runspace
+
+    try {
+        $synchronized = [System.IO.TextWriter]::Synchronized($writer)
+        [Console]::SetOut($synchronized)
+        [Console]::SetError($synchronized)
+        $location = (Get-Location).ProviderPath
+        [Environment]::CurrentDirectory = $location
+        $runspace.Open()
+        $null = $shell.AddScript("Set-Location -LiteralPath '$($location -replace "'", "''")'; try { & { $Body } *>&1 | ForEach-Object { [Console]::Out.WriteLine(`"`$_`") }; $ExitCode } catch { [Console]::Out.WriteLine(`$_.Exception.Message); 1 }")
+        $result = @($shell.Invoke())
+
+        foreach ($record in $shell.Streams.Error) {
+            [Console]::Out.WriteLine("$record")
+        }
+    }
+    finally {
+        if (-not [Console]::OutputEncoding.Equals($outputEncoding)) { [Console]::OutputEncoding = $outputEncoding }
+        if (-not [Console]::InputEncoding.Equals($inputEncoding)) { [Console]::InputEncoding = $inputEncoding }
+        [Console]::SetOut($console)
+        [Console]::SetError($consoleError)
+        [Environment]::CurrentDirectory = $directory
+        $shell.Dispose()
+        $runspace.Dispose()
+
+        foreach ($name in @([Environment]::GetEnvironmentVariables().Keys)) {
+            if (-not $environment.Contains($name)) { [Environment]::SetEnvironmentVariable($name, $null) }
+        }
+
+        foreach ($name in $environment.Keys) {
+            if ([Environment]::GetEnvironmentVariable($name) -cne $environment[$name]) { [Environment]::SetEnvironmentVariable($name, $environment[$name]) }
+        }
+    }
+
+    [pscustomobject]@{ Output = @($writer.ToString().TrimEnd() -split '\r?\n'); Code = $(if ($result.Count -eq 1) { [int] $result[0] } else { 1 }) }
+}
+
+# Runs a repository's build.ps1, or a copy of it at -Script, with the arguments given, in a runspace of its own, and
 # returns its output, its exit code and the parts whose stand-ins ran.
 function Invoke-Build {
     param([Parameter(Mandatory)] [string] $Path, [string] $Arguments = '', [string] $Script = (Join-Path $Path 'build.ps1'))
 
-    # A refusal's message is written whole, where PowerShell's view of an error would wrap it.
     # The gate runs outside GitHub Actions, so a case's output carries none of its workflow commands into CI's log.
-    $output = @(& $pwsh -NoProfile -NonInteractive -Command "`$env:GITHUB_ACTIONS = `$null; try { & '$Script' $Arguments; exit `$LASTEXITCODE } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }" 2>&1 | ForEach-Object { "$_" })
-    [pscustomobject]@{ Text = $output -join "`n"; Code = $LASTEXITCODE; Ran = @($parts | Where-Object { $output -ccontains "ran $_" }) }
+    $run = Invoke-CaseRunspace -Body "`$env:GITHUB_ACTIONS = `$null; & '$($Script -replace "'", "''")' $Arguments"
+    [pscustomobject]@{ Text = $run.Output -join "`n"; Code = $run.Code; Ran = @($parts | Where-Object { $run.Output -ccontains "ran $_" }) }
 }
 
 # Runs the parts' select command of a repository with the changed paths given, and returns the JSON it printed, read as
@@ -151,15 +214,15 @@ function Read-ScriptTable {
     & ([scriptblock]::Create("$assignment`n`$$Name"))
 }
 
-# Runs Invoke-AffectedSet on a repository's change since the commit it holds, in a PowerShell of its own with the
+# Runs Invoke-AffectedSet on a repository's change since the commit it holds, in a runspace of its own with the
 # repository's module, as a heavy run nested in the gate's so it never waits on the gate's load, and returns its
 # output, its exit code and the parts whose stand-ins ran.
 function Invoke-BuildSet {
     param([Parameter(Mandatory)] [string] $Path)
 
     $quoted = $Path -replace "'", "''"
-    $output = @(& $pwsh -NoProfile -NonInteractive -Command "try { `$env:DEV_WORKFLOWS_HEAVY_RUN = '1'; Import-Module '$quoted/modules/Dev-Workflows.psd1'; Invoke-AffectedSet -Path '$quoted' -Base HEAD | Out-Host; exit 0 } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }" 2>&1 | ForEach-Object { "$_" })
-    [pscustomobject]@{ Text = $output -join "`n"; Code = $LASTEXITCODE; Ran = @($parts | Where-Object { $output -ccontains "ran $_" }) }
+    $run = Invoke-CaseRunspace -Body "`$env:DEV_WORKFLOWS_HEAVY_RUN = '1'; Import-Module '$quoted/modules/Dev-Workflows.psd1'; Invoke-AffectedSet -Path '$quoted' -Base HEAD | Out-String -Stream" -ExitCode '0'
+    [pscustomobject]@{ Text = $run.Output -join "`n"; Code = $run.Code; Ran = @($parts | Where-Object { $run.Output -ccontains "ran $_" }) }
 }
 
 # Starts a repository's build.ps1 in a PowerShell of its own and returns it, with its output and its errors as they're
@@ -517,7 +580,7 @@ Write-Host "ran $Part"
         if (@($tier.Keys).Count -eq 0) { 'the gate names no full tier, so the fast gate leaves out no case' }
 
         foreach ($part in $divided) {
-            $all = @(& $pwsh -NoProfile -NonInteractive -Command "& '$((Join-Path $root 'tests' "$part.Tests.ps1") -replace "'", "''")' -List" 2>&1 | ForEach-Object { "$_" })
+            $all = (Invoke-CaseRunspace -Body "& '$((Join-Path $root 'tests' "$part.Tests.ps1") -replace "'", "''")' -List" -ExitCode '0').Output
             $tierPatterns = @($tier.Keys | Where-Object { $tier[$_].Part -ceq $part } | ForEach-Object { $tier[$_].Shares | ForEach-Object { $_ } })
 
             foreach ($gate in $runs.Keys) {
