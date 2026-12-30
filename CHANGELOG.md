@@ -99,6 +99,14 @@
   [the work registry](docs/proposals/work-registry-design.md#writing-the-registry) does. Where it stays refused, the
   record stays as it was, and the failure names the record, and the file written to replace it where that stays too.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 78 | Request 44: `Remove-Leftover`'s help states the window its items are judged by | | 0.5 h |
+| 80 | A pin record and the record of passes are replaced once another process that held them open closes them | | 0.3 h |
+| | **Total** | | **0.8 h** |
+
 ## `1.0.0-rc.10`
 
 *December 29, 2026*

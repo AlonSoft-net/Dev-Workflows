@@ -100,7 +100,7 @@ others, and the release waits for neither.
 
 ### 4. CI runs every job on every run that checks a commit
 
-*Verifying*
+*Done*
 
 - **Change** —
   - `actions/reach` gives way to `actions/schedule-plan`. The new action decides only whether a scheduled run has a
@@ -120,8 +120,9 @@ others, and the release waits for neither.
   run that checks a commit. A run of the workflow on any event but a pull request settles the commit it checked, so a
   nightly run skips a commit its candidate's run passed on. The landings' notes and the functions that read a
   change's reach are gone, and the superseded decisions say so. Each of the plan's cases failed on its planted defect.
-  The commit lands on `dev` as the release's candidate is cut, since the released `main`'s nightly workflow runs
-  `./actions/reach` from its checkout of `dev`, so the dispatched run waits for that push.
+  The commit landed on `dev` before the release's candidate was cut, so the nightly run of December 30, 2026, whose
+  workflow the released `main` gave, failed in its plan job, finding no `./actions/reach` in its checkout of `dev`,
+  until `main` took the release. The dispatched run on `dev` at the candidate's commit passed every job.
 
 ### 5. The candidate command checks the commit it makes
 
@@ -234,12 +235,14 @@ This step goes on beside the others, and the release waits for it only where a c
 
 ### 9. The release
 
-*Planned*
+*Done*
 
 - **Change** — Once steps 1 to 7 and their verification are done, the release proceeds on the maintainer's word
   naming the version, with whatever step 8 has landed by then. Its candidate is the first to run every job under the
   new rule.
 - **Verification** — The candidate's run passes every job, and the release command's checks hold.
+- **Landed** — `1.0.0-rc.11` was released on December 30, 2026, with steps 1 to 8. Its candidate's run passed every
+  job, and each of the release command's checks held.
 
 ### 10. Each project takes the release
 

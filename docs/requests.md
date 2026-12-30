@@ -7,7 +7,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 44. `Remove-Leftover`'s help states the window its items are judged by
 
-*Open · Unscheduled*
+*Answered · `1.0.0-rc.11`*
 
 - **Need** — `Get-Help Remove-Leftover` states the window an item is judged by as [Leftovers](agents.md#leftovers)
   does: it counts from the latest of the item's registration, its last hold's end, its work's completion and anything
@@ -17,6 +17,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     leftover once the window has passed since anything in it was written, so the run read as a fault.
 - **Current workaround** — the project reads the rule from [Leftovers](agents.md#leftovers).
 - **Acceptance** — a release whose `Remove-Leftover` help states the window as Leftovers does.
+- **Answered in** — [`1.0.0-rc.11`](../CHANGELOG.md#100-rc11), as [Leftovers](agents.md#leftovers) sets out.
 
 ## 43. A candidate dates every file that carries the release's date
 
