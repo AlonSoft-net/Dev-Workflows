@@ -41,7 +41,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Alternatives:** the name optional, defaulting to the repository's name, which leaves two ways to name a project;
   the name alone, checked by hand against the records; `1.0.0-rc.12` released without it, and the name in
   `1.0.0-rc.13`.
-- **Applies to:** [The project sessions design](proposals/project-sessions-design.md)
+- **Applies to:** [Messaging another project's session](agents.md#messaging-another-projects-session),
+  [The project sessions design](proposals/project-sessions-design.md)
 
 ## `Get-ProjectSession` names only the projects its release reads, and finds an unnamed one by its folder
 

@@ -24,6 +24,10 @@ modules/Dev-Workflows.psd1, or actions/DevWorkflows.psm1 in a release whose chec
 modules/Dev-Workflows.psd1, one from before 1.0.0-preview.19. The command warns where the project's CLAUDE.md lacks
 the import or names another release, and leaves CLAUDE.md as it is.
 
+With -Project, a release from 1.0.0-rc.12 on is installed only in a project whose dev-workflows.json, at its root,
+gives the name the project goes by, which its sessions are found by. The command stops before it changes anything
+where the file gives none, or the project has none, naming the property to add.
+
 With -Project, it also writes the project's .github/workflows/release.yml: the release's release workflow template,
 rendered from the release values of the project's dev-workflows.json, its actions called at the release's tag, or,
 with a warning, at the checkout's HEAD where the checkout holds no tag of its release, as a candidate's doesn't. A
@@ -119,6 +123,20 @@ $projectRoot = if ($inProject) { $PSCmdlet.GetUnresolvedProviderPathFromPSPath($
 $target = if ($inProject) { Join-Path $projectRoot '.claude' } else { $PSCmdlet.GetUnresolvedProviderPathFromPSPath($(if ($Path) { $Path } else { Join-Path $HOME '.claude' })) }
 $markerPath = Join-Path $target 'dev-workflows.json'
 $utf8 = [System.Text.UTF8Encoding]::new($false)
+
+# A project goes by the name its dev-workflows.json gives, which its sessions are found by, from the release that
+# takes the name on, so an install of such a release in a project that gives none stops before anything changes.
+$namedFrom = '1.0.0-rc.12'
+
+if ($inProject -and (Compare-Version -Left $version -Right $namedFrom) -ge 0) {
+    $projectFile = Join-Path $projectRoot 'dev-workflows.json'
+    $hasProjectFile = [System.IO.File]::Exists($projectFile)
+    $projectName = if ($hasProjectFile) { (ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectFile)) -FilePath $projectFile).ProjectName }
+
+    if (-not $projectName) {
+        throw "$projectRoot $(if ($hasProjectFile) { "has a dev-workflows.json that gives no name" } else { 'has no dev-workflows.json' }), the name the project goes by, which Dev-Workflows $version requires. Add `"name`": `"<the project's name>`" to $(if ($hasProjectFile) { 'it' } else { 'a dev-workflows.json at its root' }), and install again."
+    }
+}
 
 # The SHA-256 digest of a file's bytes.
 function Get-Digest {

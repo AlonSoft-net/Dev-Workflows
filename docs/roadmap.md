@@ -20,7 +20,9 @@
 
 ### Blocked
 
-*None.*
+| # | Work | Target | Paused at | What unblocks it |
+| ---: | --- | --- | --- | --- |
+| 83 | [Dev-Workflows gives its own name](decisions.md#dev-workflows-gives-its-own-name-once-no-earlier-work-watchdog-reads-its-file) | — | Next | Every project on the machine that follows a release from `1.0.0-rc.7` to `1.0.0-rc.11` takes `1.0.0-rc.12` or a later one, as the pin records in the Dev-Workflows home show |
 
 ## Needs a decision
 
@@ -33,6 +35,7 @@
 
 | # | Change | Target | Model time |
 | ---: | --- | --- | --- |
+| 82 | [Each project's sessions found by its name](proposals/project-sessions-design.md) | `1.0.0-rc.12` | 1.1 h |
 | 81 | [A project's sessions clean up what they created](decisions.md#a-projects-sessions-clean-up-what-they-created-and-a-pulled-image-stays-until-the-maintainer-decides) | `1.0.0-rc.12` | 0.7 h |
 
 ## Outstanding work

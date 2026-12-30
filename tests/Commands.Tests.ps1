@@ -36,6 +36,15 @@ $installer = Join-Path $root 'commands' 'Install-Instructions.ps1'
 # The Dev-Workflows home the install cases write their pin records in, so none writes the machine's.
 $installHome = Join-Path $scratch 'install-home'
 $release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+# A project the install cases install in: a folder whose dev-workflows.json gives the name the project goes by.
+function New-TestProject {
+    param([Parameter(Mandatory)] [string[]] $Path)
+
+    foreach ($folder in $Path) {
+        $null = New-Item -ItemType Directory -Path $folder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'dev-workflows.json'), "{ `"name`": `"Sample`" }`n")
+    }
+}
 # The files a project install writes in the project's .claude folder: the project rules, then each skill's files, then
 # each agent definition.
 $skillSource = Join-Path $root '.claude' 'skills'
@@ -682,7 +691,7 @@ function global:Invoke-RestMethod {
 
     'a project install writes the release''s rules with their tooling, its skills, its agent definitions and a record, and names what CLAUDE.md lacks' = {
         $project = Join-Path $scratch 'instructions-project'
-        $null = New-Item -ItemType Directory -Path $project
+        New-TestProject -Path $project
         [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v0.1.0/README.md).`n")
         $output = @(& $installer -DevWorkflowsHome $installHome -Project $project 3>&1 6>$null)
         $outcomes = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
@@ -717,7 +726,9 @@ function global:Invoke-RestMethod {
         [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v$release/README.md).`n`n@.claude/dev-workflows/rules.md`n")
         $again = @(& $installer -DevWorkflowsHome $installHome -Project $project 3>&1 6>$null)
 
-        if (@($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count -gt 0) { "a CLAUDE.md that imports the rules and names the release drew: $(($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message -join ' | ')" }
+        # The project has no GitHub origin, which its release workflow's warning names, so only CLAUDE.md's are counted.
+        $named = @($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -notlike '*release.yml*' })
+        if ($named.Count -gt 0) { "a CLAUDE.md that imports the rules and names the release drew: $(($named).Message -join ' | ')" }
         if (@($again | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] -and $_.Action -cne 'Unchanged' }).Count -gt 0) { 'installing the same release again changed a file' }
         # Each install in a folder writes its one pin record again.
         $pinned = @(Get-PinnedRelease -Folder $target)
@@ -755,7 +766,7 @@ function global:Invoke-RestMethod {
     'a project install updates what an earlier release installed and keeps a skill the user changed, and changed rules stop it until -Force' = {
         $project = Join-Path $scratch 'instructions-again'
         $reference = Join-Path $scratch 'instructions-reference'
-        $null = New-Item -ItemType Directory -Path $project, $reference
+        New-TestProject -Path $project, $reference
         $null = & $installer -DevWorkflowsHome $installHome -Project $project 3>$null 6>$null
         $null = & $installer -DevWorkflowsHome $installHome -Project $reference 3>$null 6>$null
         $target = Join-Path $project '.claude'
@@ -811,7 +822,7 @@ function global:Invoke-RestMethod {
 
     'a project install removes a skill an earlier release shipped and this one doesn''t, unless the user changed it' = {
         $project = Join-Path $scratch 'instructions-retired'
-        $null = New-Item -ItemType Directory -Path $project
+        New-TestProject -Path $project
         $null = & $installer -DevWorkflowsHome $installHome -Project $project 3>$null 6>$null
         $target = Join-Path $project '.claude'
         $markerPath = Join-Path $target 'dev-workflows.json'
@@ -845,7 +856,7 @@ function global:Invoke-RestMethod {
         $project = Join-Path $scratch 'instructions-project-workflow'
         $null = New-Item -ItemType Directory -Path $project
         $null = Invoke-TestGit -Path $project -Arguments 'init', '--quiet'
-        $settings = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }'
+        $settings = '{ "name": "Sample", "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }'
         [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), $settings)
         $workflow = Join-Path $project '.github' 'workflows' 'release.yml'
         $install = {
@@ -872,7 +883,7 @@ function global:Invoke-RestMethod {
         $expected['the workflow written over'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
 
         # A dev-workflows.json without release values is named, and the workflow stays as it is.
-        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{}')
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "name": "Sample" }')
         $expected['no release values'] = @((& $install), "no outcome; warned: $project's dev-workflows.json gives no release, the values its release workflow is rendered with, so .github/workflows/release.yml isn't written. Add them, and install again.")
         $expected['the workflow left'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
 
@@ -886,7 +897,7 @@ function global:Invoke-RestMethod {
         $expected['the workflow left as it was'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered.Replace('name: Release', 'name: Changed')), $true)
 
         # A project that publishes packages installs again unchanged where pwsh -File describes the install.
-        $publishing = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release" } }'
+        $publishing = '{ "name": "Sample", "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release" } }'
         [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), $publishing)
         $expected['a project that publishes'] = @((& $install), 'Updated')
         $described = (& $pwsh -NoProfile -NonInteractive -File $installer -Project $project -Release "v$version" -DevWorkflowsHome $testHome -WhatIf 2>&1 | ForEach-Object { "$_" }) -join "`n"
@@ -906,7 +917,7 @@ function global:Invoke-RestMethod {
         $null = New-Item -ItemType Directory -Path $project
         $null = Invoke-TestGit -Path $project -Arguments 'init', '--quiet'
         $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://github.com/sample-org/sample.git'
-        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }')
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "name": "Sample", "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }')
 
         # A checkout of the release in a home of its own, a repository where -Repository is given, which commits it.
         $newCheckout = {
@@ -981,6 +992,38 @@ function global:Invoke-RestMethod {
         $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
 
         if ($marker['release'] -cne $release) { "-Force left the marker at $($marker['release'])" }
+    }
+
+    'a project install of a release that takes a project''s name stops before it writes anything where the project gives none' = {
+        foreach ($given in 'no file', 'no name') {
+            $project = Join-Path $scratch "instructions-unnamed-$($given.Replace(' ', '-'))"
+            $null = New-Item -ItemType Directory -Path $project
+
+            if ($given -ceq 'no name') {
+                [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "sdkTaker": {} }')
+            }
+
+            $message = try { $null = & $installer -DevWorkflowsHome $installHome -Project $project 3>$null 6>$null; 'installed' } catch { $_.Exception.Message }
+            $state = if ($given -ceq 'no file') { 'has no dev-workflows.json' } else { 'has a dev-workflows.json that gives no name' }
+            $place = if ($given -ceq 'no file') { 'a dev-workflows.json at its root' } else { 'it' }
+            $expected = "$project $state, the name the project goes by, which Dev-Workflows $release requires. Add `"name`": `"<the project's name>`" to $place, and install again."
+
+            if ($message -cne $expected) { "a project with $given gave: $message" }
+            if (Test-Path -LiteralPath (Join-Path $project '.claude')) { "a project with $given was written to" }
+            if (@(Get-PinnedRelease -Folder (Join-Path $project '.claude') -DevWorkflowsHome $installHome).Count -ne 0) { "a project with $given had its pin recorded" }
+        }
+
+        # The release before the one that takes a project's name installs in a project that gives none.
+        $devWorkflowsHome = Join-Path $scratch 'unnamed-home'
+        $earlier = Join-Path $devWorkflowsHome 'v1.0.0-rc.11'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $earlier 'instructions')
+        [System.IO.File]::WriteAllText((Join-Path $earlier 'VERSION'), "1.0.0-rc.11`n")
+        [System.IO.File]::WriteAllText((Join-Path $earlier 'instructions' 'CLAUDE.md'), "# Working rules`n`nThe earlier rule.`n")
+        $project = Join-Path $scratch 'instructions-unnamed-earlier'
+        $null = New-Item -ItemType Directory -Path $project
+        $installed = try { $null = & $installer -DevWorkflowsHome $devWorkflowsHome -Project $project -Release v1.0.0-rc.11 3>$null 6>$null; '' } catch { $_.Exception.Message }
+        if ($installed) { "the release before 1.0.0-rc.12 refused a project that gives no name: $installed" }
+        if ((@(Get-PinnedRelease -Folder (Join-Path $project '.claude') -DevWorkflowsHome $devWorkflowsHome) -join ',') -cne '1.0.0-rc.11') { 'the release before 1.0.0-rc.12 didn''t record its pin' }
     }
 
     'an install refuses arguments that don''t fit together, and a release with no checkout, naming how to make it' = {

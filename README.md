@@ -300,6 +300,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.12/modules/Dev-Workflows.psd1
 | `Watch-Work` | Watches the work in flight on the machine, as the [work watchdog](#the-work-watchdog) sets out, and returns once it holds a stall to tell the calling session, with its report |
 | `New-PeerWait` | Declares that the calling session waits on a peer session's answer, so the work watchdog tells it where an hour passes without one |
 | `Complete-PeerWait` | Ends a wait `New-PeerWait` declared, once its answer has come |
+| `Get-ProjectSession` | Lists the running sessions on the machine, each with the project its folder is in, by the name the project's [`dev-workflows.json`](#a-projects-dev-workflowsjson) gives, and the address a message reaches it at. It finds a project's sessions by its name or by a folder in it, and a session by its address, as [Messaging another project's session](docs/agents.md#messaging-another-projects-session) sets out |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev`, kept on the machine, on which a batch of agents' work lands |
 | `Complete-Landing` | Lands a branch on the remote's `dev` once its tip's [affected set](docs/verification.md#integration) passes in the landing's snapshot, or with `-Onto` an agent's branch on its batch's integration branch: rebases it where its target moved, builds each commit whose build inputs the rebase changed, reads the records of the review and the walk `-Require` names, fast-forwards the target, removes a branch it landed, and brings the local branches level where nothing local is lost |
 | `Add-ReviewRecord` | Records that a change was reviewed or walked, each path at the content a commit gives it, which `Complete-Landing -Require` reads |
@@ -940,12 +941,13 @@ commit in the project and no visit to GitHub's settings.
 
 ### A project's dev-workflows.json
 
-A project names the jobs it takes in `dev-workflows.json` at its repository's root, on `dev`, or on its default branch
-where it has no `dev`. A job the file leaves out is off. It's a different file from `.claude/dev-workflows.json`, the
-record of the instructions the [install command](#installing-them) wrote.
+A project gives its name and names the jobs it takes in `dev-workflows.json` at its repository's root, on `dev`, or
+on its default branch where it has no `dev`. A job the file leaves out is off. It's a different file from
+`.claude/dev-workflows.json`, the record of the instructions the [install command](#installing-them) wrote.
 
 ```json
 {
+  "name": "Sample",
   "watcher": {
     "schedules": [{ "workflow": "ci.yml", "period": "1d" }],
     "minutesBudget": 3000
@@ -961,6 +963,10 @@ record of the instructions the [install command](#installing-them) wrote.
 | `sdkTaker` | The [SDK taker](#the-sdk-taker) takes each new patch of the .NET SDK the project pins. It takes no setting, and the project needs `dev` |
 | `rulesets` | The automation sync command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions of the release the project follows |
 
+- **`name` is the name the project goes by,** which its sessions are found by, as
+  [Messaging another project's session](docs/agents.md#messaging-another-projects-session) sets out: text with no
+  space at either end and no control character. A project gives it in the commit that takes `1.0.0-rc.12` or a later
+  release, and the install command refuses to install such a release in a project that gives none.
 - **`schedules`** lists each scheduled workflow, by its file, with the period it runs at, as `30m`, `6h` or `1d`.
 - **`minutesBudget`** is the monthly [budget](docs/verification.md#a-private-projects-minutes) of CI minutes a private
   repository keeps within.

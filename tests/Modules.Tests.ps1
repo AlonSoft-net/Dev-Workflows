@@ -9973,6 +9973,14 @@ Import-Module '$manifest' -Force
 
         try { Assert-CurrentProjectFile -Project $full } catch { "a current file was refused by an operation that releases: $($_.Exception.Message)" }
 
+        $named = ConvertFrom-ProjectFile -Repository 'sample-org/named' -Text '{ "name": "Caf\u00e9 Norte" }'
+        if ($named.ProjectName -cne "Caf$([char]0xE9) Norte" -or $named.Name -cne 'named' -or $named.Enrolled) { "a file giving a name read as $($named | ConvertTo-Json -Compress -Depth 1)" }
+        if ($null -ne $nothing.ProjectName) { "a file giving no name read as $($nothing.ProjectName)" }
+        $fileRead = ConvertFrom-ProjectFile -FilePath 'C:/sample/dev-workflows.json' -Text '{ "name": "Sample" }'
+        if ($fileRead.ProjectName -cne 'Sample' -or $null -ne $fileRead.Repository -or $null -ne $fileRead.Owner -or $null -ne $fileRead.Name) { "a file read by its path read as $($fileRead | ConvertTo-Json -Compress -Depth 1)" }
+        $fileRefusal = try { $null = ConvertFrom-ProjectFile -FilePath 'C:/sample/dev-workflows.json' -Text '{ "name": 5 }'; 'read' } catch { $_.Exception.Message }
+        if (-not $fileRefusal.StartsWith('C:/sample/dev-workflows.json gives name as 5,')) { "a file read by its path was refused as: $fileRefusal" }
+
         $declared = ConvertFrom-ProjectFile -Repository 'sample-org/declared' -Text '{ "records": { "decisionFields": ["Legal documents", "Producer\u2019s record"] } }'
         if ((@($declared.DecisionFields) -join '|') -cne "Legal documents|Producer$([char]0x2019)s record") { "the declared decision fields read as $(@($declared.DecisionFields) -join '|')" }
 
@@ -9990,7 +9998,11 @@ Import-Module '$manifest' -Force
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
-            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, publishing, release and records')
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes name, watcher, sdkTaker, rulesets, publishing, release and records')
+            'a name that is no text'    = @('{ "name": 5 }', 'gives name as 5, where it takes the name the project goes by: text with no space at either end and no control character.')
+            'an empty name'             = @('{ "name": "" }', 'gives name as "", where it takes the name the project goes by')
+            'a name ending in a space'  = @('{ "name": "Sample " }', 'gives name as "Sample ", where it takes the name the project goes by')
+            'a name with a newline'     = @('{ "name": "Sam\nple" }', 'gives name as "Sam\nple", where it takes the name the project goes by')
             # A removed setting is still refused where it's malformed, as the release that took it refused it.
             'another versioning'        = @('{ "packageVersioning": "derived" }', "gives packageVersioning as `"derived`", $malformedVersioning")
             'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', "gives packageVersioning as {`"mode`":`"individual`"}, $malformedVersioning")
@@ -10123,6 +10135,153 @@ Import-Module '$manifest' -Force
             catch {
                 if ($_.Exception.Message -cne $wanted -or $_.Exception.Message.Contains('secret-')) { "$case was refused as: $($_.Exception.Message)" }
             }
+        }
+    }
+
+    'Get-ProjectSession lists each running session with the project its main working tree names, finds them by the name, a folder or the address, and stops at a running session''s record or a file it can''t read' = {
+        $directory = Join-Path $scratch 'project-sessions'
+        $alpha = Join-Path $directory 'alpha'
+        $linked = Join-Path $directory 'alpha-linked'
+        $unnamed = Join-Path $directory 'unnamed'
+        $beta = Join-Path $directory 'beta'
+        $later = Join-Path $directory 'later'
+        $refused = Join-Path $directory 'refused'
+        $outside = Join-Path $directory 'outside'
+        $gone = Join-Path $directory 'gone'
+        $null = New-Item -ItemType Directory -Path $alpha, $unnamed, $beta, $later, $refused, $outside
+
+        foreach ($repository in $alpha, $unnamed, $beta, $later, $refused) {
+            $null = Invoke-TestGit -Path $repository -Arguments 'init', '--quiet', '--initial-branch=dev'
+            $null = New-TestCommit -Path $repository -Name 'first'
+        }
+
+        # A project that follows an earlier release is read, and one that follows a later release, whose file gives a
+        # setting this release doesn't take, is left to that release's readers.
+        [System.IO.File]::WriteAllText((Join-Path $alpha 'dev-workflows.json'), '{ "name": "Alpha" }')
+        $null = New-Item -ItemType Directory -Path (Join-Path $alpha '.claude'), (Join-Path $alpha 'sub'), (Join-Path $later '.claude')
+        [System.IO.File]::WriteAllText((Join-Path $alpha '.claude' 'dev-workflows.json'), '{ "release": "1.0.0-rc.1" }')
+        [System.IO.File]::WriteAllText((Join-Path $unnamed 'dev-workflows.json'), '{}')
+        [System.IO.File]::WriteAllText((Join-Path $beta 'dev-workflows.json'), '{ "name": "ALPHA" }')
+        [System.IO.File]::WriteAllText((Join-Path $later 'dev-workflows.json'), '{ "name": "Later", "laterSetting": {} }')
+        [System.IO.File]::WriteAllText((Join-Path $later '.claude' 'dev-workflows.json'), '{ "release": "99.0.0" }')
+        [System.IO.File]::WriteAllText((Join-Path $refused 'dev-workflows.json'), '{ "name": 5 }')
+        $null = Invoke-TestGit -Path $alpha -Arguments 'worktree', 'add', '--quiet', '--detach', $linked
+        $mainTree = { param([string] $Repository) [System.IO.Path]::GetFullPath((Invoke-TestGit -Path $Repository -Arguments 'rev-parse', '--show-toplevel')) }
+        $alphaFolder = & $mainTree $alpha
+        $unnamedFolder = & $mainTree $unnamed
+        $betaFolder = & $mainTree $beta
+        $laterFolder = & $mainTree $later
+        $started = "$((Get-Process -Id $PID).StartTime.ToFileTimeUtc())"
+        $ended = [System.Diagnostics.Process]::Start([System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path, '-NoProfile -NonInteractive -Command exit'))
+        $ended.WaitForExit()
+
+        # Writes a folder of session records, each given as its file's name, its folder and its socket, all held by
+        # this process unless a process ID or a start time is given, and without a field Leave names.
+        $writeRecords = {
+            param([string] $Folder, [object[]] $Records)
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+
+            foreach ($given in $Records) {
+                $record = [ordered]@{ pid = $(if ($given.Contains('Pid')) { $given.Pid } else { $PID }); sessionId = [guid]::NewGuid().ToString(); cwd = $given['Folder']; procStart = $(if ($given.Contains('Started')) { $given.Started } else { $started }); kind = 'interactive'; messagingSocketPath = $given['Socket']; name = "$($given.File) Instance" }
+                if ($given.Contains('Leave')) { foreach ($field in $given.Leave) { $record.Remove($field) } }
+                [System.IO.File]::WriteAllText((Join-Path $Folder "$($given.File).json"), ($record | ConvertTo-Json))
+            }
+        }
+
+        $sessions = Join-Path $directory 'sessions'
+        & $writeRecords $sessions @(
+            @{ File = '1'; Folder = $alpha; Socket = '\\.\pipe\LOCAL\cc-msg-alpha' }
+            @{ File = '2'; Folder = $linked; Socket = '\\.\pipe\LOCAL\cc-msg-linked' }
+            @{ File = '3'; Folder = $unnamed; Socket = '\\.\pipe\LOCAL\cc-msg-unnamed' }
+            @{ File = '4'; Folder = $outside; Socket = '\\.\pipe\LOCAL\cc-msg-outside' }
+            @{ File = '5'; Folder = $alpha; Socket = '\\.\pipe\LOCAL\cc-msg-ended'; Pid = $ended.Id }
+            @{ File = '6'; Folder = $alpha; Socket = '\\.\pipe\LOCAL\cc-msg-reused'; Started = '1' }
+            @{ File = '7'; Folder = $gone; Socket = '\\.\pipe\LOCAL\cc-msg-gone' }
+            @{ File = '8'; Folder = $later; Socket = '\\.\pipe\LOCAL\cc-msg-later' }
+            # An ended session's record is passed over before the fields a running one gives are read.
+            @{ File = '9'; Pid = $ended.Id; Leave = 'cwd', 'messagingSocketPath', 'procStart' }
+        )
+        # A key file beside the records holds a secret, which the command never reads.
+        [System.IO.File]::WriteAllText((Join-Path $sessions '1.key'), 'secret-1')
+
+        # A record that's gone by the time it's read, as a link to no file is, reads as an ended session. Windows makes
+        # such a link only for an administrator.
+        if (-not $IsWindows) { $null = New-Item -ItemType SymbolicLink -Path (Join-Path $sessions '0.json') -Target (Join-Path $directory 'no-record.json') }
+
+        $describe = { param($Listed) (@($Listed) | ForEach-Object { "$($_.Session)|$($_.Project)|$($_.Folder)|$($_.Address)" }) -join ', ' }
+        $saved = @{ Ceiling = $env:GIT_CEILING_DIRECTORIES; GitDirectory = $env:GIT_DIR }
+
+        try {
+            # The outside folder is in the test's own repository, so git looks for a repository no higher than the case's.
+            $env:GIT_CEILING_DIRECTORIES = $directory
+            $listed = @(Get-ProjectSession -SessionFolder $sessions)
+            $expected = @(
+                "1 Instance|Alpha|$alphaFolder|uds:\\.\pipe\LOCAL\cc-msg-alpha"
+                "2 Instance|Alpha|$alphaFolder|uds:\\.\pipe\LOCAL\cc-msg-linked"
+                "3 Instance||$unnamedFolder|uds:\\.\pipe\LOCAL\cc-msg-unnamed"
+                "4 Instance|||uds:\\.\pipe\LOCAL\cc-msg-outside"
+            )
+            # Windows gives each process's start time, so a record whose start time differs names another process.
+            if (-not $IsWindows) { $expected += "6 Instance|Alpha|$alphaFolder|uds:\\.\pipe\LOCAL\cc-msg-reused" }
+            $expected += "7 Instance|||uds:\\.\pipe\LOCAL\cc-msg-gone", "8 Instance||$laterFolder|uds:\\.\pipe\LOCAL\cc-msg-later"
+
+            if ((& $describe $listed) -cne ($expected -join ', ')) { "the sessions read as $(& $describe $listed)" }
+            if (($listed | Where-Object Session -ceq '2 Instance').WorkingFolder -cne $linked) { 'the linked worktree''s session read with another folder of its own' }
+            if (($listed | Where-Object Session -ceq '1 Instance').ProcessId -ne $PID) { 'a session read with another process' }
+
+            # A repository the caller's environment names, as a hook's shell does, leaves each folder its own.
+            $env:GIT_DIR = Join-Path $alpha '.git'
+            $named = & $describe @(Get-ProjectSession -SessionFolder $sessions)
+            $env:GIT_DIR = $saved.GitDirectory
+            if ($named -cne ($expected -join ', ')) { "the sessions read, where the caller's environment names a repository, as $named" }
+
+            $byName = @(Get-ProjectSession -SessionFolder $sessions -Name 'alpha' | Where-Object Session -cne '6 Instance')
+            if ((& $describe $byName) -cne ($expected[0..1] -join ', ')) { "the sessions named alpha read as $(& $describe $byName)" }
+            if (@(Get-ProjectSession -SessionFolder $sessions -Name 'Gamma').Count -ne 0) { 'a name no project gives found a session' }
+            if (@(Get-ProjectSession -SessionFolder $sessions -Name 'Later').Count -ne 0) { 'a project that follows a later release was found by the name its file gives' }
+
+            $byFolder = @(Get-ProjectSession -SessionFolder $sessions -Folder (Join-Path $alpha 'sub') | Where-Object Session -cne '6 Instance')
+            if ((& $describe $byFolder) -cne ($expected[0..1] -join ', ')) { "the sessions of alpha's subfolder read as $(& $describe $byFolder)" }
+            $unnamedSessions = @(Get-ProjectSession -SessionFolder $sessions -Folder $unnamed)
+            if ((& $describe $unnamedSessions) -cne $expected[2]) { "the sessions of the unnamed project's folder read as $(& $describe $unnamedSessions)" }
+            $nowhere = try { $null = Get-ProjectSession -SessionFolder $sessions -Folder $outside; 'listed' } catch { $_.Exception.Message }
+            if ($nowhere -cne "$outside is in no git repository, so it names no project's sessions.") { "a folder in no repository gave: $nowhere" }
+
+            foreach ($address in 'uds:\\.\pipe\LOCAL\cc-msg-linked', '\\.\pipe\LOCAL\cc-msg-linked') {
+                $byAddress = @(Get-ProjectSession -SessionFolder $sessions -Address $address)
+                if ((& $describe $byAddress) -cne $expected[1]) { "the session at $address read as $(& $describe $byAddress)" }
+            }
+
+            if (@(Get-ProjectSession -SessionFolder $sessions -Address 'uds:\\.\pipe\LOCAL\cc-msg-ended').Count -ne 0) { 'an ended session''s address found a session' }
+
+            $twice = Join-Path $directory 'sessions-twice'
+            & $writeRecords $twice @(@{ File = '1'; Folder = $alpha; Socket = 'a' }, @{ File = '2'; Folder = $beta; Socket = 'b' })
+            $both = try { $null = Get-ProjectSession -SessionFolder $twice -Name Alpha; 'found' } catch { $_.Exception.Message }
+            if ($both -cne "The projects in $alphaFolder and $betaFolder both go by Alpha, so a message to one could reach the other. Find the session meant by -Folder, or give one of them another name in its dev-workflows.json.") { "two projects giving one name gave: $both" }
+
+            $refusals = [ordered]@{
+                'a record that isn''t JSON' = @({ param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder '7.json'), '{ pid') }, "The session record $(Join-Path $directory 'broken-1' '7.json') isn't JSON")
+                'a record without its process' = @({ param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder '7.json'), '{ "cwd": "x", "messagingSocketPath": "x" }') }, "The session record $(Join-Path $directory 'broken-2' '7.json') gives no pid, so whether its session runs can't be read.")
+                'a record whose process isn''t a process ID' = @({ param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder '7.json'), '{ "pid": "seven", "cwd": "x", "messagingSocketPath": "x" }') }, "The session record $(Join-Path $directory 'broken-3' '7.json') gives a pid that isn't a process ID.")
+                'a running session''s record without its folder' = @({ param($Folder) & $writeRecords $Folder @(@{ File = '7'; Socket = 'x'; Leave = 'cwd' }) }, "The session record $(Join-Path $directory 'broken-4' '7.json') gives no cwd, so its session's project or address can't be read.")
+                'a running session''s record without its address' = @({ param($Folder) & $writeRecords $Folder @(@{ File = '7'; Folder = $alpha; Leave = 'messagingSocketPath' }) }, "The session record $(Join-Path $directory 'broken-5' '7.json') gives no messagingSocketPath, so its session's project or address can't be read.")
+                'a project file that''s refused' = @({ param($Folder) & $writeRecords $Folder @(@{ File = '7'; Folder = $refused; Socket = 'r' }) }, "$(Join-Path (& $mainTree $refused) 'dev-workflows.json') gives name as 5,")
+            }
+            $index = 0
+
+            foreach ($case in $refusals.Keys) {
+                $index++
+                $folder = Join-Path $directory "broken-$index"
+                $null = New-Item -ItemType Directory -Path $folder
+                & $refusals[$case][0] $folder
+                $message = try { $null = Get-ProjectSession -SessionFolder $folder; 'listed' } catch { $_.Exception.Message }
+                if (-not $message.StartsWith($refusals[$case][1])) { "$case gave: $message" }
+            }
+        }
+        finally {
+            $env:GIT_CEILING_DIRECTORIES = $saved.Ceiling
+            $env:GIT_DIR = $saved.GitDirectory
         }
     }
 

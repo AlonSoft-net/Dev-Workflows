@@ -1,4 +1,5 @@
-# A project's dev-workflows.json, read from its repository and checked.
+# A project's dev-workflows.json, read from its repository and checked, and the running sessions of each project by the
+# name its file gives.
 
 Set-StrictMode -Version Latest
 
@@ -7,8 +8,10 @@ $WhatIfPreference = $false
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 
-# The release of Dev-Workflows the module is from, which a refusal of a setting it no longer takes names.
+# The release of Dev-Workflows the module is from, which a refusal of a setting it no longer takes names, and a
+# project's release is compared with.
 $toolingVersionFile = Join-Path $PSScriptRoot '..' 'VERSION'
 $toolingRelease = if (Test-Path -LiteralPath $toolingVersionFile -PathType Leaf) { (Get-Content -LiteralPath $toolingVersionFile -Raw).Trim() } else { (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Dev-Workflows.psd1')).ModuleVersion }
 
@@ -25,8 +28,13 @@ function ConvertFrom-ProjectFile {
 
     .DESCRIPTION
     Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables and its
-    publishing destinations, or throws, naming the repository and what's wrong, where the text isn't such a file. Each
-    job is a property of the file's object, and a job the file leaves out is off:
+    publishing destinations, or throws, naming the repository or the file and what's wrong, where the text isn't such
+    a file.
+
+    The property name is the name the project goes by, which its sessions are found by: text with no space at either
+    end and no control character. The result's ProjectName holds it, or nothing where the file gives none.
+
+    Each job is a property of the file's object, and a job the file leaves out is off:
 
     - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
       runs at, as 30m, 6h or 1d, and minutesBudget is the count of CI minutes a month the repository keeps within.
@@ -67,16 +75,21 @@ function ConvertFrom-ProjectFile {
     .PARAMETER Repository
     The repository the file is read from, as owner/name, which a refusal names.
 
+    .PARAMETER FilePath
+    The path of the file on the machine, which a refusal names, where it's read from a working tree. The result's
+    Repository, Owner and Name are then empty.
+
     .EXAMPLE
-    ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] }, "sdkTaker": {} }'
+    ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "name": "Sample", "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] }, "sdkTaker": {} }'
     #>
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'Repository')]
     param(
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
-        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository
+        [Parameter(Mandatory, ParameterSetName = 'Repository')] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory, ParameterSetName = 'File')] [string] $FilePath
     )
 
-    $name = "$Repository's dev-workflows.json"
+    $name = if ($PSCmdlet.ParameterSetName -ceq 'File') { $FilePath } else { "$Repository's dev-workflows.json" }
 
     try {
         $file = $Text | ConvertFrom-Json -AsHashtable
@@ -95,13 +108,25 @@ function ConvertFrom-ProjectFile {
         throw "$name gives packageVersioning as $(ConvertTo-Json -InputObject $file['packageVersioning'] -Compress), where the release that took it took single or individual."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release', 'records' -and -not $removedSettings.Contains($_) })
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'name', 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release', 'records' -and -not $removedSettings.Contains($_) })
 
     if ($unknown.Count -gt 0) {
-        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, publishing, release and records."
+        throw "$name holds $($unknown -join ', '), where it takes name, watcher, sdkTaker, rulesets, publishing, release and records."
     }
 
-    foreach ($job in @($file.Keys | Where-Object { -not $removedSettings.Contains($_) })) {
+    $projectName = $null
+
+    if ($file.Contains('name')) {
+        $given = $file['name']
+
+        if ($given -isnot [string] -or -not $given.Trim() -or $given -cne $given.Trim() -or $given -match '\p{Cc}') {
+            throw "$name gives name as $(ConvertTo-Json -InputObject $given -Compress), where it takes the name the project goes by: text with no space at either end and no control character."
+        }
+
+        $projectName = $given
+    }
+
+    foreach ($job in @($file.Keys | Where-Object { $_ -cne 'name' -and -not $removedSettings.Contains($_) })) {
         if ($file[$job] -isnot [System.Collections.IDictionary]) {
             throw "$name gives $job as something other than an object."
         }
@@ -381,12 +406,13 @@ function ConvertFrom-ProjectFile {
         }
     }
 
-    $owner, $repositoryName = $Repository.Split('/')
+    $owner, $repositoryName = if ($Repository) { $Repository.Split('/') } else { $null, $null }
 
     [pscustomobject]@{
-        Repository      = $Repository
+        Repository      = $(if ($Repository) { $Repository } else { $null })
         Owner           = $owner
         Name            = $repositoryName
+        ProjectName     = $projectName
         Watcher         = $watcher
         SdkTaker        = $sdkTaker
         Rulesets        = $rulesets
@@ -612,4 +638,229 @@ function Read-PublishingConfiguration {
     if ($project) { $project.Publishing } else { Get-DefaultPublishing }
 }
 
-Export-ModuleMember -Function ConvertFrom-ProjectFile, Assert-CurrentProjectFile, Read-ProjectFile, Read-CheckoutProjectFile, Read-PublishingConfiguration
+# Whether the project of a working tree follows a later Dev-Workflows release than the module's, as the install records
+# it in the tree's .claude/dev-workflows.json, so the project's dev-workflows.json is that release's to read. Throws,
+# naming the file, where the record isn't a JSON object.
+function Test-FollowsLaterRelease {
+    param([Parameter(Mandatory)] [string] $Folder)
+
+    $path = Join-Path $Folder '.claude' 'dev-workflows.json'
+
+    try {
+        $stream = [System.IO.FileStream]::new($path, 'Open', 'Read', [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+    }
+    catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+        return $false
+    }
+
+    try {
+        $text = [System.IO.StreamReader]::new($stream, [System.Text.UTF8Encoding]::new($false)).ReadToEnd()
+    }
+    finally {
+        $stream.Dispose()
+    }
+
+    try {
+        $record = $text | ConvertFrom-Json -AsHashtable
+    }
+    catch {
+        throw "$path isn't JSON: $($_.Exception.Message)"
+    }
+
+    if ($record -isnot [System.Collections.IDictionary]) { throw "$path isn't a JSON object." }
+    $release = if ($record.Contains('release')) { "$($record['release'])" } else { '' }
+    (Test-VersionRule -Version $release) -and (Test-VersionRule -Version $toolingRelease) -and (Compare-Version -Left $release -Right $toolingRelease) -gt 0
+}
+
+# The full path of the main working tree of the repository a folder is in, read from that folder alone, or nothing
+# where git reads no repository there.
+function Get-MainWorkingTree {
+    param([Parameter(Mandatory)] [string] $Folder)
+
+    $listed = Invoke-GitCommand -Path $Folder -Arguments 'worktree', 'list', '--porcelain'
+
+    if ($listed.Code -eq 0 -and ($listed.Text -split '\r?\n')[0] -cmatch '^worktree (?<folder>.+)$') {
+        [System.IO.Path]::GetFullPath($Matches['folder'])
+    }
+}
+
+# The name the dev-workflows.json of a project's main working tree gives, or nothing where it gives none, where there's
+# no such file, or where the project follows a later Dev-Workflows release than the module's.
+function Read-ProjectName {
+    param([Parameter(Mandatory)] [string] $Folder)
+
+    if (Test-FollowsLaterRelease -Folder $Folder) { return }
+    $file = Join-Path $Folder 'dev-workflows.json'
+    if ([System.IO.File]::Exists($file)) { (ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($file)) -FilePath $file).ProjectName }
+}
+
+function Get-ProjectSession {
+    <#
+    .SYNOPSIS
+    Lists the running Claude Code sessions on the machine, each with the project it works in, by the name the
+    project's dev-workflows.json gives, and the address a message reaches it at.
+
+    .DESCRIPTION
+    Reads the record Claude Code keeps for each running session, each .json file in the session folder, and never
+    the .key files beside them. A record is listed while its session runs: a process with the record's ID runs, and
+    on Windows that process started at the record's start time, since a record can outlive its session and another
+    process can take its ID. A record whose session ended, or that's gone by the time it's read, is passed over
+    before its other fields are read.
+
+    A session's project is the repository its folder is in, read from that folder alone, whatever repository the
+    caller's environment names for git, and for a linked worktree, that repository's main working tree, whose
+    dev-workflows.json gives the project's name. A session is listed without a name where its folder is in no
+    repository, where its project's file gives none, or where its project follows a later Dev-Workflows release than
+    the command's, as the project's .claude/dev-workflows.json records, since that file is then the later release's to
+    read. The command throws, naming the file, where a running session's record can't be read or gives no folder or
+    address, or where the command's release refuses a project's file, since a list that leaves a session out sends its
+    messages elsewhere.
+
+    Each session is listed with Project, the project's name; Folder, the full path of the project's main working tree;
+    WorkingFolder, the session's own folder; Session, its display name; Address, uds: and its messaging address, the
+    address a message is sent to; ProcessId; and Kind.
+
+    .PARAMETER Name
+    Keeps the sessions of the project that goes by this name, case aside. It throws where projects in two folders give
+    the name, naming both.
+
+    .PARAMETER Folder
+    Keeps the sessions of the project this folder is in, any folder of it, whether the project gives a name or not. It
+    throws where the folder is in no repository.
+
+    .PARAMETER Address
+    Keeps the session at this address, given with uds: or without it.
+
+    .PARAMETER SessionFolder
+    The folder of Claude Code's session records, ~/.claude/sessions where it isn't given.
+
+    .EXAMPLE
+    Get-ProjectSession -Name Locali
+
+    .EXAMPLE
+    Get-ProjectSession -Folder C:\Projects\Forma
+
+    .EXAMPLE
+    Get-ProjectSession -Address 'uds:\\.\pipe\LOCAL\cc-msg-0123456789abcdef0123456789abcdef'
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'All')]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'Name')] [ValidateNotNullOrEmpty()] [string] $Name,
+        [Parameter(Mandatory, ParameterSetName = 'Folder')] [ValidateNotNullOrEmpty()] [string] $Folder,
+        [Parameter(Mandatory, ParameterSetName = 'Address')] [ValidateNotNullOrEmpty()] [string] $Address,
+        [string] $SessionFolder = (Join-Path $HOME '.claude' 'sessions')
+    )
+
+    $comparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    $comparer = if ($IsWindows) { [System.StringComparer]::OrdinalIgnoreCase } else { [System.StringComparer]::Ordinal }
+
+    if ($PSCmdlet.ParameterSetName -ceq 'Folder') {
+        $wantedFolder = Get-MainWorkingTree -Folder $Folder
+        if (-not $wantedFolder) { throw "$Folder is in no git repository, so it names no project's sessions." }
+    }
+
+    $records = if ([System.IO.Directory]::Exists($SessionFolder)) {
+        [System.IO.Directory]::GetFiles($SessionFolder) | Where-Object { [System.IO.Path]::GetExtension($_) -ceq '.json' } | Sort-Object
+    }
+    # Each project's name, by its main working tree, so one call reads each project's file once.
+    $projectNames = [System.Collections.Generic.Dictionary[string, object]]::new($comparer)
+
+    $sessions = foreach ($path in @($records)) {
+        try {
+            $stream = [System.IO.FileStream]::new($path, 'Open', 'Read', [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+        }
+        catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+            continue
+        }
+
+        try {
+            $text = [System.IO.StreamReader]::new($stream, [System.Text.UTF8Encoding]::new($false)).ReadToEnd()
+        }
+        finally {
+            $stream.Dispose()
+        }
+
+        try {
+            $record = $text | ConvertFrom-Json -AsHashtable
+        }
+        catch {
+            throw "The session record $path isn't JSON: $($_.Exception.Message)"
+        }
+
+        if ($record -isnot [System.Collections.IDictionary]) {
+            throw "The session record $path isn't an object."
+        }
+
+        if (-not $record.Contains('pid') -or "$($record['pid'])" -ceq '') {
+            throw "The session record $path gives no pid, so whether its session runs can't be read."
+        }
+
+        if (($record['pid'] -isnot [long] -and $record['pid'] -isnot [int]) -or $record['pid'] -lt 1 -or $record['pid'] -gt [int]::MaxValue) {
+            throw "The session record $path gives a pid that isn't a process ID."
+        }
+
+        $process = Get-Process -Id $record['pid'] -ErrorAction Ignore
+
+        if (-not $process) {
+            continue
+        }
+
+        if ($IsWindows -and $record.Contains('procStart')) {
+            # A process whose start time can't be read runs under another account, so it isn't the user's session.
+            $started = try { "$($process.StartTime.ToFileTimeUtc())" } catch { '' }
+
+            if ($started -cne "$($record['procStart'])") {
+                continue
+            }
+        }
+
+        foreach ($field in 'cwd', 'messagingSocketPath') {
+            if (-not $record.Contains($field) -or "$($record[$field])" -ceq '') {
+                throw "The session record $path gives no $field, so its session's project or address can't be read."
+            }
+        }
+
+        $workingFolder = "$($record['cwd'])"
+        $mainTree = Get-MainWorkingTree -Folder $workingFolder
+
+        if ($mainTree -and -not $projectNames.ContainsKey($mainTree)) {
+            $projectNames[$mainTree] = Read-ProjectName -Folder $mainTree
+        }
+
+        [pscustomobject]@{
+            Project       = $(if ($mainTree) { $projectNames[$mainTree] } else { $null })
+            Folder        = $mainTree
+            WorkingFolder = $workingFolder
+            Session       = $(if ($record.Contains('name')) { "$($record['name'])" } else { $null })
+            Address       = "uds:$($record['messagingSocketPath'])"
+            ProcessId     = [int] $record['pid']
+            Kind          = $(if ($record.Contains('kind')) { "$($record['kind'])" } else { $null })
+        }
+    }
+
+    switch ($PSCmdlet.ParameterSetName) {
+        'Name' {
+            $named = @($sessions | Where-Object { $_.Project -and [string]::Equals($_.Project, $Name, [System.StringComparison]::OrdinalIgnoreCase) })
+            $folders = @($named | ForEach-Object Folder | Select-Object -Unique)
+
+            if ($folders.Count -gt 1) {
+                throw "The projects in $($folders -join ' and ') both go by $Name, so a message to one could reach the other. Find the session meant by -Folder, or give one of them another name in its dev-workflows.json."
+            }
+
+            $named
+        }
+        'Folder' {
+            @($sessions | Where-Object { $_.Folder -and [string]::Equals($_.Folder, $wantedFolder, $comparison) })
+        }
+        'Address' {
+            $wanted = if ($Address.StartsWith('uds:', [System.StringComparison]::Ordinal)) { $Address } else { "uds:$Address" }
+            @($sessions | Where-Object { [string]::Equals($_.Address, $wanted, $comparison) })
+        }
+        default {
+            @($sessions)
+        }
+    }
+}
+
+Export-ModuleMember -Function ConvertFrom-ProjectFile, Assert-CurrentProjectFile, Read-ProjectFile, Read-CheckoutProjectFile, Read-PublishingConfiguration,
+    Get-ProjectSession, Test-FollowsLaterRelease

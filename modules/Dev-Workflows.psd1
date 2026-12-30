@@ -43,7 +43,7 @@
         'New-WorkItem', 'Enter-WorkItem', 'Exit-WorkItem', 'Complete-WorkItem', 'Get-WorkItem',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Resolve-ListedDestination', 'Get-DefaultPublishing',
         'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'New-CredentialFile', 'Get-NpmCredentialLine',
-        'ConvertFrom-ProjectFile', 'Assert-CurrentProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Test-BranchPattern',
+        'ConvertFrom-ProjectFile', 'Assert-CurrentProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Get-ProjectSession', 'Test-BranchPattern',
         'Find-SettlingRun', 'Test-InfrastructureFailure',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
         'Test-DocumentLink', 'Test-DocumentDiagram', 'Test-DocumentStandard', 'Convert-RecordForm', 'Measure-WorkTime', 'Get-TipVersion', 'Test-TipPackage',

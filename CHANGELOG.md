@@ -6,8 +6,27 @@
 
 *Unreleased*
 
+### Breaking changes
+
+- **A project's `dev-workflows.json` gives `name`, the name the project goes by,** as [A project's
+  dev-workflows.json](README.md#a-projects-dev-workflowsjson) sets out, and the install command refuses to install
+  `1.0.0-rc.12` or a later release in a project that gives none.
+  - **Migration** — add `"name": "<the project's name>"` to the `dev-workflows.json` at the repository's root, in the
+    commit that takes the release, or add the file with it.
+
+### Added features
+
+- **`Get-ProjectSession` lists the running sessions on the machine by the project each works in,** as
+  [Messaging another project's session](docs/agents.md#messaging-another-projects-session) sets out: `-Name` gives
+  the addresses of a project's sessions, `-Folder` those of the project a folder is in, named or not, and `-Address`
+  the project a message came from.
+
 ### Changed behavior
 
+- **A session messages another project's session at the address `Get-ProjectSession` gives,** run from the machine
+  rules' checkout, and reads a message's sender's project through it, as
+  [Messaging another project's session](docs/agents.md#messaging-another-projects-session) sets out, rather than going
+  by a display name.
 - **A project's sessions remove the containers, volumes and networks they created, and the images they built,** by
   name, once no work needs them, as [Leftovers](docs/agents.md#leftovers) sets out, and the machine rules let a session
   do it on its own. A resource is the project's only where its name, its labels or the project's records show it. A
