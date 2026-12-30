@@ -25,9 +25,29 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A project's sessions clean up what they created, and a pulled image stays until the maintainer decides
+
+*December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+
+- **Decision:** a project's sessions own the containers, volumes and networks any of its sessions or agents created,
+  and the images they built. Any of its sessions removes one on its own once no work needs it, as `Remove-Leftover`
+  removes what earlier sessions left in the project's `.sandbox`. A pulled image is shared, and stays until the
+  maintainer decides. Another project's resources are that project's sessions' to remove: a session asks that
+  project's session about one, or the maintainer where that project has no session running, and Dev-Workflows'
+  session clears no other project's resources.
+- **Why:** the project whose sessions created a resource knows whether its work still needs it, as Forma's session
+  knew its build volumes belong to working trees git still lists. A rule held to the session that created a resource
+  leaves an ended session's to the maintainer, though the project's next session knows as much. Any project may use a
+  pulled image, so no one project can tell that no work needs it.
+- **Alternatives:** each session removing only what it created itself, an ended session's resources left to the
+  maintainer; a pulled image removed by the project that pulled it once its own work no longer needs it.
+- **Applies to:** [Leftovers](agents.md#leftovers), [Permissions](permissions.md#on-its-own)
+- **Supersedes:** [Each session cleans up what it made, and another project's resources are its own sessions'](#each-session-cleans-up-what-it-made-and-another-projects-resources-are-its-own-sessions)
+
 ## Each session cleans up what it made, and another project's resources are its own sessions'
 
-*December 30, 2026 · Decided by the maintainer · Accepted · In force*
+*December 30, 2026 · Decided by the maintainer · Accepted · Superseded on December 30, 2026, by
+[A project's sessions clean up what they created, and a pulled image stays until the maintainer decides](#a-projects-sessions-clean-up-what-they-created-and-a-pulled-image-stays-until-the-maintainer-decides)*
 
 - **Decision:** each session removes the containers, volumes, images and networks it made once no work needs them,
   beside its `.sandbox` items, which the work registry and `Remove-Leftover` clean up. A resource another project made
@@ -5832,7 +5852,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Cleanup
 
-- [Each session cleans up what it made, and another project's resources are its own sessions'](#each-session-cleans-up-what-it-made-and-another-projects-resources-are-its-own-sessions)
+- [A project's sessions clean up what they created, and a pulled image stays until the maintainer decides](#a-projects-sessions-clean-up-what-they-created-and-a-pulled-image-stays-until-the-maintainer-decides)
 - [A record replaced while another process holds it open is moved again for a few seconds](#a-record-replaced-while-another-process-holds-it-open-is-moved-again-for-a-few-seconds)
 - [A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays](#a-remote-branch-goes-in-an-atomic-push-that-leases-dev-and-a-branch-with-no-reflog-stays)
 - [A merged local branch goes after 24 hours, and a merged remote branch after 21 days](#a-merged-local-branch-goes-after-24-hours-and-a-merged-remote-branch-after-21-days)
