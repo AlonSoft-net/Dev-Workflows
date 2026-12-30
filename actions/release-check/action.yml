@@ -46,7 +46,7 @@ runs:
         PACKAGES_ARTIFACT: ${{ inputs.packages-artifact }}
       run: >-
         $credentials = $env:REGISTRY_CREDENTIALS;
-        [Environment]::SetEnvironmentVariable('REGISTRY_CREDENTIALS', $null);
+        [Environment]::SetEnvironmentVariable('REGISTRY_CREDENTIALS', [NullString]::Value);
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Release.ps1') -Repository $env:GITHUB_REPOSITORY
         -Tag $env:GITHUB_REF_NAME -GateWorkflow $env:GATE_WORKFLOW -VersionCommand $env:VERSION_COMMAND
         -PackagesArtifact $env:PACKAGES_ARTIFACT -RegistryCredentials $credentials

@@ -2572,7 +2572,7 @@ function global:gh {
         [System.IO.File]::WriteAllText((Join-Path $actionPath 'Publish-ReleasePackage.ps1'), @'
 param([string] $Directory, [string] $Destinations, [string] $Destination, [string] $NuGetApiKey, [string] $RegistryCredentials, [string] $GitHubToken, [string] $ConfigurationCommit, [switch] $Plan)
 $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBoundParameters[$_] -replace "`r?`n", '\n')" })
-$held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+$held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) })
 "given: $($given -join ', '); environment: $(if ($held) { $held -join ', ' } else { 'none' })"
 '@)
         $run = {
@@ -3057,7 +3057,7 @@ $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBou
         [System.IO.File]::WriteAllText((Join-Path $actionPath 'Test-Release.ps1'), @'
 param([string] $Repository, [string] $Tag, [string] $GateWorkflow, [string] $VersionCommand, [string] $PackagesArtifact, [string] $RegistryCredentials, [string] $GitHubToken)
 $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBoundParameters[$_] -replace "`r?`n", '\n')" })
-$held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+$held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { $null -ne [Environment]::GetEnvironmentVariable($_) })
 "given: $($given -join ', '); environment: $(if ($held) { $held -join ', ' } else { 'none' })"
 '@)
         $run = {

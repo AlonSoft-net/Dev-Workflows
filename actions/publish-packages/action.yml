@@ -53,7 +53,7 @@ runs:
         CONFIGURATION_COMMIT: ${{ inputs.configuration-commit }}
       run: >-
         $secrets = @{ RegistryCredentials = $env:REGISTRY_CREDENTIALS; GitHubToken = $env:PUBLISH_GITHUB_TOKEN };
-        foreach ($name in 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN') { [Environment]::SetEnvironmentVariable($name, $null) };
+        foreach ($name in 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN') { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) };
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-ReleasePackage.ps1') -Plan -Directory $env:PACKAGES_DIRECTORY
         -Destinations $env:PUBLISH_DESTINATIONS -Destination $env:PUBLISH_DESTINATION
         -ConfigurationCommit $env:CONFIGURATION_COMMIT @secrets
@@ -93,7 +93,7 @@ runs:
         $secrets = @{ NuGetApiKey = $env:NUGET_API_KEY; RegistryCredentials = $env:REGISTRY_CREDENTIALS; GitHubToken =
         $env:PUBLISH_GITHUB_TOKEN };
         foreach ($name in 'NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN') {
-        [Environment]::SetEnvironmentVariable($name, $null) };
+        [Environment]::SetEnvironmentVariable($name, [NullString]::Value) };
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-ReleasePackage.ps1') -Directory $env:PACKAGES_DIRECTORY
         -Destinations $env:PUBLISH_DESTINATIONS -Destination $env:PUBLISH_DESTINATION
         -ConfigurationCommit $env:CONFIGURATION_COMMIT @secrets
