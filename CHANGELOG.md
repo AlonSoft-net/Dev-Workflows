@@ -4,7 +4,7 @@
 
 ## `1.0.0-rc.12`
 
-*Unreleased*
+*December 30, 2026*
 
 ### Breaking changes
 
