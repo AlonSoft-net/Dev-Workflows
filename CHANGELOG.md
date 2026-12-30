@@ -14,6 +14,12 @@
   pulled image stays until the maintainer decides, and another project's resources stay with that project's
   sessions.
 
+### Fixed issues
+
+- **`Invoke-GitCommand` reads the repository of the folder it's given,** whatever repository `GIT_DIR`,
+  `GIT_WORK_TREE` or `GIT_COMMON_DIR` names in the caller's environment, as a hook's or an alias's shell sets them,
+  and so does the work watchdog, which reads each project's folder through it.
+
 ## `1.0.0-rc.11`
 
 *December 30, 2026*

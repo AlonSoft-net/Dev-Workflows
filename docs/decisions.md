@@ -25,6 +25,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `Invoke-GitCommand` reads the repository of the folder it's given
+
+*December 30, 2026 · Decided by the session, on a review finding · Accepted · In force*
+
+- **Decision:** `Invoke-GitCommand` unsets `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR` for its call, and sets
+  each back after it, so git reads the repository its folder is in, whatever repository the caller's environment
+  names.
+- **Why:** a hook's or an alias's shell sets these variables for its own repository, and git then reads that
+  repository whatever folder it's given. A command that reads another project's folder, as the work watchdog does,
+  would read each folder as the caller's repository.
+- **Alternatives:**
+  - unsetting them only in the commands that read another project's folder, which leaves each later caller to
+    remember it;
+  - unsetting every variable `git rev-parse --local-env-vars` lists, which would drop the index a hook works on,
+    `GIT_INDEX_FILE`, and the settings an outer git call passes down, `GIT_CONFIG_PARAMETERS`.
+
 ## `1.0.0-rc.12` carries the cleanup rule, and `1.0.0-rc.11`'s tag stays
 
 *December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
@@ -5887,6 +5903,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Agents and the machine
 
+- [`Invoke-GitCommand` reads the repository of the folder it's given](#invoke-gitcommand-reads-the-repository-of-the-folder-its-given)
 - [One session builds a feature by default, and an agent takes only a part that repays it](#one-session-builds-a-feature-by-default-and-an-agent-takes-only-a-part-that-repays-it)
 - [A heavy run starts with 4 GB of memory available where a quarter is more](#a-heavy-run-starts-with-4-gb-of-memory-available-where-a-quarter-is-more)
 - [The work watchdog reads the project of each session running it beside those the pins name](#the-work-watchdog-reads-the-project-of-each-session-running-it-beside-those-the-pins-name)

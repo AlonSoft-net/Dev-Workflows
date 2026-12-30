@@ -4970,7 +4970,7 @@ jobs:
         }
     }
 
-    'git, gh and docker run through the shared runner read alike whatever the caller''s preferences, the console''s code page and the session''s output encoding' = {
+    'git, gh and docker run through the shared runner read alike whatever the caller''s preferences, the console''s code page, the session''s output encoding and the repository the caller''s environment names' = {
         # Spanish and Hebrew text, written by code point so the file stays ASCII.
         $hebrew = { param([int[]] $Points) -join [char[]] $Points }
         $shalom = & $hebrew 0x05E9, 0x05DC, 0x05D5, 0x05DD
@@ -5041,12 +5041,15 @@ jobs:
             'a stop at a native failure, a Latin-1 console and a marked encoding' = @{ Stop = $true; Latin = $true }
         }
         $saved = @{
-            Console     = [Console]::OutputEncoding
-            Output      = $global:OutputEncoding
-            ErrorAction = $global:ErrorActionPreference
-            Native      = $global:PSNativeCommandUseErrorActionPreference
-            Path        = $env:PATH
-            Docker      = $env:DEV_WORKFLOWS_DOCKER
+            Console            = [Console]::OutputEncoding
+            Output             = $global:OutputEncoding
+            ErrorAction        = $global:ErrorActionPreference
+            Native             = $global:PSNativeCommandUseErrorActionPreference
+            Path               = $env:PATH
+            Docker             = $env:DEV_WORKFLOWS_DOCKER
+            GitDirectory       = $env:GIT_DIR
+            GitWorkTree        = $env:GIT_WORK_TREE
+            GitCommonDirectory = $env:GIT_COMMON_DIR
         }
         $number = 0
 
@@ -5101,6 +5104,17 @@ jobs:
                 $changed = Invoke-GitCommand -Path $worktree -Arguments 'diff', '--name-only', 'dev', 'HEAD'
                 if (($changed.Output -join ', ') -cne $file) { "under $name, the files changed read as $($changed.Output -join ', ')" }
 
+                # A repository the caller's environment names, as a hook's shell does, gives way to the folder's own.
+                $env:GIT_DIR = Join-Path $repository '.git'
+                $env:GIT_WORK_TREE = $repository
+                $env:GIT_COMMON_DIR = Join-Path $repository '.git'
+                $current = Invoke-GitCommand -Path $worktree -Arguments 'branch', '--show-current'
+                if (($current.Output -join '') -cne $branch) { "under $name, the worktree's branch read as $($current.Text) where the caller's environment names another repository" }
+                if ($env:GIT_DIR -cne (Join-Path $repository '.git') -or $env:GIT_WORK_TREE -cne $repository -or $env:GIT_COMMON_DIR -cne (Join-Path $repository '.git')) { "under $name, the caller's repository variables weren't set back after a call" }
+                $env:GIT_DIR = $saved.GitDirectory
+                $env:GIT_WORK_TREE = $saved.GitWorkTree
+                $env:GIT_COMMON_DIR = $saved.GitCommonDirectory
+
                 # An exit code that answers a question, and failures that keep git's own words and code.
                 $absent = Invoke-GitCommand -Path $repository -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/absent'
                 if ($absent.Code -ne 1 -or $absent.Text) { "under $name, a branch that doesn't exist read as $($absent.Code): $($absent.Text)" }
@@ -5148,6 +5162,9 @@ jobs:
                 $global:OutputEncoding = $saved.Output
                 $env:PATH = $saved.Path
                 $env:DEV_WORKFLOWS_DOCKER = $saved.Docker
+                $env:GIT_DIR = $saved.GitDirectory
+                $env:GIT_WORK_TREE = $saved.GitWorkTree
+                $env:GIT_COMMON_DIR = $saved.GitCommonDirectory
             }
         }
     }

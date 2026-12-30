@@ -6,6 +6,9 @@ Set-StrictMode -Version Latest
 # This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
 $WhatIfPreference = $false
 
+# The variables that tell git which repository to use in place of the one it finds from its folder.
+$repositoryVariables = 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'
+
 # Runs a native command, such as git or gh, by its name or its path, the same way whatever the caller's preferences and
 # console. Its exit code is the caller's to read: $PSNativeCommandUseErrorActionPreference never turns it into an error
 # of PowerShell's. Any lines given reach it on its input, written as UTF-8 without a byte order mark, and what it writes
@@ -232,8 +235,9 @@ function Test-ReleaseEnvironment {
     ''
 }
 
-# Runs git in a repository through Invoke-NativeCommand, with any lines given on its input, and returns what that does.
-# git writes each path as it is, rather than quoting one with a letter outside ASCII.
+# Runs git in the repository Path is in, whatever repository the caller's environment names for git, as a hook's or an
+# alias's shell does, through Invoke-NativeCommand, with any lines given on its input, and returns what that does. git
+# writes each path as it is, rather than quoting one with a letter outside ASCII.
 function Invoke-GitCommand {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -247,7 +251,20 @@ function Invoke-GitCommand {
         $call.StandardInput = $StandardInput
     }
 
-    Invoke-NativeCommand @call
+    $named = [ordered]@{}
+
+    foreach ($variable in $repositoryVariables) {
+        $value = [Environment]::GetEnvironmentVariable($variable)
+        if ($null -ne $value) { $named[$variable] = $value }
+    }
+
+    try {
+        foreach ($variable in $named.Keys) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
+        Invoke-NativeCommand @call
+    }
+    finally {
+        foreach ($variable in $named.Keys) { [Environment]::SetEnvironmentVariable($variable, $named[$variable]) }
+    }
 }
 
 # Fetches a remote's dev, and returns the commit it's at.
