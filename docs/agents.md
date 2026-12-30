@@ -333,8 +333,8 @@ at `dev`'s tip, names for the work it merges, and keeps on the machine. Both lan
 `Complete-Landing`, which works in the landing's snapshot, a worktree slot detached at the branch's tip.
 
 1. Each agent works on a branch of its own, from the integration branch. Agents never change the roadmap: the primary
-   session commits a row's start and its end straight to `dev`'s roadmap as each happens, so `dev` shows where the
-   work stands. That commit changes the roadmap alone and passes the documents check before it's pushed.
+   session lands a row's start and its end on `dev` as each happens, so `dev` shows where the work stands. That commit
+   changes the roadmap alone and lands through `Complete-Landing`, whose affected set for it is the documents check.
 2. Each agent reviews its own diff before each commit. An item that deletes data or touches security gets
    [the independent reviewer](#the-independent-reviewer) on the agent's branch once its checks pass. The rest of the
    batch's risky work is reviewed once, on the integration branch, and the review's loop runs to its end, as
