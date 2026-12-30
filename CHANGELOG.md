@@ -8,10 +8,11 @@
 
 ### Changed behavior
 
-- **A project's sessions remove the containers, volumes and networks they created, and the images they built,** once
-  no work needs them, as [Leftovers](docs/agents.md#leftovers) sets out, and the machine rules let a session do it on
-  its own. A pulled image stays until the maintainer decides, and another project's resources stay with that
-  project's sessions.
+- **A project's sessions remove the containers, volumes and networks they created, and the images they built,** by
+  name once no work needs them, as [Leftovers](docs/agents.md#leftovers) sets out, and the machine rules let a session
+  do it on its own. A resource is the project's only where its name, its labels or the project's records show it. A
+  pulled image stays until the maintainer decides, and another project's resources stay with that project's
+  sessions.
 
 ## `1.0.0-rc.11`
 

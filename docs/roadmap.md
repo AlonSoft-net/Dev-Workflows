@@ -33,7 +33,7 @@
 
 | # | Change | Target | Model time |
 | ---: | --- | --- | --- |
-| 81 | [A project's sessions clean up what they created](decisions.md#a-projects-sessions-clean-up-what-they-created-and-a-pulled-image-stays-until-the-maintainer-decides) | `1.0.0-rc.12` | — |
+| 81 | [A project's sessions clean up what they created](decisions.md#a-projects-sessions-clean-up-what-they-created-and-a-pulled-image-stays-until-the-maintainer-decides) | `1.0.0-rc.12` | 0.7 h |
 
 ## Outstanding work
 

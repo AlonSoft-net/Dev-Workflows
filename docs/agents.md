@@ -382,10 +382,13 @@ since only they know whether work still needs them:
 
 - **A container, a volume or a network** a project's sessions or agents created, and **an image they built**, is
   removed by any of its sessions once no work needs it, on its own, as [Permissions](permissions.md#on-its-own) sets
-  out.
+  out. The session removes each by name, never through a prune across the machine.
+- **A resource is the project's** only where its name, its labels or the project's records show it, such as a name
+  or a label the project's own scripts give it. One nothing shows is treated as another project's.
+- **A resource another running session or agent of the project uses** stays until that session releases it.
 - **A pulled image** is shared, since any project may use it, and stays until the maintainer decides.
-- **Another project's resource** is that project's sessions' to remove. A session asks that project's session about
-  it rather than removing it, and the maintainer where that project has no session running.
+- **Another project's resource** is that project's sessions' to remove. A session asks that project's session, or
+  the maintainer where that project has no session running, rather than removing it.
 - **The `.sandbox` items** go through the work registry and `Remove-Leftover`, as the rest of this section sets out.
 
 ### When it runs
