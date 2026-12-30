@@ -25,6 +25,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `1.0.0-rc.12` carries the cleanup rule, and `1.0.0-rc.11`'s tag stays
+
+*December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+
+- **Decision:** the rule that a project's sessions clean up what they created is released as `1.0.0-rc.12`, on the
+  day `1.0.0-rc.11` was released, and `v1.0.0-rc.11` stays at `120cdf4`.
+- **Why:** three projects were taking `1.0.0-rc.11` at `120cdf4`, one with its take pushed, and a moved tag would
+  leave each take pinning a commit the tag no longer marks. A pushed tag is never moved, as
+  [The tag](releases.md#the-tag) sets out.
+- **Alternatives:** `1.0.0-rc.11` released again with the rule, its tag moved, which the maintainer first chose on the
+  session's report that no project had taken it, a report the pin records showed false; the rule held for the next
+  release's batch, which leaves the machine rules without it until then.
+- **Applies to:** [The tag](releases.md#the-tag)
+
 ## A project's sessions clean up what they created, and a pulled image stays until the maintainer decides
 
 *December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
@@ -5948,6 +5962,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Releases and versions
 
+- [`1.0.0-rc.12` carries the cleanup rule, and `1.0.0-rc.11`'s tag stays](#100-rc12-carries-the-cleanup-rule-and-100-rc11s-tag-stays)
 - [The release actions read the changelog at the root, and take no changelog input](#the-release-actions-read-the-changelog-at-the-root-and-take-no-changelog-input)
 - [A release's one dated record is its changelog's entry, and request 43 is turned down](#a-releases-one-dated-record-is-its-changelogs-entry-and-request-43-is-turned-down)
 - [Dev-Workflows verifies its own changes, and a candidate is released on its own gate](#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate)
