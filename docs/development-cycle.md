@@ -69,7 +69,7 @@ flowchart TD
         cut["👤 Cuts the candidate"]:::maintainer
         candidate(["candidate"]):::branch
         gate["CI: the full gate"]:::ci
-        pretest["Consumers pre-test it"]:::consumer
+        pretest["Consumers pre-test it, unless<br/>the producer's own gate does"]:::consumer
         fix["A session fixes it on dev"]:::session
         decide{{"👤 Decides whether it waits"}}:::maintainer
         release["👤 Releases it"]:::maintainer
@@ -214,7 +214,11 @@ How to read the diagrams:
 
 ## 5. Pre-testing it
 
-- **Each known consumer that uses what the candidate changes tests it,** as
+- **A producer whose own gate holds a test of each way its consumers use it releases its candidate on that gate,**
+  without its consumers' pre-tests, as Dev-Workflows does, as
+  [the decision](decisions.md#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate) sets
+  out. A defect a consumer meets after the release becomes such a test in the fix that answers it.
+- **Otherwise, each known consumer that uses what the candidate changes tests it,** as
   [Pre-testing a candidate](requesting.md#pre-testing-a-candidate) sets out. The consumer tests the candidate the way it
   takes the producer's releases, and answers before the release. When the candidate changes what the machine rules
   say, every known consumer checks it, each against the release it pins.

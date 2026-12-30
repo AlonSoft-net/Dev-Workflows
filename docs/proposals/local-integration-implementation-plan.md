@@ -16,7 +16,7 @@ others, and the release waits for neither.
 
 ### 1. The records the review found out of date
 
-*Planned*
+*Done*
 
 - **Change** — The records say what holds:
   - [A release asks its known consumers what they need before its candidate](../decisions.md#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released)
@@ -32,6 +32,10 @@ others, and the release waits for neither.
     for one, beside its advance with the first change that needs it, and adds no approval or commit to ordinary
     development.
 - **Verification** — The documents check passes on a snapshot.
+- **Landed** — The two entries read superseded by an entry that links them to the maintainer's decisions that
+  replaced them, whose own entries were on `dev` before they could link back. The development cycle's
+  pre-tests name the producer that releases on its own gate, and Versions opens a version in a commit of its own on
+  the maintainer's request. The documents check passed on the change's snapshot.
 
 ### 2. The check map tells the checks the machine can't run from expensive ones
 

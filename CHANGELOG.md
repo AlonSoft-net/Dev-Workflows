@@ -6,6 +6,15 @@
 
 *Unreleased*
 
+### Changed behavior
+
+- **A version opens in a commit of its own where the maintainer asks for it to open before the change that needs it,**
+  which advances the declaration and opens the entry, as [Advancing a version](docs/versions.md#advancing-a-version)
+  sets out. Ordinary development takes no approval and no commit for it beyond that.
+- **A producer whose own gate holds a test of each way its consumers use it releases its candidate on that gate,**
+  without its consumers' pre-tests, as [Pre-testing it](docs/development-cycle.md#5-pre-testing-it) sets out. A defect a
+  consumer meets after the release becomes such a test in the fix that answers it.
+
 ## `1.0.0-rc.10`
 
 *December 29, 2026*

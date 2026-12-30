@@ -25,6 +25,28 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Dev-Workflows' own candidates take no pre-tests, and an agent runs no checks of its own again after a rebase
+
+*December 30, 2026 · Decided by Dev-Workflows' session, on the review of the records · Accepted · In force*
+
+- **Decision:** two entries give way to the maintainer's decisions that replaced them, and the records say so:
+  - Dev-Workflows' own candidates are released on its own gate, without its consumers' pre-tests, as
+    [Dev-Workflows verifies its own changes, and a candidate is released on its own gate](#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate)
+    decided. Another producer's candidate is still pre-tested by its consumers, as
+    [Pre-testing a candidate](requesting.md#pre-testing-a-candidate) sets out.
+  - An agent runs no affected set of its own, and nothing again after a rebase, since integration runs the combined
+    result's affected set once, as
+    [The local integration design and its plan are approved, with amendments](#the-local-integration-design-and-its-plan-are-approved-with-amendments)
+    decided.
+- **Why:** the review of the records found both entries in force against the decisions that replaced them, whose
+  entries were recorded before they could link back.
+- **Alternatives:** adding the links to the replacing entries, which were already on `dev`, where an entry doesn't
+  change.
+- **Applies to:** [The development cycle](development-cycle.md#5-pre-testing-it)
+- **Supersedes:** in part, [A release asks its known consumers what they need before its candidate, and decides each request before it's released](#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released):
+  the pre-tests of Dev-Workflows' own candidates.
+- **Supersedes:** [An agent runs its checks again where a rebase changed what they read, and passes its computed affected set](#an-agent-runs-its-checks-again-where-a-rebase-changed-what-they-read-and-passes-its-computed-affected-set)
+
 ## The local integration design and its plan are approved, with amendments
 
 *December 30, 2026 · Decided by the maintainer · Accepted · In force*
@@ -1272,7 +1294,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A release asks its known consumers what they need before its candidate, and decides each request before it's released
 
-*December 26, 2026 · Decided by the maintainer, worded by the session · Accepted · In force*
+*December 26, 2026 · Decided by the maintainer, worded by the session · Accepted · Superseded in part on December 30, 2026, by [Dev-Workflows' own candidates take no pre-tests, and an agent runs no checks of its own again after a rebase](#dev-workflows-own-candidates-take-no-pre-tests-and-an-agent-runs-no-checks-of-its-own-again-after-a-rebase): the pre-tests of Dev-Workflows' own candidates*
 
 - **Decision:**
   - Before a release's candidate is cut, the producer asks each known consumer what it needs of the release, and
@@ -1909,7 +1931,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## An agent runs its checks again where a rebase changed what they read, and passes its computed affected set
 
-*December 23, 2026 · Decided by a session, on [request 29](requests.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) · Accepted · In force*
+*December 23, 2026 · Decided by a session, on [request 29](requests.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) · Accepted · Superseded on December 30, 2026, by [Dev-Workflows' own candidates take no pre-tests, and an agent runs no checks of its own again after a rebase](#dev-workflows-own-candidates-take-no-pre-tests-and-an-agent-runs-no-checks-of-its-own-again-after-a-rebase)*
 
 - **Decision:**
   - Request 28's point that an agent runs again, after a rebase, only the checks a conflict reached is out of
@@ -5670,7 +5692,6 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - [The gate starts its shares in rounds across its parts, six at once](#the-gate-starts-its-shares-in-rounds-across-its-parts-six-at-once)
 - [A heavy run that waited reads the machine again after a random wait before it starts](#a-heavy-run-that-waited-reads-the-machine-again-after-a-random-wait-before-it-starts)
 - [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
-- [An agent runs its checks again where a rebase changed what they read, and passes its computed affected set](#an-agent-runs-its-checks-again-where-a-rebase-changed-what-they-read-and-passes-its-computed-affected-set)
 - [The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out](#the-modules-whose-functions-take-no--whatif-keep-a-commands--whatif-out)
 - [The tooling runs its native commands through one runner, `Invoke-NativeCommand`](#the-tooling-runs-its-native-commands-through-one-runner-invoke-nativecommand)
 - [`1.0.0-rc.4`'s four designs are approved, with the session's recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations)
@@ -5867,6 +5888,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Other
 
+- [Dev-Workflows' own candidates take no pre-tests, and an agent runs no checks of its own again after a rebase](#dev-workflows-own-candidates-take-no-pre-tests-and-an-agent-runs-no-checks-of-its-own-again-after-a-rebase)
 - [Work is built in increments that take minutes](#work-is-built-in-increments-that-take-minutes)
 - [The development cycle's time is investigated by stage before anything is cut](#the-development-cycles-time-is-investigated-by-stage-before-anything-is-cut)
 - [The manifest runs the script that removes an earlier import's components as its first nested module](#the-manifest-runs-the-script-that-removes-an-earlier-imports-components-as-its-first-nested-module)

@@ -219,6 +219,9 @@ The decision is an entry in the project's decision record, here in the form of
 - **The declared product version is the version the next release carries.**
 - **After a release,** the first change a consumer can notice advances the declaration and opens the changelog's
   next entry, in the same commit.
+- **Where the maintainer explicitly asks for the next version to open before such a change,** it opens in a commit of
+  its own, which advances the declaration and opens the entry, and the changes that follow join it. Ordinary
+  development takes no approval and no commit for it beyond that.
 - **The declaration advances by the smallest step that change requires:**
   - from `X.Y.Z-alpha.N` to `X.Y.Z-alpha.N+1`, or from `X.Y.Z-beta.N` to `X.Y.Z-beta.N+1`, for any change;
   - from `X.Y.Z-preview.N` to `X.Y.Z-preview.N+1`, for any change the preview's promise allows;
