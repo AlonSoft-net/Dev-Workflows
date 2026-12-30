@@ -29,8 +29,9 @@ Read the matching skill before starting that kind of work.
 - **Let a long run show its own progress** in its own window, through the tooling's `Start-VisibleRun`, and give one
   notice when it ends. Never relay its milestones.
 - **Carry an approved list out to its end** without asking before each item. Ask only for a decision the maintainer
-  has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?" for a step
-  the approved work covers; take it.
+  has to take: once, every open question together, each with a recommendation and marked as blocking or able to
+  wait. Go on with other approved work while a decision waits. Never end on "Shall I…?" for a step the approved work
+  covers; take it.
 - **Carry out your own recommendations within the approved scope and your permissions,** rather than leaving them
   open. Build a follow-up that something else triggers so that it carries itself out, such as a check that fails in
   the commit where a temporary step has to go. Where a recommendation adds scope, changes an approved design, reverses
@@ -49,6 +50,13 @@ full.
 - **Land small.** Commit each change once its checks pass and you've reviewed its diff, then
   [land it](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/branches.md#landing-work). Never
   hold a large round of changes to split into commits afterwards.
+- **Build in increments that take minutes,** each verifiable on its own and integrated: a feature's MVP first, the
+  smallest coherent version a user can use, and a fix's smallest coherent scope that resolves its defect correctly.
+  Reconsider the scope of work expected to take hours, and divide it before it starts. Dividing work adds no release,
+  approval, review, record, commit, agent or run on that account alone, and no time target lowers correctness,
+  security, maintainability or test coverage, as
+  [Work in increments](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/development-cycle.md#work-in-increments)
+  sets out.
 - **Fix the root cause,** everywhere it reaches, in one pass. Trace a symptom in one place through every place its
   cause can reach. A gap you can name and fix is work, never a report item.
 - **Keep a change minimal and on its scope:** what the task and the cause it fixes reach, and nothing beside them.
@@ -124,29 +132,29 @@ in full.
   [the .NET runtime's bare stack overflow](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#the-net-runtimes-bare-stack-overflow).
 - **Check in tiers:** the narrowest check while you work, the change's
   [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#the-affected-set)
-  before it lands, on a snapshot while you go on working, and the full gate in CI.
-- **Pass the
-  [fast gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#the-gates)
-  on every commit before it's pushed,** except one that lands through an integration branch. A previous pass on the
-  same commit, inputs and configuration counts, and so does a broader run that includes every fast-gate check. A
-  check's pass on an earlier commit counts too, under the same configuration, where a map of what each check reads
-  shows nothing changed since reaches it.
-  On an integration branch, each agent runs the targeted checks of its items, and the orchestrator lands the batch
-  through the tooling's `Complete-Landing`, which passes the combined result's affected set on the machine before
-  `dev` moves. Every commit still builds on its own.
-- **Review a change before it lands:** your own diff before each commit, and an independent reviewer once for each batch
-  of risky changes, on the integration branch while its affected set runs. A risky change that lands on `dev` on its own
-  joins the next batch, reviewed before the release's candidate is cut. A change that deletes data or touches security
-  gets its own review before it lands. A risky change adds a feature, changes a public contract, touches security,
-  migrates data or changes how an area is built, as
+  at integration before it lands, on a snapshot while you go on working, and the full gate in CI on the nightly run
+  and each candidate.
+- **Land every change through
+  [integration](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#integration):**
+  the tooling's `Complete-Landing` runs the affected set of its tip on the machine, every check the machine can run
+  that the change reaches, and moves `dev` once a pass covers each. A check's pass on an earlier commit counts, under
+  the same configuration, where a map of what each check reads shows nothing changed since reaches it. Commit once
+  your inner loop has built and tested what the commit holds, so every commit builds on its own. On an integration
+  branch, each agent runs the targeted checks of its items, and the orchestrator lands the batch.
+- **Review a change before it lands:** your own diff before each commit, and an independent reviewer once for each
+  coherent batch of risky changes, beside its integration. Review earlier only where later work depends on a decision
+  the review settles, the maintainer asked for it, or going on would cause substantial rework. A risky change that
+  lands on `dev` on its own joins the next batch, reviewed before a candidate is cut or updated. A change that deletes
+  data or touches security gets its own review before it lands. A risky change adds a feature, changes a public
+  contract, touches security, migrates data or changes how an area is built, as
   [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#reviewing-a-change)
   sets out.
-- **Run the review's loop to its end** before what it reviews lands, or before the candidate is cut for changes
-  already on `dev`: weigh each finding on its evidence, fix what you accept, give a dismissal its reason and
-  evidence, and have the reviewer verify each fix, as
+- **Run the review's loop to its end** before what it reviews lands, or before a candidate is cut or updated for changes
+  already on `dev`: weigh each finding on its evidence, fix what you accept, give a dismissal its reason and evidence,
+  and have the reviewer verify each fix, as
   [The review loop](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.11/docs/verification.md#the-review-loop)
-  sets out. Fix a finding in work you built directly unless delegating brings a material benefit. Take a
-  disagreement nothing can settle to the maintainer.
+  sets out. Fix a finding in work you built directly unless delegating brings a material benefit. Take a disagreement
+  nothing can settle to the maintainer.
 - **Check the machine before a gate,** through the tooling's `Test-Machine`.
 - **Prove a fix by the failure it removes,** and isolate a failure in a small probe rather than rerunning a suite on a
   loaded machine.

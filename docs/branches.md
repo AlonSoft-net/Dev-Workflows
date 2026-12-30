@@ -18,8 +18,10 @@ other branch is a fix branch, a feature branch or an integration branch.
 
 ## Landing work
 
-- **A change lands on `dev` as soon as it's finished,** its [affected set](verification.md#the-affected-set) passes
-  and its [review](verification.md#reviewing-a-change) is done. It's never held back for a larger round.
+- **A change lands on `dev` as soon as it's finished,** through [integration](verification.md#integration): the
+  tooling's `Complete-Landing` runs the [affected set](verification.md#the-affected-set) of its tip, and moves `dev`
+  once it passes and the [review](verification.md#reviewing-a-change) the change needs is done. It's never held back
+  for a larger round.
 - **It lands directly, or by a pull request from a branch of its own.** That branch starts from `dev`, and is named
   for what it delivers:
   - `fix/<name>` for a correction of behavior that's wrong, which is what a `fix` commit carries;

@@ -156,7 +156,9 @@ How to read the diagrams:
   document before the first change that builds it, and its approval into the decision record.
 - **Each decision a later session must keep is written into the decision record,** as
   [What outlives a session](records.md#what-outlives-a-session) sets out.
-  - A decision the maintainer has to take goes to them with a recommendation.
+  - A decision the maintainer has to take goes to them with a recommendation, in one ask with the work's other open
+    questions, each marked as blocking implementation or able to wait. The session goes on with other approved work
+    while a decision waits.
   - A session's own choice between approaches goes to them in its report, for review.
   - Each entry says who decided, why, and what was turned down.
   - A session reads the decisions recorded for an area before it changes the area.
@@ -169,15 +171,40 @@ How to read the diagrams:
 - **Each commit has one purpose,** as [Commits](commits.md) sets out. It's signed and made by pathspec, with a
   Conventional Commit message. It carries the documents and the changelog line the change calls for.
 
+### Work in increments
+
+Work is built in increments that take minutes, each verified and integrated before the next. Work expected to take
+hours has its scope reconsidered, and is divided into smaller increments, each verifiable on its own, before it
+starts.
+
+- **A feature** starts from its overall design and intended capabilities. Its MVP comes first: the smallest coherent
+  version that delivers functionality a user can use, functional, maintainable and consistent with the design's
+  architecture. More functionality follows in increments, in the same release, the next or across several, by
+  priority and complexity.
+- **A fix** addresses the smallest coherent scope that resolves the underlying defect correctly, as
+  [A fix runs in minutes](verification.md#a-fix-runs-in-minutes) sets out.
+- **Feedback after an edit takes seconds, and an ordinary fix and a feature's increment take minutes.** Substantial
+  functionality is several small increments, each with a verifiable result. Work that runs past its expected time has
+  its cause identified and its decomposition reconsidered, and goes on with the smallest meaningful next step. No
+  time target compromises correctness, security, maintainability or test coverage.
+- **Dividing work adds no overhead of its own.** An increment builds, passes its checks and leaves the product
+  working. It brings no release, design approval, review, plan, record, commit, agent, approval request or
+  verification run on that account alone: each comes where the rules ask for it, as for any change. Several coherent
+  increments may share one integration, and development goes on while integration runs wherever the next work
+  doesn't depend on its outcome. A feature keeps its roadmap row, and a plan its steps, however many increments build
+  them.
+
 ## 3. Landing on `dev`
 
-- **A change lands once its affected set passes:** the checks of everything it reaches, run on a snapshot, as
-  [The affected set](verification.md#the-affected-set) sets out.
+- **A change lands through integration:** the tooling's `Complete-Landing` runs the affected set of its tip, the
+  checks the machine can run of everything it reaches, in a snapshot, and moves `dev` once they pass, as
+  [Integration](verification.md#integration) sets out. Development goes on while it runs.
 - **A change is reviewed before it lands,** as [Reviewing a change](verification.md#reviewing-a-change) sets out.
   - The session reviews its own diff before each commit.
-  - Risky changes get one independent reviewer for each batch, and a change that deletes data or touches security
-    gets its own. The reviewer sees the diff, the task, the rules, the documents the change touches and the recorded
-    decisions, and never the session's reasoning.
+  - Risky changes get one independent reviewer for each coherent batch, beside its integration, and a change that
+    deletes data or touches security gets its own. A risky change that landed on its own is reviewed with the next
+    batch, before a candidate is cut or updated. The reviewer sees the diff, the task, the rules, the documents the
+    change touches and the recorded decisions, and never the session's reasoning.
 - **A change to what a browser runs is walked before it's pushed:** the pages it touched, in a visible browser,
   slowly enough for the maintainer to follow, as [The browser walk](verification.md#the-browser-walk) sets out.
 - **`dev` fast-forwards to the change.** A push to `dev` runs nothing in CI, as
@@ -191,8 +218,9 @@ How to read the diagrams:
   [When a task ends](reporting.md#when-a-task-ends) sets out. The report gives what changed, its commits, what the
   checks said, what the review found, each decision it recorded, and what's open, each with a recommendation. The
   maintainer's answer to what's open becomes the next task.
-- **The nightly run checks `dev` where it moved,** and publishes the tip build where the project makes one, as
-  [The nightly run](verification.md#the-nightly-run) sets out.
+- **The nightly run checks `dev` where it moved,** every job, and publishes the tip build where the project makes
+  one, as [The nightly run](verification.md#the-nightly-run) sets out. A failure it finds is reproduced in a probe and
+  fixed through the cycle, while unrelated work goes on landing.
 
 ## 4. Cutting a candidate
 

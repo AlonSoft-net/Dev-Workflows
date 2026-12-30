@@ -126,7 +126,9 @@ its work needs:
 ### The SDK taker
 
 - **It owns the whole SDK change:** it moves the pins and updates the lock files in one commit, on an integration
-  branch. The project's full workflow runs there, and `dev` fast-forwards to the commit once that run passes.
+  branch, `integration/sdk-<version>`. It's the one integration branch CI verifies, since the automation has no
+  machine to integrate on. The project's full workflow runs there, and `dev` fast-forwards to the commit once that run
+  passes.
 - **The job that restores holds no secret, and the job that writes runs no project code.** The restore with the new
   SDK runs in a job of its own. Its lock files pass as an artifact to the job that holds the token.
 - **Each owner's take runs in a workflow run of its own.** A run started without an owner reads the App's owners and

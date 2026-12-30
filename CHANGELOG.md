@@ -46,6 +46,10 @@
     each job's condition on the reach out, and the inputs that carried it to a checks workflow, once the default
     branch's workflow no longer passes them. The first scheduled run after the take checks its commit, since no earlier
     run recorded it.
+- **Every project has a check map, `.config/checks.json`, which `Complete-Landing` reads,** and no default stands in for
+  a missing one, as [The affected set](docs/verification.md#the-affected-set) sets out.
+  - **Migration** — write the map, keeping the project's own selection through its checks' `select` commands, projects
+    and narrowing, and verify that it selects at least what that selection did.
 
 ### Added features
 
@@ -70,6 +74,15 @@
 - **The candidate command commits the dated changelog entry only once its tooling's documents check passes it,** as [The
   candidate command](README.md#the-candidate-command) sets out. Where the check names a problem of the changelog, or the
   signed commit fails, it restores the file and stops, with nothing committed or pushed.
+- **Every commit builds on its own, and every change lands through integration,** its tip's affected set on the machine,
+  rather than each commit passing the fast gate before its push, as [The gates](docs/verification.md#the-gates) sets
+  out.
+- **A coherent batch of risky changes is reviewed once, beside its integration,** and earlier only where later work
+  depends on a decision the review settles, as [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
+- **Work is built in increments that take minutes,** a feature's MVP first and a fix's smallest coherent scope, as [Work
+  in increments](docs/development-cycle.md#work-in-increments) sets out.
+- **A decision's questions go to the maintainer in one ask,** each with a recommendation and marked as blocking or able
+  to wait, while other approved work goes on, as [Asking](docs/reporting.md#asking) sets out.
 
 ### Fixed issues
 

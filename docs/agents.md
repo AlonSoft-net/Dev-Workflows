@@ -205,9 +205,9 @@ minutes for a typical fix.
 ## An agent does only its part
 
 - **It fixes its items and nothing else,** and runs the checks they reach: its
-  [inner loop](verification.md#the-inner-loop) while it works, and the whole computed
-  [affected set](verification.md#the-affected-set) of its items before it lands, integration tests included, never a
-  list of checks chosen in its place.
+  [inner loop](verification.md#the-inner-loop) and the targeted checks of its items while it works. It runs no
+  affected set of its own, since [integration](verification.md#integration) runs the combined set once its branch is
+  on the integration branch.
 - **It proves each fix by a forced failure,** the failure seen before the fix and gone after it, as
   [Verification](verification.md#a-failure) sets out. It proves each once, before it lands, and never again after a
   rebase.
@@ -224,7 +224,9 @@ minutes for a typical fix.
 
 ## A feature built in stages
 
-A feature built in stages that depend on each other runs its independent stages side by side and verifies them once:
+A feature is built in increments, its MVP first, as
+[Work in increments](development-cycle.md#work-in-increments) sets out. Where agents build an increment in stages that
+depend on each other, its independent stages run side by side and are verified once:
 
 1. **The session maps which stages build on another stage's code,** and starts an agent at once on each stage that
    builds on none, as far as [capacity](#capacity) carries, each on a branch of its own from the feature's

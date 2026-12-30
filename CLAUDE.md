@@ -13,7 +13,7 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
   ```
 
 - **Land a change through `Complete-Landing`,** which runs its affected set, the gate's parts and groups the change
-  reaches, in the landing's snapshot. Name the records the change needs, a review for a risky one:
+  reaches, in the landing's snapshot. Name the records the change needs, a review for a batch reviewed before it lands:
 
   ```powershell
   Complete-Landing -Require Review

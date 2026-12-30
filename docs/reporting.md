@@ -48,7 +48,9 @@ answer. The [work watchdog](../README.md#the-work-watchdog) finds each such stal
 
 - **An approved list is carried out to its end,** without asking before each item.
 - **A session asks only for a real decision,** one the maintainer has to take: once, with every open question of
-  the work together, each with its recommendation.
+  the work together, each with its recommendation and marked as blocking implementation or able to wait.
+- **A session goes on with other approved work while a decision waits,** wherever there is some, and takes up the
+  answer when it comes.
 - **A concern arrives with a proposal.** A risk, a criticism or a trade-off a session raises comes with what it
   proposes to do about it.
 - **A session that knows its next step within the approved work takes it,** never asking "Shall I…?". A question

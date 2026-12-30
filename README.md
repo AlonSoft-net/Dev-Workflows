@@ -1147,7 +1147,8 @@ A project takes its patches this way once all of these hold:
   in. `actions/setup-dotnet` given the `global.json` itself, as `global-json-file`, installs the band's newest patch
   where `rollForward` is `latestPatch`. CI would then build with a patch no commit chose, and the taker's run would try
   nothing CI hadn't already used.
-- **Its full workflow runs on a push to `integration/**`,** as the integration run does.
+- **Its full workflow runs on a push to `integration/sdk-**`,** the SDK taker's branches, the one integration branch
+  CI verifies.
 - **Its release workflow on `dev` calls the release check with the full workflow as its `gate-workflow`,** which is
   how the taker finds the full workflow.
 - **Its restore needs no token or secret,** since the taker's restore job holds none.
@@ -1313,8 +1314,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - each group's digest covers every path that reaches it, so `Invoke-AffectedSet` skips a group whose inputs match a
     recorded pass.
 
-  Before a push, each commit runs `Invoke-AffectedSet -Base <the commit before it>` on a snapshot of it, oldest
-  first, from `dev`'s tip on the remote. A run that fails records no pass. The map's configuration commands give
+  A change lands through `Complete-Landing`, which runs the affected set of its tip in the landing's snapshot, from
+  `dev`'s tip on the remote. A run that fails records no pass. The map's configuration commands give
   git's and Node.js's versions.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.

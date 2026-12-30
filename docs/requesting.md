@@ -167,7 +167,8 @@ The others stay on the release they pin.
   - carries a change it's about to use.
 
   Otherwise it stays on the release it pins. Once it needs one, it moves to the newest release, migrating as each
-  entry from its pin to that release says.
+  entry from its pin to that release says. Its session takes the release on its own where the project's rules allow
+  it, and never only because a release exists.
 - **A consumer pins exactly and restores locked.** It depends on each release of another project at one exact
   version, restored from a lock file. A lock out of step with what's declared then fails the restore. A release
   reaches a consumer only by a commit that names it.

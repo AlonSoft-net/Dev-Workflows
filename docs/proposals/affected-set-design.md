@@ -260,9 +260,14 @@ runs in CI is left to the nightly run and the candidate.
 
 ### The affected set is the check map's
 
-A project with a check map computes its affected set with `Get-AffectedSet`, and runs it with `Invoke-AffectedSet`. A
-project without one computes it its own way, and states how, as [The affected set](../verification.md#the-affected-set)
-asks. [Verification](../verification.md#the-tiers) and [Agents](../agents.md#landing-several-agents-work) state the tiers and
+Every project has a check map, since the landing command reads it, and computes its affected set with `Get-AffectedSet`
+and runs it with `Invoke-AffectedSet`, as [The affected set](../verification.md#the-affected-set) asks. No default
+stands in for a missing map: a project's gate can leave out a check the machine runs, and a default would drop it in
+silence. A project's map keeps the selection the project has, its dependency analysis, module-level filtering and
+incremental builds, through its checks' `select` commands, projects and narrowing. One check that runs everything the
+machine can run, reached by every path, is a starting point only for a project without reliable selection, and a
+migration is verified to select at least what the project's own selection did, timed against its existing runs.
+[Verification](../verification.md#the-tiers) and [Agents](../agents.md#landing-several-agents-work) state the tiers and
 how several agents' work lands.
 
 ## Taking it up

@@ -7,10 +7,11 @@ What a commit holds, how it's made, and how its message is written.
 - **A commit has one purpose,** which one honest title covers. A change one title can't cover is split, and the
   commits are ordered so each builds on the one before it.
 - **A commit holds a whole change.** Each commit builds on its own, which keeps debugging, reverting and bisecting
-  possible. It passes the project's fast gate before it's pushed, unless it lands through an integration branch, as
-  [The gates](verification.md#the-gates) sets out. It carries what the change makes false elsewhere: the
-  documentation it affects, and a version's declaration with the changelog or history entry it opens. The roadmap's
-  status changes as its work starts and ends, by the primary session alone while agents work.
+  possible: it's made once the [inner loop](verification.md#the-inner-loop) has built and tested what it holds, and
+  its change lands through [integration](verification.md#integration), as [The gates](verification.md#the-gates) sets
+  out. It carries what the change makes false elsewhere: the documentation it affects, and a version's declaration
+  with the changelog or history entry it opens. The roadmap's status changes as its work starts and ends, by the
+  primary session alone while agents work.
   A feature built in stages carries its records in a commit once its stages pass together, as
   [A feature built in stages](agents.md#a-feature-built-in-stages) sets out.
 

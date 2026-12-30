@@ -70,9 +70,9 @@ groups a change reaches and passes them through `-Selection`, so the groups run 
 
 | Occasion | What runs |
 | --- | --- |
-| A commit before it's pushed | The fast gate, and the full tier's groups the change reaches, through `Invoke-AffectedSet` |
-| An agent's change on its branch | Its affected set, which holds the groups the change reaches |
-| The integration run, a candidate, the nightly run and a dispatch | The full gate, in CI, on the triggers it has now |
+| A change before `dev` moves to it | Integration: the affected set of its tip, the fast gate's parts and the full tier's groups the change reaches, through `Complete-Landing` |
+| An agent's change on its branch | The inner loop and the targeted checks of its items, since integration runs the combined set |
+| A candidate, the nightly run where `dev` moved, a dispatch and the SDK taker's branch | The full gate, every job, in CI |
 | An outside contributor's pull request | The fast gate, in CI, since nobody ran its gate before it: `checks.yml` takes the gate as an input |
 
 The fast gate's estimate is 130 to 150 seconds at the load the measurement saw, the other cases' 789 seconds across

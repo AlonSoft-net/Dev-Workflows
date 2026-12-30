@@ -25,6 +25,30 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Every commit builds, and a change's tip passes its affected set before `dev` moves to it
+
+*December 30, 2026 · Decided by the maintainer, in the local integration design's guarantees, and worded by Dev-Workflows' session · Accepted · In force*
+
+- **Decision:**
+  - every commit builds on its own: its session commits it once the inner loop has built and tested what it holds,
+    and the landing builds each commit its rebase rewrote where the rebase changed what a build reads;
+  - every change lands through integration, one session's change and several agents' batch alike: `Complete-Landing`
+    runs the affected set of its tip on the machine, and moves `dev` once a pass covers every check the machine runs;
+  - the fast gate runs in CI on an outside contributor's pull request, and no rule runs it on each commit before a
+    push.
+- **Why:** [the design's guarantees](proposals/local-integration-design.md#the-guarantees) keep what the fast gate on
+  every commit guaranteed, every commit on `dev` checked, through each change's affected set before `dev` moves, which
+  the landing command holds, and each commit's build. A gate on each commit of a change repeats what the inner loop
+  and its tip's affected set establish, and no gate runs on a commit while a change goes on. The two entries that
+  integrated an agents' batch in CI were recorded before the decision that replaced them could link back.
+- **Alternatives:** the fast gate on each commit of a change a session lands alone, which repeats a whole gate for
+  every commit of an increment.
+- **Applies to:** [The gates](verification.md#the-gates), [Commits](commits.md#what-a-commit-holds) and the project
+  rules' Verifying
+- **Supersedes:** [Every commit passes the fast gate before it's pushed, except one that lands through an integration branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lands-through-an-integration-branch)
+- **Supersedes:** [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9)
+- **Supersedes:** [Several agents' work is integrated in CI, never on the machine](#several-agents-work-is-integrated-in-ci-never-on-the-machine)
+
 ## Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`
 
 *December 30, 2026 · Decided by the maintainer, in the local integration design, and in its details by Dev-Workflows' session · Accepted · In force*
@@ -315,7 +339,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A batch's affected set runs beside its integration run, in `1.0.0-rc.9`
 
-*December 28, 2026 · Decided by the maintainer, on [request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run) · Accepted · In force*
+*December 28, 2026 · Decided by the maintainer, on [request 40](requests.md#40-a-batchs-affected-set-runs-beside-its-integration-run) · Accepted · Superseded on December 30, 2026, by [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)*
 
 - **Decision:** the orchestrator pushes the integration branch as it starts the combined result's affected set on the
   machine, and cancels the integration run as soon as the machine's run fails. `dev` moves only once the integration run
@@ -4845,7 +4869,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Every commit passes the fast gate before it's pushed, except one that lands through an integration branch
 
-*December 14, 2026 · Decided by the maintainer · Accepted · In force*
+*December 14, 2026 · Decided by the maintainer · Accepted · Superseded on December 30, 2026, by [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)*
 
 - **Decision:** every commit passes the fast gate before it's pushed, except a commit that lands through an
   integration branch. A previous successful run satisfies this where it covered the same commit, inputs and
@@ -5504,7 +5528,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Several agents' work is integrated in CI, never on the machine
 
-*December 5, 2026 · Decision-maker not recorded · Accepted · In force*
+*December 5, 2026 · Decision-maker not recorded · Accepted · Superseded on December 30, 2026, by [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)*
 
 - **Decision:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
   moves only once it passes, as [The integration run](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.9/docs/verification.md#the-integration-run) sets out.
@@ -5734,7 +5758,6 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - [A session carries out its own recommendations within the approved work](#a-session-carries-out-its-own-recommendations-within-the-approved-work)
 - [A change no session makes gets a check of its own where it lands](#a-change-no-session-makes-gets-a-check-of-its-own-where-it-lands)
 - [A new area, or a change to how an area is built, needs a design](#a-new-area-or-a-change-to-how-an-area-is-built-needs-a-design)
-- [Several agents' work is integrated in CI, never on the machine](#several-agents-work-is-integrated-in-ci-never-on-the-machine)
 
 ### Packages and pre-tests
 
@@ -5868,6 +5891,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### CI and verification
 
+- [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)
 - [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)
 - [The local integration design and its plan are approved, with amendments](#the-local-integration-design-and-its-plan-are-approved-with-amendments)
 - [Changes are verified locally through integration, and CI verifies the nightly run and each release](#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release)
@@ -5875,7 +5899,6 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - [A change to a shared build file reaches what its changed lines reach, in `1.0.0-rc.10`](#a-change-to-a-shared-build-file-reaches-what-its-changed-lines-reach-in-100-rc10)
 - [A check that fails beside the .NET runtime's bare stack overflow runs once more](#a-check-that-fails-beside-the-net-runtimes-bare-stack-overflow-runs-once-more)
 - [The Linux checks' stack overflow is traced to its host before the code changes](#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes)
-- [A batch's affected set runs beside its integration run, in `1.0.0-rc.9`](#a-batchs-affected-set-runs-beside-its-integration-run-in-100-rc9)
 - [A gate's shares end with the gate's process, and a share the gate stops runs none of its own cleanup](#a-gates-shares-end-with-the-gates-process-and-a-share-the-gate-stops-runs-none-of-its-own-cleanup)
 - [Dev-Workflows' gate splits into a fast gate and a full gate, in `1.0.0-rc.7`](#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
 - [The gate within two minutes is reached by reducing the gate's total cost, in `1.0.0-rc.7`](#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
@@ -5890,7 +5913,6 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - [The lowest runtime a project declares is tested in CI, from `1.1.0`](#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
 - [A check's pass on an earlier commit counts where nothing changed since reaches it](#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)
 - [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget)
-- [Every commit passes the fast gate before it's pushed, except one that lands through an integration branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lands-through-an-integration-branch)
 - [CI runs each gate on the triggers one table lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)
 - [A check made by hand becomes a tool](#a-check-made-by-hand-becomes-a-tool)
 - [A scheduled run takes its checks from the branch it checks](#a-scheduled-run-takes-its-checks-from-the-branch-it-checks)

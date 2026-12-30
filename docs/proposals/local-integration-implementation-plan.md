@@ -140,7 +140,7 @@ others, and the release waits for neither.
 
 ### 6. The rules, the skills and the documents state the cycle
 
-*Planned*
+*Done*
 
 - **Change** —
   - [Verification](../verification.md):
@@ -172,6 +172,13 @@ others, and the release waits for neither.
     - `actions/reach` becomes `actions/schedule-plan`;
     - a project's workflow runs every job on its triggers.
 - **Verification** — The documents check passes, and the skills' and the rules' links name the release being made.
+- **Landed** — The rules, the skills and the documents state the cycle in three tiers, where integration verifies each
+  coherent change or batch. Every commit builds and a change's tip passes its affected set before `dev` moves, which
+  supersedes the fast gate on each commit, and two entries that integrated an agents' batch in CI with it. A batch is
+  reviewed once beside its integration, and earlier only where later work depends on it. Work is built in increments,
+  a feature's MVP first and a fix's smallest coherent scope, and related questions go in one ask, each marked blocking
+  or able to wait. Every project has a check map that keeps its own selection, and the four designs took their parts.
+  The changelog's lines wait for the version's entry, since no version is open.
 
 ### 7. Agents take the parts that repay them
 

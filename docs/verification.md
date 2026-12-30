@@ -90,12 +90,12 @@ A project has two gates, and states each in its own documentation with what it r
 - **The fast gate** builds what the unit and component suites need once, and runs them on that build. It also runs
   the project's other quick checks, such as its script tests, and returns in minutes. In CI, it runs on an outside
   contributor's pull request, as [When CI runs each gate](#when-ci-runs-each-gate) sets out.
-- **Every commit passes the fast gate before it's pushed,** as [Commits](commits.md#what-a-commit-holds) asks,
-  except a commit that lands through an integration branch, which the table below sets out. A previous successful
-  run satisfies this where it covered the same commit, inputs and configuration, and so does a broader verification
-  that includes every fast-gate check. A check's pass on an earlier commit counts too, under the same configuration,
-  where no file changed since then reaches that check. A map of what each check reads decides what a change reaches,
-  never a guess, and a file the map doesn't name reaches every check.
+- **Every commit builds, and every change passes its affected set before `dev` moves to it.** Each commit builds
+  on its own and holds a whole change, as [Commits](commits.md#what-a-commit-holds) asks: its session commits it once
+  its [inner loop](#the-inner-loop) has built and tested what it holds. [Integration](#integration) then runs the
+  [affected set](#the-affected-set) of the change's tip, where a check's pass on an earlier commit counts, under the
+  same configuration, where no file changed since then reaches that check. A map of what each check reads decides
+  what a change reaches, never a guess, and a file the map doesn't name reaches every check.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
   platform the machine can host, naming each one it can't.
 
@@ -103,31 +103,31 @@ What each way of working verifies:
 
 | Development scenario | Required verification |
 | --- | --- |
-| Working alone | The change's [affected set](#the-affected-set), and the fast gate on every commit before it's pushed |
+| Working alone | The inner loop while the change is made, and the [affected set](#the-affected-set) of its tip before `dev` moves: [integration](#integration) |
 | An agent working on its own branch | The inner loop and the targeted checks of its items |
 | An agent's branch landing on the integration branch | A build of each commit whose build inputs the landing's rebase changed |
 | The integration branch | The combined result's affected set on the machine, before `dev` moves: [integration](#integration) |
 | The [SDK taker](../README.md#the-sdk-taker)'s patch | The full gate on its own integration branch, in CI |
 | `dev` advancing from an integration branch | The combined result's affected set, passed on the exact commit `dev` moves to |
 
-Integration verifies the branch's tip, and no run checks each commit before the tip on its own. Each of those commits
+Integration verifies a change's tip, and no run checks each commit before the tip on its own. Each of those commits
 still builds on its own and holds a whole change, as [Commits](commits.md#what-a-commit-holds) asks: its session built
 it, and the landing builds each commit its rebase rewrote where the rebase changed what a build reads.
 
 ## The tiers
 
-A change is checked in four tiers, each with a budget.
+A change is checked in three tiers, each with a budget.
 
 | Tier | When | Budget | What runs |
 | --- | --- | --- | --- |
 | [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
-| [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
-| [Integration](#integration) | When every agent's branch is on the integration branch | The length of its checks, on the machine | The combined result's affected set, every check the machine can run that the batch reaches, before `dev` moves |
+| [Integration](#integration) | Each coherent change or batch, before `dev` moves to it | The length of its checks, on the machine | The combined result's [affected set](#the-affected-set): every check the machine can run that the change reaches, computed rather than guessed, on a snapshot while work goes on |
 | [The full gate in CI](#the-full-gate-in-ci) | In CI, on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it | CI's, sharded across runners | Everything, on every platform |
 
-A session working alone lands each change on `dev` once its affected set passes and its
-[review](#reviewing-a-change) is done. Integration belongs to
-[merging several agents' work](agents.md#landing-several-agents-work).
+One session's change and several agents' batch take the same tiers, since the number of agents that made a change
+never changes what it verifies. Each lands on `dev` through integration, once its affected set passes and the
+[review](#reviewing-a-change) it needs is done. Several agents' work lands as
+[Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 
 A tier that outgrows its budget is sped up, the longest step first, and never by leaving a check out, as
 [keeping the checks fast](#keeping-the-checks-fast) sets out.
@@ -168,13 +168,17 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
 - **The set runs whole,** integration tests included, never a list of checks chosen in its place. A constraint, such
   as disk, time or the machine's load, is reported, never answered by narrowing a check.
 - **A change split into commits runs its wider checks once, on its final state.** These are the browser checks for
-  what it touches, the format check, and the full gate where its reach calls for it. Each of its commits passes the
-  [fast gate](#the-gates), unless it lands through an integration branch.
-- **A project with a check map computes it with `Get-AffectedSet` and runs it with `Invoke-AffectedSet`.** The map,
-  `.config/checks.json`, names each check, the command that runs it and what reaches it, as
-  [the affected set's design](proposals/affected-set-design.md) sets out. `Invoke-AffectedSet` skips a check whose
-  inputs match a pass recorded on the machine. A project without a map computes its affected set its own way, and
-  states how.
+  what it touches, the format check, and the full gate where its reach calls for it. Each of its commits builds on its
+  own, as [The gates](#the-gates) sets out.
+- **Every project has a check map, computes its affected set with `Get-AffectedSet` and runs it with
+  `Invoke-AffectedSet`.** The map, `.config/checks.json`, names each check, the command that runs it and what reaches
+  it, as [the affected set's design](proposals/affected-set-design.md) sets out. `Invoke-AffectedSet` skips a check
+  whose inputs match a pass recorded on the machine. The landing reads the map, and no default stands in for a
+  missing one: a project's gate can leave out a check the machine runs, and a default would drop it in silence.
+- **A project's map keeps the selection the project has:** its own dependency analysis, module-level filtering and
+  incremental builds reach the map through its checks' `select` commands, projects and narrowing, never through a
+  coarser rule. One check that runs everything the machine can run, reached by every path, is a starting point only
+  for a project without reliable selection.
 
 #### Checks the machine can't run
 
@@ -192,8 +196,9 @@ service it doesn't have.
 
 ### Integration
 
-Once every agent's branch is on the integration branch, the combined result's affected set runs once, on the machine,
-before `dev` moves to it.
+Integration verifies a coherent change or batch once, on the machine, before `dev` moves to it. A coherent change is
+one session's change, and a batch is the changes several agents, or one session, developed at the same time. Several
+agents' batch lands from an integration branch once every agent's branch is on it.
 
 - **Where it runs:** in the landing's snapshot, a worktree slot detached at the combined tip with its own build
   output, through the tooling's `Complete-Landing`. The set runs from the merge base with `dev`, and holds every check
@@ -209,15 +214,18 @@ before `dev` moves to it.
   inputs the rebase left unchanged still counts.
 - **What it leaves to CI:** each check the machine can't run, which the landing names, for the nightly run and the
   candidate to verify, as [Checks the machine can't run](#checks-the-machine-cant-run) sets out.
-- **When it fails:** the failure goes back to the agent whose change reaches the failing check, as the set names the
-  changed paths that reached it, reproduced in a [probe](#a-failure), and is never studied by running the set
-  again.
+- **When it fails:** the failure goes back to the session or the agent whose change reaches the failing check, as
+  the set names the changed paths that reached it, reproduced in a [probe](#a-failure), and is never studied by
+  running the set again.
 
 ### The full gate in CI
 
 The full gate runs everything, on every platform, in CI, sharded across runners so it takes as long as its longest
 shard. It runs on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it.
 
+- **It verifies what integration landed:** the nightly run checks `dev` where it moved, and each candidate runs it on
+  its exact commit. A failure it finds is reproduced in a local probe and fixed through the cycle, so CI is never how
+  a fix is developed, debugged or confirmed.
 - **Independent checks run apart:** each goes on after another fails, and a check whose prerequisite failed is
   skipped, so one run shows every defect it can reach.
 - **A run's budget holds its time:** a check that nears its time limit warns, so a slow runner shows before the limit
@@ -233,13 +241,15 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - its tests keep the rules of [Determinism](#determinism);
   - its names keep the project's naming rules;
   - it carries the documents and the changelog line it makes false.
-- **Risky changes get one independent review for each batch,** rather than one for each change. A risky change is
-  one that adds a feature, changes a public contract, touches security, migrates data, or changes how an area is
-  built.
-  - A batch on an integration branch is reviewed there while its affected set runs, and lands once both pass.
+- **Risky changes get one independent review for each coherent batch,** rather than one for each change or each of
+  its components. A risky change is one that adds a feature, changes a public contract, touches security, migrates
+  data, or changes how an area is built.
+  - A batch is reviewed once its work is integrated, beside its affected set, and lands once both pass.
   - A risky change that lands on `dev` on its own joins the next batch: the changes landed since the last review are
-    reviewed together before the release's candidate is cut.
+    reviewed together before a candidate is cut or updated.
   - A change that deletes data or touches security gets its own review before it lands.
+  - An earlier review runs where later work depends on a design decision the review settles, where the maintainer
+    asked for one, or where going on would cause substantial rework a review would avoid.
 - **The independent reviewer is an agent that never gets the session's reasoning or the conclusion it expects,** so
   its reading isn't anchored on the session's. It works in the reviewer's role, under the restrictions
   [The independent reviewer](agents.md#the-independent-reviewer) sets out, and only the primary session starts it. It
@@ -257,8 +267,8 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - the work it adds, and for whom;
   - how that work grows as the project does;
   - whether less complexity reaches the same outcome.
-- **The review runs as a loop, to its end,** before what it reviews lands, or before the candidate is cut for
-  changes already on `dev`, as [The review loop](#the-review-loop) sets out.
+- **The review runs as a loop, to its end,** before what it reviews lands, or before a candidate is cut or updated
+  for changes already on `dev`, as [The review loop](#the-review-loop) sets out.
 - **Several agents' work is reviewed once, on the integration branch.** Each agent reviews its own diff before each
   commit. The primary session starts the independent reviewer on the integration branch while its affected set runs,
   and on an agent's branch for an item that deletes data or touches security, as
@@ -321,6 +331,10 @@ A fix takes minutes, held to the same standard. In the words that set the rule:
 
 > The process is meant to be much faster while keeping the same standard.
 
+A fix addresses the smallest coherent scope that resolves the underlying defect correctly. Where the defect needs
+substantial architectural change, the immediate correction comes apart from later improvements wherever that's
+technically appropriate.
+
 What proves a fix is the probe that shows the bug, failing before the fix and passing after it. What's cut is the
 broad repetition around it.
 
@@ -330,10 +344,11 @@ broad repetition around it.
 3. **The fix, proven by that probe:** it fails before the fix and passes after it.
 4. **Only the tests and checks the change reaches:** its [affected set](#the-affected-set), worked out rather than
    guessed, in one runtime while iterating and in the others it reaches once.
-5. **One broad run for a batch of fixes,** in CI, sharded, and never one for each fix.
+5. **One integration for a batch of fixes,** its combined affected set on the machine, and never one for each fix.
 6. **A time budget in each brief,** such as 30 minutes for a typical fix. A fix that goes over it is reported with
    why, and never answered by widening the run.
-7. **A failure CI finds is reproduced in a local probe within minutes,** never rediscovered by another full run.
+7. **A failure CI finds is reproduced in a local probe within minutes,** never rediscovered by another full run. CI
+   is never how a fix is developed, debugged or confirmed.
 
 **A batch of fixes is proven in two builds,** rather than two for each fix:
 
@@ -369,10 +384,9 @@ it, because:
 | A push of a release tag | [The release check](releases.md#the-release-check) |
 | The schedule of a check whose input changes outside the repository | That check alone, as a light job of its own, whatever the commit, as [a schedule](#a-schedule-runs-where-its-branch-moved) sets out |
 
-- **A push to `dev` or to a fix or feature branch runs nothing in CI.** The change's
-  [affected set](#the-affected-set) and the [fast gate](#the-gates) on each of its commits, run before the push, are
-  its check. Where `dev` advances from an integration branch, the combined result's affected set is its check, as
-  [Integration](#integration) sets out.
+- **A push to `dev` or to a fix or feature branch runs nothing in CI.** The change's [integration](#integration),
+  the [affected set](#the-affected-set) of its tip on the machine before `dev` moves, is its check, for one session's
+  change and several agents' batch alike.
 - **A pull request from the project's own branches runs nothing.**
 - **A quiet CI is still watched:** the [CI watcher](#watching-ci) reports a scheduled workflow that's overdue, so a
   schedule that stopped is found.
@@ -602,14 +616,19 @@ hours between sessions.
 
 ## The nightly run
 
-The nightly run is the full gate on `dev`, each check once. It runs on the project's schedule, nightly by default,
-where `dev` moved to a commit no run settled, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs.
+The nightly run verifies `dev` completely where it moved: the full gate, each check once, the checks the machine
+can't run included. It runs on the project's schedule, nightly by default, where `dev` moved to a commit no run
+settled, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs, and an unchanged `dev` gets no run. It checks
+`dev`'s tip with the checks `dev` holds, as
+[a scheduled run that checks another branch](#a-scheduled-run-that-checks-another-branch) sets out.
 
 - **Where it passes, it publishes the project's [tip build](versions.md#tip),** where the project makes them.
 - **The [CI watcher](../README.md#the-ci-watcher) reports a nightly run that failed,** naming the jobs that failed. A
   failure that comes back on a later night joins the incident already reported.
 - **A project may also file each job that failed as an issue labeled `nightly`,** through Dev-Workflows'
   [`actions/nightly-issues`](../README.md#the-checks).
+- **A failure is reported, investigated and resolved** while unrelated work goes on landing: a session reproduces it
+  in a probe and fixes it through the cycle, as [A failure](#a-failure) sets out.
 - **An issue reporting a nightly failure is closed only with the failure's cause, its fix and the evidence:** the
   probe that failed before the fix and passes after it.
 

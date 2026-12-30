@@ -153,7 +153,8 @@ Before the producer releases a candidate, each known consumer that uses what it 
   - carries a change the project is about to use.
 
   Otherwise stay on the pinned release. Once one is needed, move to the newest, migrating as each entry from the pin
-  to that release says.
+  to that release says. Take it on your own where the project's rules allow it, never only because a release exists,
+  and go on with other approved work while a decision on it waits.
 - **Pin exactly and restore locked.** Depend on one exact version of each of another project's releases, restored
   from a lock file, so a lock out of step with what's declared fails the restore. Never a floating version or a
   range.
