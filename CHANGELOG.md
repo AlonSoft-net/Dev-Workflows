@@ -2,6 +2,10 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `1.0.0-rc.11`
+
+*Unreleased*
+
 ## `1.0.0-rc.10`
 
 *December 29, 2026*
