@@ -1,9 +1,9 @@
 # Affected set design
 
-How a project names its checks and what reaches each, how the tooling works out and runs the checks a change reaches,
-and how a change too wide for one machine lands. It answers
-[request 14](../requests.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
+How a project names its checks and what reaches each, and how the tooling works out and runs the checks a change
+reaches. It answers
 [request 15](../requests.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
+[The local integration design](local-integration-design.md) sets out how a change lands once its affected set passes.
 
 It's written for whoever builds or changes the affected set's tooling, and for a project taking it up.
 [The roadmap](../roadmap.md) says where building it stands.
@@ -54,12 +54,11 @@ one.
       "name": "Browser",
       "runs": "reached",
       "select": { "script": "scripts/build/affected.ps1" },
-      "limit": 50,
       "configuration": ["(Get-Item $env:ProgramFiles/Google/Chrome/Application/chrome.exe).VersionInfo.ProductVersion"],
       "script": "scripts/build/browser.ps1"
     },
     { "name": "Examples", "runs": "reached", "paths": ["examples/**", "tests/smoke/**"], "script": "scripts/build/browser.ps1", "arguments": { "Examples": true } },
-    { "name": "Examples on Linux", "runs": "integration", "paths": ["examples/**", "tests/smoke/**"] }
+    { "name": "Examples on Linux", "runs": "ci", "paths": ["examples/**", "tests/smoke/**"] }
   ]
 }
 ```
@@ -68,19 +67,22 @@ one.
   The tooling calls it in the PowerShell the run uses and reads its exit code, and never runs a test runner itself. A
   check carries the project's logic: what it builds, the hosts it starts, the browsers it installs, the emulator it
   manages.
-- **A check runs `always`, where `reached`, or in the `integration` run.**
+- **A check runs `always`, where `reached`, or in `ci`.**
   - A check that runs always is one of the fast gate's fixed checks.
   - A check that runs where reached runs only where the change reaches it.
-  - A check that runs in the integration run is one the machine can't run, such as one on a platform the machine
-    lacks, or one that needs an emulator it doesn't have. The map names the paths it reads, and the tooling never runs
-    it. A check the machine can run, however long it takes, runs where reached.
+  - A check that runs in CI is one the machine can't run, such as one on a platform the machine lacks, or one that
+    needs an emulator it doesn't have. The map names the paths it reads, and the tooling names it where the change
+    reaches it and never runs it. A check the machine can run, however long it takes, runs always or where reached.
+- **A map that names a field a check no longer takes is refused,** naming the field and its migration: a check that
+  runs `integration` runs `ci` where the machine can't run it, and `always` or `reached` where it can, and a `limit`
+  goes.
 - **The map's order is the order the checks run in,** the cheapest first.
 - **Every path counts, whatever its kind:** source, markup, a stylesheet, a script, a locale file, a project file.
 
 ## What reaches a check
 
 The rules decide whether a check that runs where reached runs, and with what selection, and whether a check that runs
-in the integration run is reached. A check that runs always runs whatever the change. For a check that runs always,
+in CI is reached. A check that runs always runs whatever the change. For a check that runs always,
 `paths` names what it reads, for [the record](#the-record-of-passes).
 
 A path reaches a check by the first of these that holds:
@@ -113,7 +115,7 @@ A path reaches a check by the first of these that holds:
    where the item is among what that path reaches.
 
 **A path no check places reaches every check whole,** unless `noCheck` names it. A path is placed where a reached or
-integration check's `paths` names it, where it's in a .NET project's folder and a check names projects, or where a
+CI check's `paths` names it, where it's in a .NET project's folder and a check names projects, or where a
 `select` command is given it. A check that runs always places nothing, so a path that only the documents' check reads
 still reaches every check.
 
@@ -179,13 +181,12 @@ those the change reaches.
 - **The change runs from a base to the working tree:** from the merge base of the commit checked out and `-Base`, by
   default the remote's `dev`, or its default branch where it has no `dev`. It holds the changes not committed and the
   files git doesn't ignore. An agent passes its integration branch as `-Base` for its own changes alone.
-- **Each check it returns** gives its name, its command, its project where it has one, its selection or `whole`, its
-  count, the changed paths that reached it, and the recorded pass that covers it, where one does. `-Json` prints the
-  same as JSON.
-- **The change is wide where a check with a `limit` is reached whole, or past its limit, or where it reaches a check
-  that runs in the integration run.** The result says which check made it wide and why. A narrowed check's count is the
-  number of its folders, and a selected check's is the one its command printed. A project that names no limit and no
-  integration check has no wide change.
+- **Each check it returns** gives its name, how it runs, its command, its project where it has one, its selection or
+  `whole`, its count, the changed paths that reached it, and the recorded pass that covers it, where one does. A
+  narrowed check's count is the number of its folders, and a selected check's is the one its command printed. `-Json`
+  prints the same as JSON.
+- **It names each check that runs in CI the change reaches,** so the landing says what the nightly run and the
+  candidate are left to verify.
 - **It changes nothing itself.** It runs only the `select` and configuration commands the map names.
 
 ## Running it
@@ -199,8 +200,8 @@ those the change reaches.
   A run that skips every check doesn't wait. A check that runs heavy runs of its own, in the run's PowerShell or in a
   process it starts, starts them at once, nested in the run.
 - **It runs where it's called,** on a snapshot worktree as the rules ask, on the build that worktree holds.
-- **A wide change runs the checks that run always,** and every reached check but those that made it wide, a limited
-  check under its limit included. The checks that made it wide are left to the integration run, and the run says so.
+- **It runs every check the change reaches that the machine can run,** however long it takes, and never a check
+  that runs in CI, which it names.
 - **A failure is reported where it starts.** A command the map names that doesn't exist, a `select` command that fails
   or prints something other than its JSON, and a configuration command that fails each stop the run, naming the
   command.
@@ -231,34 +232,26 @@ Each check that passes is recorded against a hash of what it reads. A later run 
 - **The hash** is SHA-256 over the configuration and each input path with its git blob id, sorted, or the command's
   digest for a selected item. A path git ignores is no input. A check that reads one names a configuration command for
   it.
-- **A check that builds what later checks read runs on every run,** as `builds` marks it, since a later check reads
-  its output. An incremental build makes that run cheap.
+- **A check that builds what later checks read,** as `builds` marks it, gives two things the record keeps apart:
+  - Evidence: its pass is recorded, as every check's is, so a build that passed on its inputs never runs again only to
+    prove it did.
+  - Output: what it built, on disk in the worktree, which the checks after it read. It runs, though its pass covers
+    it, wherever a check after it in the run has to run, since only the build establishes that its output is there and
+    current. An incremental build makes that run cheap. Where no check after it runs, its pass skips it.
 - **The record is one file in the main working tree's `.sandbox`,** so every worktree of the repository reads it. Each
   pass is a line: the hash, the check, the folder or selected item, the commit and the time. Runs append under a lock.
 - **A pass is valid while its hash matches,** and released after 14 days, when a run next writes the file. Removing the
   file releases every pass.
-- **A run records only passes,** never a failure or a skip, and nothing a wide change left out.
+- **A run records only passes,** never a failure, a skip or a check that runs in CI.
 - **CI keeps no record.** A run in CI runs its jobs where `actions/reach` finds them reached.
 
 ## The rules
 
-### A wide change lands through an integration branch
+### A change lands once its affected set passes
 
-- **A session working alone lands a change on `dev` once its affected set passes on the machine,** unless the change is
-  wide, as its check map decides.
-- **A wide change runs three things where it's made:** its targeted checks, the probe that proves its fix, and the fast
-  gate on its final state.
-- **It then lands as commits on an integration branch named for the work,** whose integration run is its broad run.
-  `dev` moves only once that run passes on the branch's tip.
-  - Other work keeps landing on `dev` meanwhile. Where `dev` moved, the branch is rebased onto it and pushed again,
-    and the run repeats.
-  - A failed run's fix goes on top of the branch, and the whole run repeats.
-  - Each commit on the branch builds on its own and holds a whole change.
-- **The integration run belongs to merging several agents' work, and to a wide change.**
-
-| Development scenario | Required verification |
-| --- | --- |
-| A wide change, working alone | Its targeted checks, its probe and the fast gate on its final state, then the integration run on the branch's tip |
+A change lands on `dev` once its affected set passes on the machine, as
+[the local integration design](local-integration-design.md#integration) sets out, however much it reaches. A check that
+runs in CI is left to the nightly run and the candidate.
 
 ### The affected set is the check map's
 
@@ -273,8 +266,8 @@ A project takes it up in its own commit, once it follows `1.0.0-rc.5` or later:
 
 1. Its gate script gains a mode that runs one step, such as `-Only <Step>`, and takes `-Project` and `-Selection` for a
    narrowed or selected check.
-2. It writes `.config/checks.json`: its fixed checks, its reached checks, its integration checks, its shared starting
-   points, the paths that reach no check, its configuration commands, and, for a wide change, its limit.
+2. It writes `.config/checks.json`: its fixed checks, its reached checks, the checks only CI can run, its shared
+   starting points, the paths that reach no check, and its configuration commands.
 3. A project with its own selection writes a `select` command that prints the selection, `whole`, the count and, to
    have its items skipped, their digests.
 4. Its gate calls `Invoke-AffectedSet`, and its documentation states the map as how it computes its affected set.

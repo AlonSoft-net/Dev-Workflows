@@ -147,9 +147,9 @@ function Read-CheckMap {
     }
 
     $allowed = @{
-        always      = 'name', 'runs', 'paths', 'script', 'arguments', 'configuration', 'builds'
-        reached     = 'name', 'runs', 'paths', 'script', 'arguments', 'configuration', 'builds', 'projects', 'narrow', 'select', 'limit'
-        integration = 'name', 'runs', 'paths'
+        always  = 'name', 'runs', 'paths', 'script', 'arguments', 'configuration', 'builds'
+        reached = 'name', 'runs', 'paths', 'script', 'arguments', 'configuration', 'builds', 'projects', 'narrow', 'select'
+        ci      = 'name', 'runs', 'paths'
     }
     $checks = [System.Collections.Generic.List[object]]::new()
     $number = 0
@@ -174,8 +174,16 @@ function Read-CheckMap {
 
         $runs = $entry['runs']
 
-        if ($runs -isnot [string] -or $runs -cnotin 'always', 'reached', 'integration') {
-            throw "$where runs '$runs', where a check runs always, reached or integration."
+        if ($runs -ceq 'integration') {
+            throw "$where runs 'integration', which a check no longer runs: a check the machine can't run runs 'ci', and one it can, however long it takes, runs always or reached."
+        }
+
+        if ($runs -isnot [string] -or $runs -cnotin 'always', 'reached', 'ci') {
+            throw "$where runs '$runs', where a check runs always, reached or ci."
+        }
+
+        if ($entry.Contains('limit')) {
+            throw "$where names limit, which a check no longer takes: a check the machine can run runs wherever the change reaches it, whatever it costs. Remove limit, and make a check the machine can't run one that runs 'ci'."
         }
 
         foreach ($property in $entry.Keys) {
@@ -190,7 +198,7 @@ function Read-CheckMap {
             }
         }
 
-        $script = if ($runs -cne 'integration') { Test-MapScript -Root $Root -Script $entry['script'] -Where $where } else { $null }
+        $script = if ($runs -cne 'ci') { Test-MapScript -Root $Root -Script $entry['script'] -Where $where } else { $null }
         $arguments = [ordered]@{}
 
         if ($entry.Contains('arguments')) {
@@ -215,10 +223,6 @@ function Read-CheckMap {
 
         if ($entry.Contains('builds') -and $entry['builds'] -isnot [bool]) {
             throw "$where's builds isn't true or false."
-        }
-
-        if ($entry.Contains('limit') -and ($entry['limit'] -isnot [long] -and $entry['limit'] -isnot [int] -or $entry['limit'] -lt 1)) {
-            throw "$where's limit isn't a whole number above 0."
         }
 
         if ($entry.Contains('projects') -and $entry.Contains('select')) {
@@ -284,7 +288,6 @@ function Read-CheckMap {
                 ProjectsPattern = $entry['projects']
                 Narrow        = $narrow.ToArray()
                 Select        = $select
-                Limit         = if ($entry.Contains('limit')) { [int] $entry['limit'] } else { $null }
                 Configuration = [string[]] @(if ($entry.Contains('configuration')) { $entry['configuration'] })
                 Script        = $script
                 Arguments     = $arguments
@@ -1177,7 +1180,6 @@ function Resolve-AffectedSet {
     foreach ($pass in @(Read-PassRecord -File $record)) { $passes["$($pass.Hash)`t$($pass.Check)`t$($pass.Item)"] = $pass }
     $shared = $null
     $checks = [System.Collections.Generic.List[object]]::new()
-    $wide = [System.Collections.Generic.List[object]]::new()
 
     foreach ($unit in $units) {
         $check = $unit.Check
@@ -1217,15 +1219,10 @@ function Resolve-AffectedSet {
             $count = $selection.Count
         }
 
-        if ($check.Runs -ceq 'integration') {
-            $wide.Add([pscustomobject]@{ Check = $unit.Name; Reason = "it reaches $($unit.Name), which runs in the integration run" })
+        # A check that runs in CI is never run on the machine, so it has no items to record.
+        if ($check.Runs -ceq 'ci') {
             $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = @(); Configuration = $null })
             continue
-        }
-
-        if ($null -ne $check.Limit) {
-            if ($whole) { $wide.Add([pscustomobject]@{ Check = $unit.Name; Reason = "it reaches $($unit.Name) whole, which has a limit of $($check.Limit)" }) }
-            elseif ($count -gt $check.Limit) { $wide.Add([pscustomobject]@{ Check = $unit.Name; Reason = "it reaches $count of $($unit.Name)'s, past its limit of $($check.Limit)" }) }
         }
 
         if ($null -eq $shared) {
@@ -1279,16 +1276,15 @@ function Resolve-AffectedSet {
         Map       = $map
         Record    = $record
         Checks    = $checks.ToArray()
-        Wide      = $wide.ToArray()
     }
 }
 
 # The passes that cover a check of the affected set: the whole check's, or each item's of its selection, where every
-# item has one. Nothing where a check builds, or where any item it runs has none.
+# item has one. Nothing where a check has no items, as one that runs in CI, or where any item it runs has none.
 function Get-CoveringPass {
     param([Parameter(Mandatory)] [object] $Check)
 
-    if ($Check.Unit.Check.Builds -or $Check.Items.Count -eq 0) {
+    if ($Check.Items.Count -eq 0) {
         return @()
     }
 
@@ -1307,7 +1303,7 @@ function Get-CoveringPass {
 
 # The public view of a check of the affected set.
 function ConvertTo-AffectedCheck {
-    param([Parameter(Mandatory)] [object] $Check, [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $LeftBy)
+    param([Parameter(Mandatory)] [object] $Check)
 
     $definition = $Check.Unit.Check
     $passes = @(Get-CoveringPass -Check $Check | ForEach-Object { [pscustomobject]@{ Item = if ($_.Entry) { $_.Entry } else { $null }; Commit = $_.Pass.Commit; Time = $_.Pass.Time } })
@@ -1323,7 +1319,6 @@ function ConvertTo-AffectedCheck {
         Count     = $Check.Count
         Paths     = $Check.Paths
         Passes    = $passes
-        Left      = $definition.Runs -ceq 'integration' -or $LeftBy -ccontains $Check.Unit.Name
     }
 }
 
@@ -1342,10 +1337,11 @@ function Get-AffectedSet {
     check places, a change of versions alone to Directory.Build.props or Directory.Packages.props, and a change to the
     map itself.
 
-    It returns the base and the merge base, the changed paths, whether the change is wide with each check that made it
-    so and why, and the checks the run would hold, in the map's order. Each check gives its name, how it runs, its
-    script and arguments, its project where it has one, Whole or its selection, its count, the changed paths that
-    reached it, the recorded passes that cover it, and Left, where the run leaves it to the integration run.
+    It returns the base and the merge base, the changed paths, and the checks the run would hold, in the map's order,
+    with each check that runs in CI the change reaches. Each check gives its name, how it runs, always, reached or ci,
+    its script and arguments, its project where it has one, Whole or its selection, its count, the changed paths that
+    reached it, and the recorded passes that cover it. A check that runs ci is one the machine never runs, left to the
+    nightly run and the candidate.
 
     It changes nothing. It runs only the select and configuration commands the map names, and reads the record of
     passes in the main working tree's .sandbox/gate/check-passes.txt.
@@ -1375,14 +1371,11 @@ function Get-AffectedSet {
     )
 
     $set = Resolve-AffectedSet -Path $Path -Base $Base
-    $leftBy = [string[]] @($set.Wide | ForEach-Object Check)
     $result = [pscustomobject]@{
         Base      = $set.Base
         MergeBase = $set.MergeBase
         Paths     = $set.Paths
-        Wide      = $set.Wide.Count -gt 0
-        WideBy    = @($set.Wide | ForEach-Object { [pscustomobject]@{ Check = $_.Check; Reason = $_.Reason } })
-        Checks    = @($set.Checks | ForEach-Object { ConvertTo-AffectedCheck -Check $_ -LeftBy $leftBy })
+        Checks    = @($set.Checks | ForEach-Object { ConvertTo-AffectedCheck -Check $_ })
     }
 
     if ($Json) {
@@ -1408,20 +1401,21 @@ function Invoke-AffectedSet {
 
     - It stops between checks, at the first that fails, and throws, naming it. A check runs its whole selection.
     - It skips a check whose inputs and configuration match a recorded pass, naming the pass, and runs only the items
-      of a selection that no pass covers. A check that builds runs on every run.
+      of a selection that no pass covers.
+    - A check that builds runs, though a pass covers it, where a check after it runs, since only the build establishes
+      the output that check reads. Where no check after it runs, its pass skips it.
     - It runs as one heavy run through Invoke-HeavyRun where a check runs, so it starts once the machine has room. A run
       that skips every check doesn't wait.
-    - A wide change leaves the checks that made it wide to the integration run, and says so. A check that runs in the
-      integration run is never run.
+    - A check that runs in CI is never run, and the run names it.
     - A map that can't be read, a select command that fails or prints something other than its JSON, and a
       configuration command that fails each stop the run, naming the command.
 
     Each check that passes is recorded, with each folder or selected item it ran, against the SHA-256 hash of its
     inputs and its configuration, read again once it passes, in the main working tree's .sandbox/gate/check-passes.txt,
     which every worktree reads. Runs append under a lock, and a pass is released after 14 days, when a run next writes
-    the file. A failure, a skip and a check a wide change left are never recorded.
+    the file. A failure, a skip and a check that runs in CI are never recorded.
 
-    It returns a line for each check: its name, its outcome, passed, skipped or left, and its selection.
+    It returns a line for each check: its name, its outcome, passed, skipped or left to CI, and its selection.
 
     .PARAMETER Path
     A folder of the repository; the current one unless given.
@@ -1442,19 +1436,17 @@ function Invoke-AffectedSet {
     )
 
     $set = Resolve-AffectedSet -Path $Path -Base $Base
-    $leftBy = [string[]] @($set.Wide | ForEach-Object Check)
-    # Each check's outcome, in the map's order.
+    # Each check's outcome, in the map's order, and what each check the machine runs needs: the passes that cover it,
+    # the items of its selection they leave, and whether it runs.
     $outcomes = [ordered]@{}
-    $runs = [System.Collections.Generic.List[object]]::new()
-
-    if ($set.Wide.Count -gt 0) {
-        Write-Host "The change is wide: $(@($set.Wide | ForEach-Object Reason) -join '; '). $($leftBy -join ', ') $(if ($leftBy.Count -eq 1) { 'is' } else { 'are' }) left to the integration run, so the change lands through an integration branch."
-    }
+    $plans = [System.Collections.Generic.List[object]]::new()
 
     foreach ($check in $set.Checks) {
         $name = $check.Unit.Name
+        $outcomes[$name] = $null
 
-        if ($check.Unit.Check.Runs -ceq 'integration' -or $leftBy -ccontains $name) {
+        if ($check.Unit.Check.Runs -ceq 'ci') {
+            Write-Host "$name runs in CI alone, so the nightly run and the candidate verify it."
             $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'left'; Selection = $check.Selection }
             continue
         }
@@ -1462,21 +1454,49 @@ function Invoke-AffectedSet {
         $covering = @(Get-CoveringPass -Check $check)
         $coveredItems = [string[]] @($covering | ForEach-Object { $_.Entry })
         $remaining = [string[]] @($check.Selection | Where-Object { $coveredItems -cnotcontains $_ })
+        $covered = $covering.Count -gt 0 -and ($check.Whole -or $coveredItems -ccontains '' -or $remaining.Count -eq 0)
+        $plans.Add([pscustomobject]@{ Check = $check; Covering = $covering; Remaining = $remaining; Runs = -not $covered; ForOutput = $false })
+    }
 
-        if ($covering.Count -gt 0 -and ($check.Whole -or $coveredItems -ccontains '' -or $remaining.Count -eq 0)) {
-            $named = @($covering | ForEach-Object { "$(if ($_.Entry) { "for $($_.Entry) " })on $($_.Pass.Commit.Substring(0, 12)) at $($_.Pass.Time.ToLocalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture))" }) -join ', '
-            Write-Host "$name skips: its inputs match the $(if ($covering.Count -eq 1) { 'pass' } else { 'passes' }) recorded $named."
+    # A check that builds runs its whole selection, though passes cover it, where a check after it runs, since only the
+    # build establishes the output that check reads.
+    $laterRuns = $false
+
+    for ($index = $plans.Count - 1; $index -ge 0; $index--) {
+        $plan = $plans[$index]
+
+        if ($plan.Check.Unit.Check.Builds -and $laterRuns -and $plan.Covering.Count -gt 0) {
+            $plan.Runs = $true
+            $plan.ForOutput = $true
+        }
+
+        $laterRuns = $laterRuns -or $plan.Runs
+    }
+
+    $runs = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($plan in $plans) {
+        $check = $plan.Check
+        $name = $check.Unit.Name
+        $covering = $plan.Covering
+        $named = @($covering | ForEach-Object { "$(if ($_.Entry) { "for $($_.Entry) " })on $($_.Pass.Commit.Substring(0, 12)) at $($_.Pass.Time.ToLocalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture))" }) -join ', '
+        $passNoun = if ($covering.Count -eq 1) { 'pass' } else { 'passes' }
+
+        if (-not $plan.Runs) {
+            Write-Host "$name skips: its inputs match the $passNoun recorded $named."
             $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'skipped'; Selection = $check.Selection }
             continue
         }
 
-        if ($covering.Count -gt 0) {
+        if ($plan.ForOutput) {
+            Write-Host "$name runs, though its inputs match the $passNoun recorded $named, since a check after it runs and reads what it builds."
+        }
+        elseif ($covering.Count -gt 0) {
             Write-Host "$name skips $(@($covering | ForEach-Object { $_.Entry }) -join ', '): $(if ($covering.Count -eq 1) { 'its inputs match the pass' } else { 'their inputs match the passes' }) recorded $(@($covering | ForEach-Object { "on $($_.Pass.Commit.Substring(0, 12))" }) -join ', ')."
         }
 
-        $outcomes[$name] = $null
         $run = [pscustomobject]@{ Check = $check; Selection = $null }
-        if (-not $check.Whole) { $run.Selection = $remaining }
+        if (-not $check.Whole) { $run.Selection = if ($plan.ForOutput) { $check.Selection } else { $plan.Remaining } }
         $runs.Add($run)
     }
 
@@ -1510,10 +1530,6 @@ function Invoke-AffectedSet {
                 }
 
                 $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'passed'; Selection = $run.Selection }
-
-                if ($definition.Builds) {
-                    continue
-                }
 
                 # The configuration is read again once the check passes, so a check that fetched what it ran on records it.
                 $configuration = [string[]] @(Get-CheckConfiguration -Root $set.Root -Shared @(Get-MapConfiguration -Root $set.Root -Map $set.Map) -Check $definition)

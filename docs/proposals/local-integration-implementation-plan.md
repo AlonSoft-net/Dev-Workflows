@@ -39,7 +39,7 @@ others, and the release waits for neither.
 
 ### 2. The check map tells the checks the machine can't run from expensive ones
 
-*Planned*
+*Done*
 
 - **Change** — In `modules/AffectedSet.psm1`:
   - A check runs `always`, where `reached`, or in `ci`. A `ci` check is never run on the machine, and
@@ -58,6 +58,12 @@ others, and the release waits for neither.
   - a change to a build's inputs runs the build.
 
   Each new case is first seen to fail by planting the defect it catches.
+- **Landed** — A map names `always`, `reached` or `ci`, and refuses `integration` and `limit`, naming the migration.
+  The affected set names each `ci` check the change reaches, and the run leaves it to CI. A build's pass is recorded,
+  and the build runs where a check after it runs. The documents this made false moved with it, ahead of step 6:
+  [Verification](../verification.md#checks-the-machine-cant-run)'s wide change, the README's two commands, and
+  [the affected set's design](affected-set-design.md). Each new case failed on its planted defect, and the module's
+  affected-set cases passed.
 
 ### 3. The landing command reads the record of passes
 

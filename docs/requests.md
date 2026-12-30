@@ -693,7 +693,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   change that reaches a limited check whole or past its limit, or reaches an integration check, is wide, and
   `Get-AffectedSet` names the check that made it so and why. A wide change runs its targeted checks, its probe and the
   fast gate where it's made, then lands on an integration branch, whose integration run is its broad run, as [A wide
-  change lands through an integration branch](verification.md#a-wide-change-lands-through-an-integration-branch)
+  change lands through an integration branch](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#a-wide-change-lands-through-an-integration-branch)
   sets out.
 
 ## 13. The rulesets command finds a ruleset its `-Apply` made holding

@@ -104,7 +104,6 @@ What each way of working verifies:
 | Development scenario | Required verification |
 | --- | --- |
 | Working alone | The change's [affected set](#the-affected-set), and the fast gate on every commit before it's pushed |
-| A [wide change](#a-wide-change-lands-through-an-integration-branch), working alone | Its targeted checks, its probe and the fast gate on its final state, then the integration run on the branch's tip |
 | An agent working on its own branch | The affected set of its changes |
 | An agent rebasing onto the integration branch | Again, each check whose inputs the rebase changed |
 | The integration branch | The combined result's affected set on the machine, and beside it the full gate on the branch's tip: [the integration run](#the-integration-run) |
@@ -127,9 +126,8 @@ A change is checked in four tiers, each with a budget.
 | [The full gate in CI](#the-full-gate-in-ci) | In CI, on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes and its
-[review](#reviewing-a-change) is done, unless the change is [wide](#a-wide-change-lands-through-an-integration-branch).
-The integration run belongs to [merging several agents' work](agents.md#landing-several-agents-work), and to a wide
-change.
+[review](#reviewing-a-change) is done. The integration run belongs to
+[merging several agents' work](agents.md#landing-several-agents-work).
 
 A tier that outgrows its budget is sped up, the longest step first, and never by leaving a check out, as
 [keeping the checks fast](#keeping-the-checks-fast) sets out.
@@ -178,19 +176,19 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
   inputs match a pass recorded on the machine. A project without a map computes its affected set its own way, and
   states how.
 
-#### A wide change lands through an integration branch
+#### Checks the machine can't run
 
-A change is wide where its affected set is too broad for one machine, as the project's check map decides: it reaches
-a check with a limit whole or past its limit, or a check that runs only in the integration run.
+A check the machine can run stays in the affected set wherever the change reaches it, however long it takes. Only a
+check the machine can't run is left to CI: one on a platform the machine lacks, or one that needs an emulator or a
+service it doesn't have.
 
-- **Where it's made, a wide change runs three things:** its targeted checks, the probe that proves its fix, and the
-  fast gate on its final state.
-- **It then lands as commits on an integration branch named for the work,** whose
-  [integration run](#the-integration-run) is its broad run. `dev` moves only once that run passes on the branch's tip.
-  - Other work keeps landing on `dev` meanwhile. Where `dev` moved, the branch is rebased onto it and pushed again,
-    and the run repeats.
-  - A failed run's fix goes on top of the branch, and the whole run repeats.
-  - Each commit on the branch builds on its own and holds a whole change.
+- **The check map names it as a check that runs in `ci`,** with the paths that reach it. `Get-AffectedSet` names each
+  such check the change reaches, and `Invoke-AffectedSet` never runs it, so the nightly run and the candidate verify
+  it.
+- **No project decision makes a check the machine can run a `ci` check,** whatever it costs. An exception to this
+  rule is a change to the approved policy.
+- **A failure that shows only in CI keeps the rules of [a failure](#a-failure):** it's explained, its diagnostics are
+  added, and it's reproduced locally and deterministically wherever it can be.
 
 ### The integration run
 
@@ -209,9 +207,6 @@ Once every agent's branch is on the integration branch, everything is built, tes
   integration run of its own before `dev` moves to it.
 - **When it fails:** the failure goes back to the agent whose change it reaches, reproduced in a
   [probe](#a-failure), and is never studied by running the run again.
-
-A session working alone has an integration run only for a
-[wide change](#a-wide-change-lands-through-an-integration-branch).
 
 ### The full gate in CI
 

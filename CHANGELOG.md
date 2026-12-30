@@ -6,6 +6,16 @@
 
 *Unreleased*
 
+### Breaking changes
+
+- **A check in the check map runs `always`, `reached` or `ci`,** as [Checks the machine can't
+  run](docs/verification.md#checks-the-machine-cant-run) sets out. A check whose `runs` is `ci` is one the affected set
+  leaves to CI. A map that names `integration` or a `limit` is refused, naming its migration. `Get-AffectedSet` returns
+  no `Wide` or `WideBy`, and a check no `Left`.
+  - **Migration** — in `.config/checks.json`, make each check whose `runs` is `integration` `ci` where the machine can't
+    run it, and `always` or `reached` where it can, and remove each `limit`. Read a check the set leaves to CI from its
+    `Runs`, `ci`, rather than from `Left`.
+
 ### Changed behavior
 
 - **A version opens in a commit of its own where the maintainer asks for it to open before the change that needs it,**
@@ -14,6 +24,10 @@
 - **A producer whose own gate holds a test of each way its consumers use it releases its candidate on that gate,**
   without its consumers' pre-tests, as [Pre-testing it](docs/development-cycle.md#5-pre-testing-it) sets out. A defect a
   consumer meets after the release becomes such a test in the fix that answers it.
+- **A check that builds has its pass recorded like any other,** as [The record of
+  passes](docs/proposals/affected-set-design.md#the-record-of-passes) sets out. Where no check after it runs, its pass
+  skips it. Where one does, it runs, though a pass covers it, since only the build establishes the output that check
+  reads.
 
 ## `1.0.0-rc.10`
 
@@ -538,7 +552,7 @@ and a decision record whose every entry says whether it holds, as
 - **A wide change lands through an integration branch:** one that reaches a check past its limit, or a check only the
   integration run can run, runs its targeted checks, its probe and the fast gate where it's made, and its integration
   run is its broad run, as
-  [A wide change lands through an integration branch](docs/verification.md#a-wide-change-lands-through-an-integration-branch)
+  [A wide change lands through an integration branch](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#a-wide-change-lands-through-an-integration-branch)
   sets out. Answers request 14.
 
 ### Changed behavior

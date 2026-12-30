@@ -5427,22 +5427,23 @@ jobs:
         if (-not $logText.Contains("with $manifest and Dev-Workflows")) { "the visible run didn't import the release's manifest: $logText" }
     }
 
-    'a check map that''s malformed, names a property it doesn''t take or a script the repository doesn''t hold is refused where it''s read, naming what''s wrong' = {
+    'a check map that''s malformed, names a property it doesn''t take or a script the repository doesn''t hold is refused where it''s read, naming what''s wrong, and one that names integration or limit names its migration' = {
         $path = New-AffectedRepository -Name 'refused' -Map "{ `"checks`": [$(Get-AffectedCheck -Name A -Runs always)] }"
         $refusals = [ordered]@{
             '{ "checks": ['                                                                       = "The check map .config/checks.json isn't JSON:"
             '{ "checks": [], "more": 1 }'                                                         = 'The check map .config/checks.json names the property more, which a check map doesn''t take.'
             '{ "checks": [] }'                                                                    = 'The check map .config/checks.json lists no checks.'
             '{ "noCheck": "docs/**", "checks": [{ "name": "A", "runs": "always", "script": "check.ps1" }] }' = "The check map .config/checks.json's noCheck isn't a list of strings, none of them empty."
-            '{ "checks": [{ "name": "A", "runs": "often", "script": "check.ps1" }] }'            = "The check map .config/checks.json's check A runs 'often', where a check runs always, reached or integration."
+            '{ "checks": [{ "name": "A", "runs": "often", "script": "check.ps1" }] }'            = "The check map .config/checks.json's check A runs 'often', where a check runs always, reached or ci."
             '{ "checks": [{ "name": "A", "runs": "always", "script": "check.ps1", "select": { "script": "check.ps1" } }] }' = "The check map .config/checks.json's check A names the property select, which a check that runs always doesn't take."
-            '{ "checks": [{ "name": "A", "runs": "integration", "paths": ["x/**"], "script": "check.ps1" }] }' = "The check map .config/checks.json's check A names the property script, which a check that runs integration doesn't take."
+            '{ "checks": [{ "name": "A", "runs": "ci", "paths": ["x/**"], "script": "check.ps1" }] }' = "The check map .config/checks.json's check A names the property script, which a check that runs ci doesn't take."
+            '{ "checks": [{ "name": "A", "runs": "integration", "paths": ["x/**"] }] }' = "The check map .config/checks.json's check A runs 'integration', which a check no longer runs: a check the machine can't run runs 'ci', and one it can, however long it takes, runs always or reached."
             '{ "checks": [{ "name": "A", "runs": "always", "script": "missing.ps1" }] }'          = "The check map .config/checks.json's check A names missing.ps1, which doesn't exist."
             '{ "checks": [{ "name": "A", "runs": "always", "script": "../check.ps1" }] }'         = "The check map .config/checks.json's check A names ../check.ps1, which isn't a PowerShell script's path inside the repository."
             '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "select": { "script": "missing.ps1" } }] }' = "The check map .config/checks.json's check A's select command names missing.ps1, which doesn't exist."
             '{ "checks": [{ "name": "A", "runs": "always", "script": "check.ps1" }, { "name": "A", "runs": "always", "script": "check.ps1" }] }' = 'The check map .config/checks.json names the check A twice.'
             '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "narrow": [{ "from": "src/**", "to": "x" }] }] }' = "The check map .config/checks.json's check A narrows, and names no projects to narrow."
-            '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "limit": 0 }] }' = "The check map .config/checks.json's check A's limit isn't a whole number above 0."
+            '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "limit": 3 }] }' = "The check map .config/checks.json's check A names limit, which a check no longer takes: a check the machine can run runs wherever the change reaches it, whatever it costs. Remove limit, and make a check the machine can't run one that runs 'ci'."
             '{ "checks": [{ "name": "A", "runs": "always", "script": "check.ps1", "arguments": { "Selection": "x" } }] }' = "The check map .config/checks.json's check A gives the argument Selection, which isn't a parameter's name the map can give"
             '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "projects": "tests/*/*.csproj" }] }' = "The check map .config/checks.json's check A names the projects tests/*/*.csproj, and no project file the repository holds matches them."
         }
@@ -5491,9 +5492,9 @@ jobs:
         if ($refused -cne "$clone has no remote, so the change has no default base. Give -Base.") { "a repository without a remote was refused as: $refused" }
     }
 
-    'a path reaches a check through everyCheck, the check''s paths or a .NET project''s references, and a path no check places reaches every check, unless noCheck names it' = {
+    'a path reaches a check through everyCheck, the check''s paths or a .NET project''s references, a path no check places reaches every check, unless noCheck names it, and a check that runs in CI is named where it''s reached' = {
         $project = { param([string[]] $Reference) '<Project><ItemGroup>' + (@($Reference | ForEach-Object { '<ProjectReference Include="{0}" />' -f $_ }) -join '') + '</ItemGroup></Project>' }
-        $map = "{ `"everyCheck`": [`"global.json`"], `"noCheck`": [`"docs/**`"], `"checks`": [$(Get-AffectedCheck -Name Always -Runs always -More '"paths": ["src/**"]'), $(Get-AffectedCheck -Name Web -Runs reached -More '"paths": ["web/**", "**/*.css"]'), $(Get-AffectedCheck -Name Tests -Runs reached -More '"projects": "tests/*/*.csproj"'), { `"name`": `"Linux`", `"runs`": `"integration`", `"paths`": [`"linux/**`"] }] }"
+        $map = "{ `"everyCheck`": [`"global.json`"], `"noCheck`": [`"docs/**`"], `"checks`": [$(Get-AffectedCheck -Name Always -Runs always -More '"paths": ["src/**"]'), $(Get-AffectedCheck -Name Web -Runs reached -More '"paths": ["web/**", "**/*.css"]'), $(Get-AffectedCheck -Name Tests -Runs reached -More '"projects": "tests/*/*.csproj"'), { `"name`": `"Linux`", `"runs`": `"ci`", `"paths`": [`"linux/**`"] }] }"
         $files = [ordered]@{
             'global.json' = '{}'; 'notes.txt' = 'notes'; 'docs/guide.md' = 'guide'; 'web/site.js' = 'site'; 'src/Lib/Lib.csproj' = (& $project); 'src/Lib/Code.cs' = 'lib'
             'src/App/App.csproj' = (& $project '..\Lib\Lib.csproj'); 'src/App/Code.cs' = 'app'; 'src/App/Theme.css' = 'theme'; 'src/Other/Other.csproj' = (& $project); 'src/Other/Code.cs' = 'other'
@@ -5525,10 +5526,11 @@ jobs:
         Set-AffectedFile -Path $path -File @{ 'notes.txt' = 'changed' }
         $set = Get-AffectedSet -Path $path -Base HEAD
         $tests = $set.Checks | Where-Object Name -ceq 'Tests: App.Tests'
-        if (-not $set.Wide -or (@($set.WideBy | ForEach-Object Check) -join ',') -cne 'Linux' -or $set.WideBy[0].Reason -cne 'it reaches Linux, which runs in the integration run') { "a change that reaches the integration check read as wide $($set.Wide): $($set.WideBy | ConvertTo-Json -Compress)" }
-        if ($tests.Project -cne 'tests/App.Tests/App.Tests.csproj' -or $tests.Script -cne 'check.ps1' -or $tests.Arguments['Name'] -cne 'Tests' -or ($tests.Paths -join ',') -cne 'notes.txt' -or $tests.Left -or -not ($set.Checks | Where-Object Name -ceq 'Linux').Left) { "the checks read as $($set.Checks | ConvertTo-Json -Compress -Depth 4)" }
+        $linux = $set.Checks | Where-Object Name -ceq 'Linux'
+        if ((@($set.PSObject.Properties.Name) -join ',') -cne 'Base,MergeBase,Paths,Checks') { "the set gave $(@($set.PSObject.Properties.Name) -join ', ')" }
+        if ($tests.Project -cne 'tests/App.Tests/App.Tests.csproj' -or $tests.Script -cne 'check.ps1' -or $tests.Arguments['Name'] -cne 'Tests' -or ($tests.Paths -join ',') -cne 'notes.txt' -or $tests.Runs -cne 'reached' -or $linux.Runs -cne 'ci' -or $linux.Script -or ($linux.Paths -join ',') -cne 'notes.txt') { "the checks read as $($set.Checks | ConvertTo-Json -Compress -Depth 4)" }
         $json = Get-AffectedSet -Path $path -Base HEAD -Json | ConvertFrom-Json -AsHashtable
-        if ($json['Wide'] -ne $true -or @($json['Checks']).Count -ne 5 -or $json['Checks'][2]['Project'] -cne 'tests/App.Tests/App.Tests.csproj') { "-Json printed $($json | ConvertTo-Json -Compress -Depth 5)" }
+        if (@($json['Checks']).Count -ne 5 -or $json['Checks'][2]['Project'] -cne 'tests/App.Tests/App.Tests.csproj' -or $json['Checks'][4]['Runs'] -cne 'ci') { "-Json printed $($json | ConvertTo-Json -Compress -Depth 5)" }
     }
 
     'a narrowing rule reaches the folders a path''s name and the names that use it give, inside each project the path reaches, and a path it can''t place reaches the project whole' = {
@@ -5572,7 +5574,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
 $answer = Join-Path $sandbox 'answer.txt'
 if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } else { throw 'the command broke' }
 '@
-        $map = "{ `"noCheck`": [`"docs/**`"], `"checks`": [$(Get-AffectedCheck -Name Browser -Runs reached -More '"select": { "script": "select.ps1" }, "limit": 3')] }"
+        $map = "{ `"noCheck`": [`"docs/**`"], `"checks`": [$(Get-AffectedCheck -Name Browser -Runs reached -More '"select": { "script": "select.ps1" }')] }"
         $path = New-AffectedRepository -Name 'select' -Map $map -File @{ 'select.ps1' = $select; 'src/a.css' = 'a'; 'docs/guide.md' = 'guide' }
         $answer = Join-Path $path '.sandbox' 'answer.txt'
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $answer)
@@ -5592,9 +5594,6 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             if ([System.IO.File]::ReadAllText((Join-Path $path '.sandbox' 'given.txt')) -cne 'src/a.css') { "the command was given $([System.IO.File]::ReadAllText((Join-Path $path '.sandbox' 'given.txt')))" }
         }
 
-        if (-not $set.Wide -or $set.WideBy[0].Reason -cne "it reaches 14 of Browser's, past its limit of 3") { "a selection past the limit read as wide $($set.Wide): $($set.WideBy | ConvertTo-Json -Compress)" }
-        [System.IO.File]::WriteAllText($answer, '{ "selection": [], "whole": true, "count": 0 }')
-        if ((Get-AffectedSet -Path $path -Base HEAD).WideBy[0].Reason -cne 'it reaches Browser whole, which has a limit of 3') { 'a check with a limit reached whole wasn''t wide' }
 
         $refusals = [ordered]@{
             'not JSON'                                                                          = "The check Browser's select command select.ps1 printed something other than its JSON, the selection, whole, the count and the inputs where it gives them: not JSON"
@@ -5819,14 +5818,14 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (($paths -join '|') -cne '.config/checks.json|.config/checks.json') { "the map's change reached through $($paths -join ' | ')" }
     }
 
-    'the affected set runs its checks in the map''s order, stops at the first that fails, naming it, and runs as a heavy run only where a check runs' = {
+    'the affected set runs its checks in the map''s order, stops at the first that fails, naming it, runs a check reached whole whatever it costs, names a check that runs in CI and never runs it, and runs as a heavy run only where a check runs' = {
         # The case runs outside the heavy run a session may have started the suite in, so its runs read the room.
         $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
         $env:DEV_WORKFLOWS_HEAVY_RUN = $null
 
         try {
-            $map = "{ `"configuration`": [`"'configured'`"], `"checks`": [$(Get-AffectedCheck -Name First -Runs always -More '"paths": ["**"]'), $(Get-AffectedCheck -Name Second -Runs reached -More '"paths": ["second/**"]'), $(Get-AffectedCheck -Name Third -Runs reached -More '"paths": ["third/**"], "builds": true'), $(Get-AffectedCheck -Name Limited -Runs reached -More '"paths": ["limited/**"], "limit": 1')] }"
-            $path = New-AffectedRepository -Name 'run' -Map $map -File @{ 'second/a.txt' = 'a'; 'third/a.txt' = 'a'; 'limited/a.txt' = 'a' }
+            $map = "{ `"configuration`": [`"'configured'`"], `"checks`": [$(Get-AffectedCheck -Name First -Runs always -More '"paths": ["**"]'), $(Get-AffectedCheck -Name Second -Runs reached -More '"paths": ["second/**"]'), $(Get-AffectedCheck -Name Third -Runs reached -More '"paths": ["third/**"], "builds": true'), $(Get-AffectedCheck -Name Expensive -Runs reached -More '"paths": ["expensive/**"]'), { `"name`": `"Linux`", `"runs`": `"ci`", `"paths`": [`"expensive/**`"] }] }"
+            $path = New-AffectedRepository -Name 'run' -Map $map -File @{ 'second/a.txt' = 'a'; 'third/a.txt' = 'a'; 'expensive/a.txt' = 'a' }
             Set-AffectedFile -Path $path -File @{ 'second/a.txt' = 'changed'; 'third/a.txt' = 'changed'; '.sandbox/fail-Second' = '' }
             $refused = try { $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
             $ran = @(Read-AffectedRun -Path $path)
@@ -5843,26 +5842,77 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             if ((@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second passed, Third passed') { "the run's outcomes read $($outcomes | ConvertTo-Json -Compress)" }
             if ($roomReads.Count -eq $readsBefore) { 'the run that ran checks read no room on the machine' }
 
-            # A second run skips each check its record covers, and runs the one that builds.
+            # A second run skips each check its record covers, the one that builds among them, since no check after it
+            # runs, and reads no room on the machine.
+            $readsBefore = $roomReads.Count
             $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
             $ran = @(Read-AffectedRun -Path $path)
-            if (($ran -join ' | ') -cne 'Third||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second skipped, Third passed') { "the second run ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+            if (($ran -join ' | ') -cne '' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second skipped, Third skipped') { "the second run ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
             if (-not ($said | Where-Object { "$_" -like 'First skips: its inputs match the pass recorded on *' })) { "the second run didn't name the pass it counted: $($said -join ' | ')" }
+            if (-not ($said | Where-Object { "$_" -ceq 'No check runs, so the run doesn''t wait for room.' }) -or $roomReads.Count -ne $readsBefore) { "the run that skipped every check read the machine: $($said -join ' | ')" }
 
-            # A wide change leaves the check that made it wide to the integration run, and says so; a run that skips every
-            # check reads no room on the machine.
-            Set-AffectedFile -Path $path -File @{ 'third/a.txt' = 'a'; 'limited/a.txt' = 'changed' }
+            # A check reached whole runs, however much it reaches, and a check that runs in CI is named and never run.
+            Set-AffectedFile -Path $path -File @{ 'third/a.txt' = 'a'; 'expensive/a.txt' = 'changed' }
             $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
             $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
-            Set-AffectedFile -Path $path -File @{ 'limited/a.txt' = 'changed again' }
+            Set-AffectedFile -Path $path -File @{ 'expensive/a.txt' = 'changed again' }
             $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
             $ran = @(Read-AffectedRun -Path $path)
-            if (($ran -join ' | ') -cne 'First||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Limited left') { "the wide change ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
-            if (-not ($said | Where-Object { "$_" -ceq 'The change is wide: it reaches Limited whole, which has a limit of 1. Limited is left to the integration run, so the change lands through an integration branch.' })) { "the wide change wasn't said: $($said -join ' | ')" }
-            $readsBefore = $roomReads.Count
-            $null = Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null
-            if (-not ($said | Where-Object { "$_" -ceq 'No check runs, so the run doesn''t wait for room.' }) -or $roomReads.Count -ne $readsBefore) { "the run that skipped every check read the machine: $($said -join ' | ')" }
-            if ((Get-Content -LiteralPath (Join-Path $path '.sandbox' 'gate' 'check-passes.txt') | Where-Object { $_.Split("`t")[1] -cin 'Limited', 'Third' })) { 'a check that builds, or one a wide change left, was recorded' }
+            if (($ran -join ' | ') -cne 'First|| | Expensive||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Expensive passed, Linux left') { "the change that reaches the expensive check ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+            if (-not ($said | Where-Object { "$_" -ceq 'Linux runs in CI alone, so the nightly run and the candidate verify it.' })) { "the check that runs in CI wasn't named: $($said -join ' | ')" }
+            if ((Get-Content -LiteralPath (Join-Path $path '.sandbox' 'gate' 'check-passes.txt') | Where-Object { $_.Split("`t")[1] -ceq 'Linux' })) { 'a check that runs in CI was recorded' }
+        }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
+    }
+
+    'a check that builds has its pass recorded, is skipped with the checks after it where passes cover them all, and runs where a check after it runs or its own inputs change' = {
+        # The build writes its output where git ignores it, and the tests fail where that output is missing.
+        $build = @'
+param([Parameter(Mandatory)] [string] $Name)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path (Join-Path $sandbox 'out')
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name`n")
+[System.IO.File]::WriteAllText((Join-Path $sandbox 'out' 'built.txt'), 'built')
+'@
+        $tests = @'
+param([Parameter(Mandatory)] [string] $Name)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name`n")
+if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'out' 'built.txt'))) { throw 'the build output is missing' }
+'@
+        $map = '{ "checks": [{ "name": "Build", "runs": "reached", "builds": true, "paths": ["src/**"], "script": "build.ps1", "arguments": { "Name": "Build" } }, { "name": "Tests", "runs": "reached", "paths": ["tests/**"], "script": "tests.ps1", "arguments": { "Name": "Tests" } }] }'
+        $path = New-AffectedRepository -Name 'builds' -Map $map -File @{ 'build.ps1' = $build; 'tests.ps1' = $tests; 'src/a.txt' = 'a'; 'tests/a.txt' = 'a' }
+        $record = Join-Path $path '.sandbox' 'gate' 'check-passes.txt'
+        $run = {
+            $outcomes = try { @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ' } catch { "refused: $($_.Exception.Message)" }
+            [pscustomobject]@{ Ran = @(Read-AffectedRun -Path $path) -join ' | '; Outcomes = $outcomes; Said = @($said | ForEach-Object { "$_" }) }
+        }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            # The build and the check after it pass, and both are recorded.
+            Set-AffectedFile -Path $path -File @{ 'src/a.txt' = 'changed'; 'tests/a.txt' = 'changed' }
+            $first = & $run
+            $recorded = @(Get-Content -LiteralPath $record -ErrorAction Ignore | ForEach-Object { $_.Split("`t")[1] }) -join ','
+            if ($first.Ran -cne 'Build | Tests' -or $first.Outcomes -cne 'Build passed, Tests passed' -or $recorded -cne 'Build,Tests') { "the first run ran '$($first.Ran)', as $($first.Outcomes), and recorded '$recorded'" }
+
+            # With nothing changed, the passes cover the build and the check after it, and nothing runs.
+            $again = & $run
+            if ($again.Ran -cne '' -or $again.Outcomes -cne 'Build skipped, Tests skipped') { "the run with nothing changed ran '$($again.Ran)', as $($again.Outcomes)" }
+
+            # Where the check after it has to run, the build runs though its pass covers it, so its output is there again.
+            Remove-Item -LiteralPath (Join-Path $path '.sandbox' 'out') -Recurse
+            Set-AffectedFile -Path $path -File @{ 'tests/a.txt' = 'changed again' }
+            $output = & $run
+            if ($output.Ran -cne 'Build | Tests' -or $output.Outcomes -cne 'Build passed, Tests passed') { "the run whose tests changed, with the build's output gone, ran '$($output.Ran)', as $($output.Outcomes)" }
+            if (-not ($output.Said | Where-Object { $_ -like 'Build runs, though its inputs match the pass recorded on *, since a check after it runs and reads what it builds.' })) { "the build that ran for its output wasn't named: $($output.Said -join ' | ')" }
+
+            # A change to the build's inputs runs the build, and the check after it, whose inputs it didn't change, skips.
+            Set-AffectedFile -Path $path -File @{ 'src/a.txt' = 'changed again' }
+            $inputs = & $run
+            if ($inputs.Ran -cne 'Build' -or $inputs.Outcomes -cne 'Build passed, Tests skipped') { "the run whose build inputs changed ran '$($inputs.Ran)', as $($inputs.Outcomes)" }
         }
         finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
     }
