@@ -25,6 +25,73 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Each project gives its name, and `Get-ProjectSession` finds its sessions by it
+
+*December 30, 2026 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+
+- **Decision:** every project's root `dev-workflows.json` gives `name`, the name the project goes by, from
+  `1.0.0-rc.12`, and the install command refuses that release or a later one in a project that gives none.
+  `Get-ProjectSession` lists the machine's running sessions from Claude Code's session records, each with the project
+  its main working tree names and its address. A session sends another project's session a message at the address it
+  gives, and reads a sender's project through it. `1.0.0-rc.12` carries it with the cleanup rule.
+- **Why:** a session's display name is one its user gave it or one Claude Code derived, so it can name another
+  project, and messages sent by a display name reached the wrong project's session more than once. The session
+  records hold each session's folder and address, so a project's name in its own file tells which project's session
+  each address belongs to.
+- **Alternatives:** the name optional, defaulting to the repository's name, which leaves two ways to name a project;
+  the name alone, checked by hand against the records; `1.0.0-rc.12` released without it, and the name in
+  `1.0.0-rc.13`.
+- **Applies to:** [The project sessions design](proposals/project-sessions-design.md)
+
+## `Get-ProjectSession` names only the projects its release reads, and finds an unnamed one by its folder
+
+*December 30, 2026 · Decided by the session, on the review of the maintainer's design · Accepted · In force*
+
+- **Decision:**
+  - `Get-ProjectSession` lists the sessions of a project that follows a later release than its own without the
+    project's name, as the work watchdog leaves such a project to that release's watchdogs.
+  - `-Folder` finds the sessions of the project any folder is in, by its main working tree, whether the project gives
+    a name or not. A session finds a project listed without a name by it, and reads such a sender's project by its
+    folder.
+  - A session runs `Get-ProjectSession` from the checkout the machine rules were installed from.
+  - A record whose session ended, or that's gone by the time it's read, is passed over before its other fields are
+    read. A running session's record that gives no folder or address stops the command, as one it can't read does.
+- **Why:**
+  - A later release's setting in one project's file would otherwise stop every listing on the machine, for every
+    project.
+  - Until each project takes `1.0.0-rc.12`, most give no name, and a session whose release predates the command
+    couldn't follow the rule that's installed for every session.
+  - The records are Claude Code's own format, which the work watchdog turned down reading. Here they're the only
+    source of a session's address, so the command depends on them and stops where one changes, which shows at once,
+    while an ended session's record can't misdirect a message.
+- **Alternatives:**
+  - reading only `name` from another project's file, which adds a second parser beside the one that refuses an
+    unknown setting;
+  - listing a project without its name wherever its file is refused, which hides a file that its own release refuses
+    too;
+  - matching the last part of a folder's path, which two clones share;
+  - passing over a running session's record that lacks a field, which turns a change to the format into a list
+    that's silently empty.
+- **Applies to:** [The project sessions design](proposals/project-sessions-design.md)
+
+## Dev-Workflows gives its own name once no earlier work watchdog reads its file
+
+*December 30, 2026 · Decided by the session, on the review of the maintainer's design · Accepted · In force*
+
+- **Decision:** Dev-Workflows' own `dev-workflows.json` gives a setting a release adds once no project on the machine
+  follows an earlier release whose work watchdog reads the file, as the install's pin records show. For `name`, that's
+  once every project that follows a release from `1.0.0-rc.7` to `1.0.0-rc.11` takes `1.0.0-rc.12` or a later one.
+  Until then, its sessions are found by its folder.
+- **Why:** each work watchdog from `1.0.0-rc.7` on reads the file of every project whose session runs one, and leaves
+  only a project whose release record names a later release. Dev-Workflows follows its own working tree, so it has no
+  such record, and the watchdogs of `1.0.0-rc.7` to `1.0.0-rc.11` refuse `name`, which each of their sessions would
+  report as a stall.
+- **Alternatives:**
+  - giving it once the automation sync installs `1.0.0-rc.12`, which every earlier watchdog would report;
+  - a release record in Dev-Workflows' own `.claude`, which no install wrote, and which every version it opens would
+    have to move.
+- **Applies to:** [The project sessions design](proposals/project-sessions-design.md#a-projects-name)
+
 ## `Invoke-GitCommand` reads the repository of the folder it's given
 
 *December 30, 2026 · Decided by the session, on a review finding · Accepted · In force*
@@ -5903,6 +5970,9 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Agents and the machine
 
+- [Each project gives its name, and `Get-ProjectSession` finds its sessions by it](#each-project-gives-its-name-and-get-projectsession-finds-its-sessions-by-it)
+- [`Get-ProjectSession` names only the projects its release reads, and finds an unnamed one by its folder](#get-projectsession-names-only-the-projects-its-release-reads-and-finds-an-unnamed-one-by-its-folder)
+- [Dev-Workflows gives its own name once no earlier work watchdog reads its file](#dev-workflows-gives-its-own-name-once-no-earlier-work-watchdog-reads-its-file)
 - [`Invoke-GitCommand` reads the repository of the folder it's given](#invoke-gitcommand-reads-the-repository-of-the-folder-its-given)
 - [One session builds a feature by default, and an agent takes only a part that repays it](#one-session-builds-a-feature-by-default-and-an-agent-takes-only-a-part-that-repays-it)
 - [A heavy run starts with 4 GB of memory available where a quarter is more](#a-heavy-run-starts-with-4-gb-of-memory-available-where-a-quarter-is-more)
