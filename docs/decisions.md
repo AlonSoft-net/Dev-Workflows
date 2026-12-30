@@ -25,6 +25,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Another part's script cases move into runspaces only where paired runs show the saving
+
+*December 30, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+
+- **Decision:** the Build part's cases run the gate, `Invoke-AffectedSet` and each part's list of cases in a runspace
+  of their own, as step 8 built them, and every other part's script cases keep their own PowerShells. A part's cases
+  move into runspaces only where paired runs show the saving.
+- **Why:** each of those cases sets its own environment, working folder and exit code, which a runspace shares with
+  its process. The 11 seconds of the gate the move would save at six shares at once is an estimate no paired run
+  measured.
+- **Alternatives:** every part's script cases in runspaces at once.
+- **Applies to:** [Step 8 of the plan](proposals/local-integration-implementation-plan.md#8-dev-workflows-own-gate-is-measured-and-sped-up-where-its-slowest)
+- **Supersedes:** [The gate's own cases run the gate in runspaces, and the other parts' cases keep their PowerShells](#the-gates-own-cases-run-the-gate-in-runspaces-and-the-other-parts-cases-keep-their-powershells)
+
 ## A record replaced while another process holds it open is moved again for a few seconds
 
 *December 30, 2026 · Decided by Dev-Workflows' session, for item 80 · Accepted · In force*
@@ -43,7 +57,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 ## The gate's own cases run the gate in runspaces, and the other parts' cases keep their PowerShells
 
 *December 30, 2026 · Decided by Dev-Workflows' session, on the maintainer's decision that the tests' script cases run
-in a runspace of their own · Accepted · In force*
+in a runspace of their own · Accepted · Superseded on December 30, 2026, by
+[Another part's script cases move into runspaces only where paired runs show the saving](#another-parts-script-cases-move-into-runspaces-only-where-paired-runs-show-the-saving)*
 
 - **Decision:** the Build part's cases run the gate, `Invoke-AffectedSet` and each part's list of cases in a runspace
   of their own in the case's process, at the case's location. The runspace captures the console's output and error
@@ -5978,7 +5993,7 @@ in a runspace of their own · Accepted · In force*
 
 ### CI and verification
 
-- [The gate's own cases run the gate in runspaces, and the other parts' cases keep their PowerShells](#the-gates-own-cases-run-the-gate-in-runspaces-and-the-other-parts-cases-keep-their-powershells)
+- [Another part's script cases move into runspaces only where paired runs show the saving](#another-parts-script-cases-move-into-runspaces-only-where-paired-runs-show-the-saving)
 - [A check's pass is recorded only where its tree didn't change while it ran](#a-checks-pass-is-recorded-only-where-its-tree-didnt-change-while-it-ran)
 - [Every commit builds, and a change's tip passes its affected set before `dev` moves to it](#every-commit-builds-and-a-changes-tip-passes-its-affected-set-before-dev-moves-to-it)
 - [Every run that checks a commit runs every job, and `actions/schedule-plan` replaces `actions/reach`](#every-run-that-checks-a-commit-runs-every-job-and-actionsschedule-plan-replaces-actionsreach)
