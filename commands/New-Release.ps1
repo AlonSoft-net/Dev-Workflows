@@ -217,7 +217,7 @@ try {
     }
 
     $gateWorkflow = $inputs['gate-workflow']
-    $changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inputs['changelog'] } else { 'CHANGELOG.md' }
+    $changelog = 'CHANGELOG.md'
     $packagesArtifact = if ($inputs.Contains('packages-artifact')) { $inputs['packages-artifact'] } else { '' }
 
     $run = Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $Commit -Branch $pointerBranch

@@ -35,9 +35,6 @@ The file name of the project's full-gate workflow, such as full.yml.
 .PARAMETER VersionCommand
 PowerShell that prints the product version the checked-out commit declares.
 
-.PARAMETER Changelog
-The changelog's path in the repository.
-
 .PARAMETER PackagesArtifact
 The name of the artifact the full-gate run keeps the packages it built in; empty for a project that publishes none.
 
@@ -62,7 +59,6 @@ param(
     [Parameter(Mandatory)] [string] $Tag,
     [Parameter(Mandatory)] [string] $GateWorkflow,
     [Parameter(Mandatory)] [string] $VersionCommand,
-    [string] $Changelog = 'CHANGELOG.md',
     [string] $PackagesArtifact = '',
     [string] $RegistryCredentials = '',
     [string] $GitHubToken = '',
@@ -199,8 +195,8 @@ $declared = (Invoke-ProjectCommand -Name 'The version command' -Command $Version
 $versionDetail = if ($declared -ceq $tagVersion) { "$Tag names $declared, the version $commit declares" } else { "$Tag names $tagVersion, and $commit declares $declared" }
 $results.Add((New-CheckResult -Check 'Version' -Holds ($declared -ceq $tagVersion) -Detail $versionDetail))
 
-$entry = Get-ChangelogEntry -Path $Changelog -Version $tagVersion
-$changelogDetail = if (-not $entry.Found) { "$Changelog doesn't hold an entry for $tagVersion" } elseif (-not $entry.Dated) { "The entry for $tagVersion isn't dated: $($entry.Line)" } else { "The entry for $tagVersion is dated: $($entry.Line)" }
+$entry = Get-ChangelogEntry -Path 'CHANGELOG.md' -Version $tagVersion
+$changelogDetail = if (-not $entry.Found) { "CHANGELOG.md doesn't hold an entry for $tagVersion" } elseif (-not $entry.Dated) { "The entry for $tagVersion isn't dated: $($entry.Line)" } else { "The entry for $tagVersion is dated: $($entry.Line)" }
 $results.Add((New-CheckResult -Check 'Changelog' -Holds ($entry.Found -and $entry.Dated) -Detail $changelogDetail))
 
 if (-not $PackagesArtifact) {

@@ -4863,7 +4863,7 @@ jobs:
 
       - name: Attach the packages
         with:
-          changelog: elsewhere.md
+          directory: elsewhere
 '@)
         $inputs = Get-ReleaseCheckInput -Path $workflow
 
@@ -4871,7 +4871,7 @@ jobs:
         elseif ($inputs['gate-workflow'] -cne 'full.yml') { "the gate workflow read as '$($inputs['gate-workflow'])'" }
         elseif ($inputs['packages-artifact'] -cne 'packages') { "a quoted scalar read as '$($inputs['packages-artifact'])'" }
         elseif ($inputs['version-command'] -cne "`$properties = [xml](Get-Content Directory.Build.props -Raw)`n`nif (`$properties) { 'x' }") { "the block scalar read as '$($inputs['version-command'])'" }
-        elseif ($inputs.Contains('changelog')) { 'a later step''s setting was read as the release check''s' }
+        elseif ($inputs.Contains('directory')) { 'a later step''s setting was read as the release check''s' }
 
         $own = Join-Path $scratch 'own.yml'
         [System.IO.File]::WriteAllText($own, "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          version-command: (Get-Content VERSION -Raw).Trim()`n")

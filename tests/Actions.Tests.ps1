@@ -3055,7 +3055,7 @@ $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBou
         $actionPath = Join-Path $scratch 'release-check-step'
         $null = New-Item -ItemType Directory -Path $actionPath
         [System.IO.File]::WriteAllText((Join-Path $actionPath 'Test-Release.ps1'), @'
-param([string] $Repository, [string] $Tag, [string] $GateWorkflow, [string] $VersionCommand, [string] $Changelog, [string] $PackagesArtifact, [string] $RegistryCredentials, [string] $GitHubToken)
+param([string] $Repository, [string] $Tag, [string] $GateWorkflow, [string] $VersionCommand, [string] $PackagesArtifact, [string] $RegistryCredentials, [string] $GitHubToken)
 $given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBoundParameters[$_] -replace "`r?`n", '\n')" })
 $held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
 "given: $($given -join ', '); environment: $(if ($held) { $held -join ', ' } else { 'none' })"
@@ -3078,8 +3078,8 @@ $held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { [Environment]::Get
         $inputs = @{ 'gate-workflow' = 'ci.yml'; 'version-command' = '(Get-Content VERSION -Raw).Trim()'; 'packages-artifact' = 'packages'; token = 'gh-token' }
         $credentials = "https://packages.example.org/v3/index.json key-a`nhttps://npm.example.org/ npm-secret"
         $expected = [ordered]@{
-            'without registry credentials' = @((& $run $inputs), 'given: Changelog=CHANGELOG.md, GateWorkflow=ci.yml, GitHubToken=gh-token, PackagesArtifact=packages, RegistryCredentials=, Repository=sample-org/sample, Tag=v1.2.0, VersionCommand=(Get-Content VERSION -Raw).Trim(); environment: GH_TOKEN')
-            'with registry credentials'    = @((& $run ($inputs + @{ 'registry-credentials' = $credentials; changelog = 'docs/CHANGELOG.md' })), 'given: Changelog=docs/CHANGELOG.md, GateWorkflow=ci.yml, GitHubToken=gh-token, PackagesArtifact=packages, RegistryCredentials=https://packages.example.org/v3/index.json key-a\nhttps://npm.example.org/ npm-secret, Repository=sample-org/sample, Tag=v1.2.0, VersionCommand=(Get-Content VERSION -Raw).Trim(); environment: GH_TOKEN')
+            'without registry credentials' = @((& $run $inputs), 'given: GateWorkflow=ci.yml, GitHubToken=gh-token, PackagesArtifact=packages, RegistryCredentials=, Repository=sample-org/sample, Tag=v1.2.0, VersionCommand=(Get-Content VERSION -Raw).Trim(); environment: GH_TOKEN')
+            'with registry credentials'    = @((& $run ($inputs + @{ 'registry-credentials' = $credentials })), 'given: GateWorkflow=ci.yml, GitHubToken=gh-token, PackagesArtifact=packages, RegistryCredentials=https://packages.example.org/v3/index.json key-a\nhttps://npm.example.org/ npm-secret, Repository=sample-org/sample, Tag=v1.2.0, VersionCommand=(Get-Content VERSION -Raw).Trim(); environment: GH_TOKEN')
         }
 
         foreach ($case in $expected.Keys) {

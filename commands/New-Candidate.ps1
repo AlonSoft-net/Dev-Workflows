@@ -17,9 +17,8 @@ names the version. Then, from where dev and candidate stand:
 
 - An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone, once the documents check
   of this checkout's tooling passes the dated changelog. Where it names a problem of the changelog, or the commit
-  fails, the command restores the file and stops, with nothing committed or pushed. The documents check reads the
-  root's CHANGELOG.md, where the documents standard keeps a project's changelog, so the command refuses to date one
-  the release workflow names elsewhere.
+  fails, the command restores the file and stops, with nothing committed or pushed. The changelog is the root's
+  CHANGELOG.md, where the documents standard keeps a project's changelog.
 - candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's gate runs on it.
   Where the remote has no candidate yet, as before a project's first release, the push creates it there.
 - A candidate cut already, a commit main hasn't taken, is under its consumers' tests, and dev goes on moving
@@ -178,10 +177,8 @@ if ($null -eq $inputs -or -not $inputs.Contains('gate-workflow')) {
 }
 
 $gateWorkflow = $inputs['gate-workflow']
-# The changelog's path relative to the repository's root, as the documents check names it, whatever form the input takes.
-$changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inputs['changelog'] } else { 'CHANGELOG.md' }
-$changelogPath = [System.IO.Path]::GetFullPath((Join-Path $Path $changelog))
-$changelog = [System.IO.Path]::GetRelativePath($Path, $changelogPath).Replace('\', '/')
+$changelog = 'CHANGELOG.md'
+$changelogPath = Join-Path $Path $changelog
 $newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
 $entry = Get-ChangelogEntry -Path $changelogPath -Version $Version
 $gatePassed = $candidate -ceq $dev -and [bool](Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev)
@@ -200,11 +197,6 @@ if ($step.NeedsSelection) {
 }
 
 if ($step.Steps -contains 'Date') {
-    # The documents check holds the root's CHANGELOG.md alone, so a changelog elsewhere would be dated unchecked.
-    if ($changelog -cne 'CHANGELOG.md') {
-        throw "$ReleaseWorkflow at dev names the changelog $changelog, and the documents check reads only the root's CHANGELOG.md, where the documents standard keeps a project's changelog, so the entry for $Version isn't dated: move the changelog to CHANGELOG.md, and name it so in the release check's changelog input or leave the input out."
-    }
-
     $original = [System.IO.File]::ReadAllBytes($changelogPath)
     $text = [System.IO.File]::ReadAllText($changelogPath)
     $datedText = Set-ChangelogDate -Text $text -Version $Version -Date $Date

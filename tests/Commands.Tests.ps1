@@ -1599,7 +1599,7 @@ function global:gh {
         }
     }
 
-    'a candidate''s dated entry is committed only once the documents check passes it: one it refuses dated, or whose commit fails, is restored with nothing committed or pushed, one outside the root isn''t dated, a sound one at ./CHANGELOG.md is signed and pushed with candidate, and neither runs the clone''s hooks' = {
+    'a candidate''s dated entry is committed only once the documents check passes it: one it refuses dated, or whose commit fails, is restored with nothing committed or pushed, a sound one is signed and pushed with candidate, and neither runs the clone''s hooks' = {
         # A remote whose address names github.com, with main and dev and no candidate, and a clone that signs its commits
         # with an SSH key of the case's own.
         $directory = Join-Path $scratch 'dated-candidate' 'github.com' 'sample-org'
@@ -1612,14 +1612,12 @@ function global:gh {
         $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows'), (Join-Path $clone 'docs')
         # The roadmap names no release, so every dated entry is published, and a published entry closes with its Work:
-        # the unreleased entry passes the documents check, and the same entry dated doesn't. The release workflow names
-        # a changelog outside the root first.
+        # the unreleased entry passes the documents check, and the same entry dated doesn't.
         [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'roadmap.md'), "# Roadmap`n`n## Progress`n`n**[On dev](#on-dev)** ``1.0.0-preview.1```n")
         $heading = "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`n`n## ``1.0.0-preview.1```n`n*Unreleased*`n`n"
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "$heading### Added features`n`n- **A change** does what it does.`n")
-        [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'CHANGELOG.md'), "$heading### Added features`n`n- **A change** does what it does.`n")
-        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          changelog: docs/CHANGELOG.md`n")
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'docs/roadmap.md', 'CHANGELOG.md', 'docs/CHANGELOG.md'
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'docs/roadmap.md', 'CHANGELOG.md'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'first'
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'dev:main'
         $gh = "function global:gh { `$global:LASTEXITCODE = 0; '{`"workflow_runs`":[]}' }"
@@ -1628,16 +1626,6 @@ function global:gh {
         $remoteCandidate = { (& git -C $remote rev-parse --verify --quiet refs/heads/candidate) -join '' }
 
         try {
-            # A changelog outside the root, which the documents check doesn't read, isn't dated.
-            $before = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
-            $elsewhere = & $candidate
-            if ($LASTEXITCODE -eq 0 -or -not $elsewhere.Contains("Refused: release.yml at dev names the changelog docs/CHANGELOG.md, and the documents check reads only the root's CHANGELOG.md")) { "a changelog outside the root was answered with: $elsewhere" }
-            if ((Invoke-TestGit -Path $clone -Arguments 'status', '--porcelain') -or (Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD') -cne $before -or (& $remoteCandidate)) { 'the changelog outside the root was changed, committed or pushed' }
-            [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          changelog: ./CHANGELOG.md`n")
-            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'docs/CHANGELOG.md'
-            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: keep the changelog at the root', '--', '.github/workflows/release.yml', 'docs/CHANGELOG.md'
-            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
-
             # An entry the documents check passes unreleased and refuses dated, since dating publishes it.
             $before = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
             $original = [System.IO.File]::ReadAllText((Join-Path $clone 'CHANGELOG.md'))

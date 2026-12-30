@@ -17,9 +17,6 @@ inputs:
   directory:
     description: The directory the packages are saved in.
     default: release-packages
-  changelog:
-    description: The changelog's path in the repository, which the GitHub release links to at the tag.
-    default: CHANGELOG.md
   token:
     description: A token that reads the run's artifacts and writes the repository's releases.
     default: ${{ github.token }}
@@ -42,8 +39,7 @@ runs:
         PACKAGES_ARTIFACT: ${{ inputs.packages-artifact }}
         PROJECT_NAME: ${{ inputs.name }}
         PACKAGES_DIRECTORY: ${{ inputs.directory }}
-        CHANGELOG_PATH: ${{ inputs.changelog }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Save-ReleasePackage.ps1') -Repository $env:GITHUB_REPOSITORY
         -Tag $env:GITHUB_REF_NAME -GateRunId $env:GATE_RUN_ID -PackagesArtifact $env:PACKAGES_ARTIFACT
-        -Directory $env:PACKAGES_DIRECTORY -Name $env:PROJECT_NAME -Changelog $env:CHANGELOG_PATH
+        -Directory $env:PACKAGES_DIRECTORY -Name $env:PROJECT_NAME

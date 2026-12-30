@@ -38,9 +38,6 @@ The directory the packages are saved in.
 .PARAMETER Name
 The project's name, which titles the GitHub release with the version.
 
-.PARAMETER Changelog
-The changelog's path in the repository, which the GitHub release links to at the tag.
-
 .EXAMPLE
 ./Save-ReleasePackage.ps1 -Repository <owner>/<repository> -Tag v1.0.0-preview.1 -GateRunId 123 -PackagesArtifact packages -Directory release -Name <Project>
 #>
@@ -52,8 +49,7 @@ param(
     [Parameter(Mandatory)] [string] $GateRunId,
     [Parameter(Mandatory)] [string] $PackagesArtifact,
     [Parameter(Mandatory)] [string] $Directory,
-    [Parameter(Mandatory)] [string] $Name,
-    [string] $Changelog = 'CHANGELOG.md'
+    [Parameter(Mandatory)] [string] $Name
 )
 
 Set-StrictMode -Version Latest
@@ -198,7 +194,7 @@ if (-not $attached) {
         $digests = Join-Path $staging 'SHA256SUMS'
         New-DigestFile -Directory $staging -Path $digests
 
-        $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
+        $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/CHANGELOG.md)."
 
         # The release is held to the baseline its release manifest records until its packages are attached, which starts
         # its publication.

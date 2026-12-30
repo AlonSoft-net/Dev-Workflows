@@ -8,9 +8,6 @@ inputs:
   version-command:
     description: PowerShell that writes to its output the product version the checked-out commit declares. What it writes to the host isn't read.
     required: true
-  changelog:
-    description: The changelog's path in the repository.
-    default: CHANGELOG.md
   packages-artifact:
     description: The name of the artifact the full-gate run keeps the packages it built in; empty for a project that publishes none.
     default: ''
@@ -46,12 +43,11 @@ runs:
         REGISTRY_CREDENTIALS: ${{ inputs.registry-credentials }}
         GATE_WORKFLOW: ${{ inputs.gate-workflow }}
         VERSION_COMMAND: ${{ inputs.version-command }}
-        CHANGELOG_PATH: ${{ inputs.changelog }}
         PACKAGES_ARTIFACT: ${{ inputs.packages-artifact }}
       run: >-
         $credentials = $env:REGISTRY_CREDENTIALS;
         [Environment]::SetEnvironmentVariable('REGISTRY_CREDENTIALS', $null);
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Release.ps1') -Repository $env:GITHUB_REPOSITORY
         -Tag $env:GITHUB_REF_NAME -GateWorkflow $env:GATE_WORKFLOW -VersionCommand $env:VERSION_COMMAND
-        -Changelog $env:CHANGELOG_PATH -PackagesArtifact $env:PACKAGES_ARTIFACT -RegistryCredentials $credentials
+        -PackagesArtifact $env:PACKAGES_ARTIFACT -RegistryCredentials $credentials
         -GitHubToken $env:GH_TOKEN

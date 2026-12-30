@@ -25,6 +25,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The release actions read the changelog at the root, and take no changelog input
+
+*December 30, 2026 · Decided by the maintainer, on the session's report during `1.0.0-rc.11`, and extended to
+`actions/release-packages` by Dev-Workflows' session · Accepted · In force*
+
+- **Decision:** `actions/release-check` and `actions/release-packages` take no `changelog` input. A project's changelog
+  is the root's `CHANGELOG.md`, where the documents check reads it, and the release check, the release's notes and the
+  candidate and release commands read it there. `1.0.0-rc.11` takes the break under
+  [the standing decision](#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release).
+- **Why:** the input let the release tooling read a changelog the documents check never reads, so a project could
+  date and release an entry no check had passed. No project gives the input.
+- **Alternatives:** keeping the input and refusing any path but `CHANGELOG.md`, which keeps a setting with one valid
+  value; removing it from `actions/release-check` alone, which leaves the release's notes linking a changelog the
+  release check doesn't read.
+- **Applies to:** [Where each document lives](records.md#where-each-document-lives)
+
 ## A check's pass is recorded only where its tree didn't change while it ran
 
 *December 30, 2026 · Decided by Dev-Workflows' session · Accepted · In force*
@@ -5845,6 +5861,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Releases and versions
 
+- [The release actions read the changelog at the root, and take no changelog input](#the-release-actions-read-the-changelog-at-the-root-and-take-no-changelog-input)
 - [A release's one dated record is its changelog's entry, and request 43 is turned down](#a-releases-one-dated-record-is-its-changelogs-entry-and-request-43-is-turned-down)
 - [Dev-Workflows verifies its own changes, and a candidate is released on its own gate](#dev-workflows-verifies-its-own-changes-and-a-candidate-is-released-on-its-own-gate)
 - [A setting a release adds reaches every reader before a project gives it](#a-setting-a-release-adds-reaches-every-reader-before-a-project-gives-it)

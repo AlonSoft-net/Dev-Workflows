@@ -28,10 +28,10 @@
   passes](docs/proposals/affected-set-design.md#the-record-of-passes) sets out: the commit checked out, the index or a
   path git doesn't ignore. It stops at that check and names what changed.
   - **Migration** — have each check write only what git ignores, such as its test results and its build output.
-- **The candidate command refuses to date a changelog the release workflow names outside the root's `CHANGELOG.md`,**
-  since the documents check reads only that file, as [The candidate command](README.md#the-candidate-command) sets out.
-  - **Migration** — move a changelog kept elsewhere to `CHANGELOG.md` at the root, and name it there in the release
-    workflow.
+- **`actions/release-check` and `actions/release-packages` take no `changelog` input:** a project's changelog is the
+  root's `CHANGELOG.md`, as [Where each document lives](docs/records.md#where-each-document-lives) sets out, and the
+  release check, the release's notes and the candidate and release commands read it there.
+  - **Migration** — leave the input out, and keep the changelog at the root's `CHANGELOG.md`.
 - **`actions/schedule-plan` replaces `actions/reach`,** as [Every run that checks a commit runs every
   job](docs/verification.md#every-run-that-checks-a-commit-runs-every-job) and [The checks](README.md#the-checks) set
   out. It decides only whether a scheduled run checks its commit: a scheduled run skips a commit a run of the workflow
