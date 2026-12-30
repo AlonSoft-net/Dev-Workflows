@@ -198,7 +198,7 @@ others, and the release waits for neither.
 
 ### 8. Dev-Workflows' own gate is measured and sped up where it's slowest
 
-*Planned*
+*In progress*
 
 This step goes on beside the others, and the release waits for it only where a change of it is ready.
 
@@ -211,6 +211,12 @@ This step goes on beside the others, and the release waits for it only where a c
     The rule for room changes only where it delays runs that wouldn't have slowed one another.
 - **Verification** — Paired runs before and after each change, under the machine's usual load, keep only what helps.
   For the rule for room, the pairs are the same set of concurrent runs, timed from the first start to the last end.
+- **Measured** — The fast gate's cases sum to about 1,474 seconds, about 246 at six shares at once, and paired fast
+  gates took 247 to 269 seconds. The gate ends where its total work at the bound does, so no division of a part
+  shortens it: Build in three shares and Modules in five took 257 and 435 seconds in the same pairs, beside other
+  projects' runs, and weren't kept. In a fast gate, 124 child PowerShells import the module, a median of 1.8 seconds
+  each under the gate's load and about 237 seconds of the total, where an import again in the same process takes
+  about 0.3. The change that cuts that work changes how the cases run scripts, so it goes to the maintainer first.
 
 ### 9. The release
 
