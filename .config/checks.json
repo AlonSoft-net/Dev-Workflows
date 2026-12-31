@@ -4,6 +4,15 @@
     "$node = Get-Command -Name node -CommandType Application -ErrorAction Ignore | Select-Object -First 1; if ($node) { & $node.Source --version } else { 'absent' }"
   ],
   "checks": [
-    { "name": "Gate", "runs": "reached", "select": { "script": ".config/select-parts.ps1" }, "script": "build.ps1", "arguments": { "Gate": "Full" } }
+    { "name": "Gate", "runs": "reached", "select": { "script": ".config/select-parts.ps1" }, "script": "build.ps1", "arguments": { "Gate": "Full" } },
+    {
+      "name": "Engine",
+      "runs": "reached",
+      "paths": ["engine/**", "VERSION", ".editorconfig"],
+      "configuration": [
+        "Push-Location -LiteralPath engine; try { $sdk = dotnet --version; if ($LASTEXITCODE) { throw \"dotnet --version exited with $LASTEXITCODE.\" }; $sdk } finally { Pop-Location }"
+      ],
+      "script": "engine/build.ps1"
+    }
   ]
 }

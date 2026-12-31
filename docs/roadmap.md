@@ -11,7 +11,7 @@ check map, its workflows' triggers, its landings through `Complete-Landing`, and
 
 | # | Work | Target | Stage | Next step |
 | ---: | --- | --- | --- | --- |
-| 85 | [A program that does what the scripts do, with the records kept as data and the documents rendered from them](proposals/workflow-engine-design.md) | `2.0.0` | Implementing | [The implementation plan's step 1](proposals/workflow-engine-implementation-plan.md#1-the-foundation-and-the-launcher), the foundation and the launcher, which lands once `1.0.0`'s candidate is cut |
+| 85 | [A program that does what the scripts do, with the records kept as data and the documents rendered from them](proposals/workflow-engine-design.md) | `2.0.0` | Implementing | [The implementation plan's step 1](proposals/workflow-engine-implementation-plan.md#1-the-foundation-and-the-launcher): the Engine check in CI on Windows, Linux and macOS, then the install and the launcher |
 | 79 | [Changes verified locally through integration, and CI for the nightly run and releases](#work-79) | — | Implementing | Each project takes `1.0.0-rc.11` or a later release, as [the implementation plan's step 10](proposals/local-integration-implementation-plan.md#10-each-project-takes-the-release) sets out |
 | 74 | [The Linux checks' PowerShell processes that crash with a stack overflow](decisions.md#the-linux-checks-stack-overflow-is-traced-to-its-host-before-the-code-changes) | — | Verifying | Read the host the Linux job names in the next run whose summary warns of a share run once more after the crash, against the AVX-512 signal stack of [dotnet/runtime#138394](https://github.com/dotnet/runtime/issues/138394), and take the rerun out once the crash's .NET fix is taken |
 

@@ -38,10 +38,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 # The paths that reach only some parts, each part with the patterns that reach it, as -clike reads them, where * crosses
-# folders. A path no part names reaches every part.
+# folders. A path no part names reaches every part. The engine reaches the documents' check, since the check map's Engine
+# check builds and tests it, and its PowerShell files reach the module's cases that read every script.
 $partReach = [ordered]@{
-    Documents = 'docs/*.md', '.github/*.yml', 'README.md', 'CHANGELOG.md', 'CLAUDE.md'
-    Modules   = 'tests/Modules.Tests.ps1', 'docs/examples/*', '.github/workflows/release.yml'
+    Documents = 'docs/*.md', '.github/*.yml', 'README.md', 'CHANGELOG.md', 'CLAUDE.md', 'engine/*'
+    Modules   = 'tests/Modules.Tests.ps1', 'docs/examples/*', '.github/workflows/release.yml', 'engine/*.ps1', 'engine/*.psm1'
     Actions   = 'tests/Actions.Tests.ps1', '.github/*.yml'
     Commands  = 'tests/Commands.Tests.ps1', '.claude/skills/*.md', '.claude/agents/*.md', 'instructions/*.md'
     Watcher   = @('tests/Watcher.Tests.ps1')

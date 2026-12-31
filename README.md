@@ -1249,7 +1249,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - `commands/` the commands;
   - `automation/` the automation's workflow templates and the watcher's and the taker's scripts;
   - `rulesets/` the rulesets' definitions;
-  - `tests/` the cases of each.
+  - `tests/` the cases of each;
+  - `engine/` the workflow engine: its solution, its assemblies, their tests and its benchmarks, as
+    [the workflow engine design](docs/proposals/workflow-engine-design.md#architecture) sets out.
 - **Its gates** are `./build.ps1`, its fast gate, and `./build.ps1 -Gate Full`, its full gate. They check that every
   link and anchor the documents give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the
   changelog's newest entry and the module's manifest agree. They run the cases of the module's functions, the actions,
@@ -1257,6 +1259,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - the full gate runs every case;
   - the fast gate leaves out the full tier, the cases that each run a command or a pipeline end to end, at 20 seconds
     or more alone, and runs the full tier's groups `-Group` names.
+- **The engine's check is `./engine/build.ps1`,** the check map's Engine check, which builds the engine's solution
+  with the .NET SDK its `global.json` pins, from locked restores, and runs every test of it.
 - **The fast gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
   The full tier is the cost that remains, as

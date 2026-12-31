@@ -22,20 +22,27 @@ commit.
 
 ### 1. The foundation and the launcher
 
-*Planned*
+*In progress*
 
 - **Change** — The design's stage 1, in these increments:
-  1. The solution in `engine/`, with `Contracts`, `Core`, the settings every assembly shares, the architecture test
-     that holds their references, and the gate's part that builds and tests the solution, which the paths under
-     `engine/` reach.
-  2. The command line, with `CommandLine` and the program, `--version` and its `--json` contract.
-  3. The gate's part on Windows, Linux and macOS in CI.
-  4. The install building the program from the release's tag into the release's folder, and reusing a valid build by
-     its key.
-  5. The launcher resolving a project's pin and running that release's program.
+  1. The solution in `engine/`, with `Contracts`, `Core`, `CommandLine` and the program, the settings every assembly
+     shares, `--version` and its `--json` contract, the architecture test that holds the layers, and the check map's
+     Engine check, which every file the engine's build reads reaches.
+  2. The Engine check on Windows, Linux and macOS in CI.
+  3. The install building the program from the release's tag into the release's folder, and reusing a valid build by
+     its key. The build trims the whole program and fails on a trimming or AOT warning, since each assembly's analyzers
+     see only its own code.
+  4. The launcher resolving a project's pin and running that release's program.
 - **Verification** — The solution's tests and its architecture test pass in the gate on each platform. A test builds
   the program from a tag and runs it through the launcher. The install, a cold start, a repeated run and the cost added
   to a CI runner are measured against today's import of the modules, and the figures go into this step.
+- **Landed** — Increment 1: `dev-workflows --version` gives the engine's version, and with `--json` its contract,
+  through the command line from `Core`, and a token it doesn't take fails the run. Each assembly's tests run in
+  memory, and the program's run it as built. The architecture test reads each project's references from its restore
+  and each assembly's from its build. It fails a reference, a package, a shared framework or an assembly the layers
+  don't allow, and in the contracts and the engine a namespace or a type it doesn't allow or a use of the machine,
+  each shown by a planted one. The build takes exactly the SDK `global.json` pins, and a version change moves no lock file. The
+  Engine check builds the solution and runs its tests in about five seconds on the machine from empty build output.
 
 ### 2. The documents check
 

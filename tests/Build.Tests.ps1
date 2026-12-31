@@ -80,8 +80,9 @@ function New-BuildRoadmap {
     "**Current focus** Nothing is open.`n`n" + $tables + "`n" + $sections
 }
 
-# A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it, a document and the
-# documents build.ps1 pins, and for each part's cases a stand-in that says it ran, in one commit.
+# A repository holding this checkout's build.ps1, module and .config, its check map holding the gate's check alone, since
+# the repository holds no other check's files, VERSION, a changelog naming it, a document and the documents build.ps1
+# pins, and for each part's cases a stand-in that says it ran, in one commit.
 function New-BuildRepository {
     param([Parameter(Mandatory)] [string] $Name)
 
@@ -89,6 +90,10 @@ function New-BuildRepository {
     $null = New-Item -ItemType Directory -Path $path
     Copy-Item -LiteralPath (Join-Path $root 'build.ps1'), (Join-Path $root 'VERSION') -Destination $path
     Copy-Item -LiteralPath (Join-Path $root 'modules'), (Join-Path $root '.config') -Destination $path -Recurse
+    $map = Join-Path $path '.config' 'checks.json'
+    $checks = Get-Content -LiteralPath $map -Raw | ConvertFrom-Json -AsHashtable
+    $checks.checks = @($checks.checks | Where-Object { $_.name -ceq 'Gate' })
+    [System.IO.File]::WriteAllText($map, ($checks | ConvertTo-Json -Depth 10) + "`n")
     $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
     $null = Invoke-TestGit -Path $path -Arguments 'init', '--quiet', '--initial-branch=dev'
     $files = @{ '.gitignore' = ".sandbox/`n"; 'CHANGELOG.md' = New-BuildChangelog -Version $version; 'docs/guide.md' = "# Guide`n" }
@@ -267,6 +272,8 @@ $cases = [ordered]@{
             'tests/Watcher.Tests.ps1' = 'Documents,Watcher'
             'tests/Modules.Tests.ps1' = 'Documents,Modules,Build'
             'instructions/project.md' = 'Documents,Commands'
+            'engine/src/Program.cs'   = 'Documents'
+            'engine/build.ps1'        = 'Documents,Modules'
             'docs/tool.ps1'           = 'Documents,Modules,Actions,Commands,Watcher,Taker,Build'
             'modules/Machine.psm1'    = 'Documents,Modules,Actions,Commands,Watcher,Taker,Build'
         }
@@ -674,6 +681,8 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
             'actions/tip-pack/Save-TipPackage.ps1' = ''
             'actions/schedule-plan/action.yml'     = ''
             'automation/taker/Take-Sdk.ps1'        = ''
+            'engine/src/Program.cs'                = ''
+            'engine/build.ps1'                     = ''
             'modules/Dev-Workflows.psd1'           = $every
             'templates/release.md'                 = $every
             'src/tool.ps1'                         = $every

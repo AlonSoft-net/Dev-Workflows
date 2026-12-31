@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Every project of the sources, built before the tests that read what they built. -->
+    <ProjectReference Include="..\..\src\*\*.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\AlonSoft.DevWorkflows.Tests.Support\AlonSoft.DevWorkflows.Tests.Support.csproj" />
+  </ItemGroup>
+
+</Project>

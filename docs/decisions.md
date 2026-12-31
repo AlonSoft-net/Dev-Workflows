@@ -25,6 +25,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The engine builds with exactly the SDK it pins, and takes from `VERSION` only the version it reports
+
+*December 31, 2026 · Decided by the session, on the independent review's findings · Accepted · In force*
+
+- **Decision:** the engine's `global.json` pins the .NET SDK with `rollForward` set to `disable`, so every machine and
+  runner builds it with that patch alone, and CI installs that patch exactly. The engine's build reads the
+  repository's `VERSION` as its informational version, the version `dev-workflows --version` reports, and leaves each
+  assembly's package version as the SDK's default.
+- **Why:** the SDK fixes the version of the trimming tasks every assembly of the engine's sources takes, so a newer
+  patch asks for a version the lock files don't record, and the locked restore fails. A package version taken from
+  `VERSION` becomes each project reference's range in the lock files, so each version a project opens would move them.
+- **Alternatives:** `rollForward` set to `latestPatch`, with the lock files taken again for each patch a machine has;
+  and the package version taken from `VERSION`, with the lock files carried by each version's opening.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md#tests-and-the-build)
+
 ## The engine's assemblies form layers in one direction, and each kind of name has one form
 
 *December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
@@ -6350,6 +6365,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The engine builds with exactly the SDK it pins, and takes from `VERSION` only the version it reports](#the-engine-builds-with-exactly-the-sdk-it-pins-and-takes-from-version-only-the-version-it-reports)
 - [The engine's assemblies form layers in one direction, and each kind of name has one form](#the-engines-assemblies-form-layers-in-one-direction-and-each-kind-of-name-has-one-form)
 - [The engine's code is in `engine/`](#the-engines-code-is-in-engine)
 - [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design)

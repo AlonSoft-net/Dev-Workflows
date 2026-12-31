@@ -72,8 +72,9 @@ $groupReach = [ordered]@{
 }
 
 # The paths no full-tier case reads, which reach no group where no group's patterns name them: the documents for
-# people, the gate's own files and its other parts' cases, and the actions and the scripts no group's cases run, such
-# as the SDK taker's, which its workflow runs. A path none of these name, and no group's either, reaches every group.
+# people, the gate's own files and its other parts' cases, the actions and the scripts no group's cases run, such as the
+# SDK taker's, which its workflow runs, and the engine, which the check map's Engine check builds and tests. A path none
+# of these name, and no group's either, reaches every group.
 $noGroup = @(
     'README.md', 'CHANGELOG.md', 'SECURITY.md', 'CLAUDE.md', 'docs/*', '.claude/*'
     'instructions/*', 'LICENSE', 'NOTICE', '.editorconfig', '.gitignore', 'Dev-Workflows.code-workspace', '.github/*'
@@ -81,7 +82,7 @@ $noGroup = @(
     'automation/watcher/*', 'automation/taker/*.ps1', 'actions/documents/*', 'actions/download-cache/*', 'actions/fill-check/*'
     'actions/nightly-issues/*', 'actions/schedule-plan/*', 'actions/sdk-locks/*', 'actions/tip-pack/*',
     'actions/tip-publish/*'
-    'commands/Install-Instructions.ps1'
+    'commands/Install-Instructions.ps1', 'engine/*'
 )
 
 # The groups a path reaches: each group its patterns name, none where only the patterns that reach no group name it,

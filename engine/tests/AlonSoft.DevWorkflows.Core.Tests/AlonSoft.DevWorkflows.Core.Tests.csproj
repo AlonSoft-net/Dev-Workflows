@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AlonSoft.DevWorkflows.Core\AlonSoft.DevWorkflows.Core.csproj" />
+    <ProjectReference Include="..\AlonSoft.DevWorkflows.Tests.Support\AlonSoft.DevWorkflows.Tests.Support.csproj" />
+  </ItemGroup>
+
+</Project>
