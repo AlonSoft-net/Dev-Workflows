@@ -25,6 +25,23 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The workflow engine stands on its own, with no wider product in its design
+
+*December 31, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** Dev-Workflows evolves into the workflow engine [its design](proposals/workflow-engine-design.md) sets
+  out, as a product of its own. The design names no wider product that takes the engine, and nothing in it is shaped
+  for one: its technology, contracts and front ends answer Dev-Workflows' own needs.
+- **Why:** building toward another product's design would pull the engine toward that product's scope, while the
+  engine already has to work on its own. Evolving Dev-Workflows directly is simpler, and keeps each choice justified
+  by what Dev-Workflows needs.
+- **Alternatives:** the engine built so a wider product can take it as its own workflow engine, as first approved; and
+  Dev-Workflows evolved into that wider product.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md)
+- **Supersedes:** in part, [The workflow engine design is approved, with
+  amendments](#the-workflow-engine-design-is-approved-with-amendments): the wider product that consumes the engine,
+  and the engine's integration with it
+
 ## `1.0.0` carries `1.0.0-rc.12`'s capabilities, and the engine follows under `2.0.0`
 
 *December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
@@ -57,7 +74,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The workflow engine design is approved, with amendments
 
-*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 31, 2026, by [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design): the wider product that consumes the engine, and the engine's integration with it*
 
 - **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) is approved: the tooling moves to
   one .NET program, `dev-workflows`, in stages, with its records kept as data, its documents rendered from them, and
@@ -6292,6 +6309,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design)
 - [The workflow engine design is approved, with amendments](#the-workflow-engine-design-is-approved-with-amendments)
 - [A script sets the encoding it reads and writes](#a-script-sets-the-encoding-it-reads-and-writes)
 - [A project's commands run in a PowerShell of their own](#a-projects-commands-run-in-a-powershell-of-their-own)

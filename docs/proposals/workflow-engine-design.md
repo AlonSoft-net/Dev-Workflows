@@ -9,8 +9,7 @@ amendments, as [the decision](../decisions.md#the-workflow-engine-design-is-appr
 It describes one .NET program, `dev-workflows`, that does what the PowerShell modules, commands and actions do today,
 moved over in stages. Its records are data, and the documents a person reads are rendered from them. It requires no
 host: the machine verifies, lands, releases and installs on its own, and reaches GitHub, or any other host, through
-interfaces of the engine's own. Its library, the workflow engine, is built so that [a wider product](#a-wider-product),
-one that monitors and manages many projects, can take it as its own workflow engine later.
+interfaces of the engine's own.
 
 The tooling is about 29,700 lines of PowerShell: 22,700 in 18 modules, 2,000 in 5 commands and 4,900 in 14 actions and
 the automation's scripts, with about 23,100 lines of tests. Each command a session runs starts PowerShell and imports
@@ -110,8 +109,7 @@ status changes is stated in 6 documents.
 - **The engine's own gain is measured apart from the whole cycle's.** The time to feedback, the time to integration,
   the waits for resources and whole development cycles go on being measured, so a faster engine is never mistaken
   for faster development.
-- **The engine stands on its own.** It works without the wider product, without a particular agent or host, and
-  without a running service.
+- **The engine stands on its own.** It works without a particular agent or host, and without a running service.
 - **No host is required.** The machine verifies, lands, releases and installs on its own. It needs a host only for
   what only a host gives: a platform the machine lacks, protection for its branches, and its pull requests. A host's
   CI is one more runner of the same contract, on whichever host a project uses.
@@ -123,7 +121,6 @@ status changes is stated in 6 documents.
   a change that breaks a contract goes through the breaking-change rules.
 - **Every project keeps working on its pinned release** while the program takes over, and no project's upgrade forces
   another's.
-- **The engine grows into the wider product's workflow engine** without a rewrite.
 
 ## Concepts
 
@@ -157,12 +154,12 @@ status changes is stated in 6 documents.
 - **The launcher** is the `dev-workflows` a session runs. It reads the release a project pins and runs that release's
   program from the machine's Dev-Workflows home.
 - **A contract** is the versioned JSON shape of an engine operation's input and output, the same for the command
-  line, the MCP server and, later, the wider product.
+  line and the MCP server.
 
 ## Architecture
 
-The engine makes the choices the [wider product](#a-wider-product) makes: C# on .NET 11, an assembly where a
-dependency, a deployment boundary or a test calls for one, and an architecture test that holds the boundaries.
+The engine is C# on .NET 11, with an assembly where a dependency, a deployment boundary or a test calls for one, and
+an architecture test that holds the boundaries.
 
 | Assembly | What it holds | References |
 | --- | --- | --- |
@@ -177,7 +174,7 @@ dependency, a deployment boundary or a test calls for one, and an architecture t
 
 - **`Core` references nothing of the others,** and no process, file system, network, SQLite, host or agent type. It
   reads and runs through interfaces the other assemblies implement, so every rule is tested in memory.
-- **`Contracts` references nothing,** so the wider product's host and dashboard can take it alone.
+- **`Contracts` references nothing,** so a tool that reads the engine's answers can take it alone.
 - **Each further host is an assembly of its own,** such as `AlonSoft.DevWorkflows.GitLab`, so a project composes only
   the hosts it uses.
 - **Types are internal by default,** public only where another assembly needs them.
@@ -423,7 +420,7 @@ visible all the time, and reporting it never becomes repository maintenance.
 | | Live progress | Milestones |
 | --- | --- | --- |
 | What | Investigating, implementing, testing, reviewing, waiting for resources, waiting for another session, fixing a failed verification | Work starting and ending, a decision, an approval needed, a block, a deferral, a release |
-| Kept in | The machine store, and later the wider product's monitoring | The record store, in the repository |
+| Kept in | The machine store | The record store, in the repository |
 | A change takes | One write to the machine store, with no commit, push or verification run | A record changed in the commit of the work that establishes it, wherever there's one |
 | Read through | `dev-workflows status`, and the stalls `Watch-Work` reports | The roadmap and the changelog rendered on `dev` |
 
@@ -537,7 +534,6 @@ holds a business or workflow rule of its own: each maps its input to an operatio
 - **The PowerShell commands become thin wrappers** while their area moves: each keeps its name and parameters, calls
   the program with `--json` and returns its result, so projects' rules and workflows keep working.
 - **The actions call the program,** and each host's workflows are thin calls to it.
-- **The wider product's integration composes the engine** later, beside its own, and calls the same operations.
 
 ## Moving there
 
@@ -583,22 +579,6 @@ verified and landed.
 The design of the trust model goes on beside stages 1 to 8, which don't depend on it. The import converts a project's
 Markdown records to data in the commit that takes the release that moves the records, and renders them back to show
 nothing was lost.
-
-## A wider product
-
-A product is planned beside Dev-Workflows that monitors and manages many projects from one place: their sessions,
-checks, CI runs, releases and the decisions waiting on the maintainer. Its design names a workflow engine that plans
-checks, coordinates work and judges evidence, which is this engine's job. It chooses C# on .NET 11,
-`System.Text.Json` with source generation, `System.CommandLine`, SQLite in WAL mode through `Microsoft.Data.Sqlite`,
-xUnit on Microsoft.Testing.Platform, one registrar for each assembly, results that name an error code, and an
-architecture test. The engine makes the same choices, so the product takes its assemblies as packages:
-
-- its command line resolves a project's pin as the launcher does, and calls the engine;
-- its host reads the machine store, live progress included, and serves the contracts;
-- its dashboard renders the same records, and reads each gate's attestation from git, whatever host the project uses.
-
-The engine references none of the product's types. The product's monitoring, collector, host and dashboard stay out
-of this design.
 
 ## Failure cases
 
@@ -688,6 +668,8 @@ A command's contract, as `dev-workflows check documents --json` might answer:
 
 ## Related decisions
 
+- [The workflow engine stands on its own, with no wider product in its
+  design](../decisions.md#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design)
 - [The workflow engine design is approved, with
   amendments](../decisions.md#the-workflow-engine-design-is-approved-with-amendments)
 - [Changes are verified locally through integration, and CI verifies the nightly run and each
