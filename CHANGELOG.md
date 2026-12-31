@@ -4,7 +4,7 @@
 
 ## `1.0.0`
 
-*Unreleased*
+*December 31, 2026*
 
 ### Changed behavior
 
