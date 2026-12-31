@@ -25,6 +25,109 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The engine lands after `1.0.0`'s candidate, and its first pre-releases are alphas
+
+*December 31, 2026 · Decided by a session · Accepted · In force*
+
+- **Decision:** the workflow engine lands on `dev` once `1.0.0`'s candidate is cut, and is built on a branch of its
+  own until then. Its first change a consumer can notice opens `2.0.0-alpha.1`, and its pre-releases become previews
+  from the first release a project takes, as
+  [the implementation plan](proposals/workflow-engine-implementation-plan.md) sets out.
+- **Why:** a stable release adds nothing beyond its release candidates, as [Stages](versions.md#stages) requires, so
+  `1.0.0` can carry only the current release candidate's capabilities, and engine code on `dev` before its candidate
+  would ride in its tag. An alpha promises no migration, which fits a program only Dev-Workflows runs, and a preview
+  gives a project that takes it a migration for each break.
+- **Alternatives:** the engine landed on `dev` at once, with `1.0.0` cut from a `release/1.0` branch, which adds a
+  long-term line to keep; and previews from the first change, which promise migrations no consumer needs yet.
+- **Applies to:** [The workflow engine implementation plan](proposals/workflow-engine-implementation-plan.md)
+
+## The workflow engine design is approved, with amendments
+
+*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+
+- **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) is approved: the tooling moves to
+  one .NET program, `dev-workflows`, in stages, with its records kept as data, its documents rendered from them, and
+  no host required. These amendments hold, and [its implementation plan](proposals/workflow-engine-implementation-plan.md)
+  carries them:
+  - **The release line:** `1.0.0` is prepared from the current release candidate's capabilities, under the ordinary
+    release requirements and on the maintainer's authorization. The engine is developed under `2.0.0`, from its
+    appropriate pre-release stage, and every project keeps working on its pinned release throughout the migration.
+  - **The names:** `AlonSoft.DevWorkflows` for the assemblies and `dev-workflows` for the command. The wider product
+    stays the one that consumes the engine, and the engine stays usable without it, without a particular agent or
+    host, and without a running service.
+  - **The install:** it builds the program from the release's tag with the pinned SDK at first. The install, a cold
+    start, a repeated run and the cost added to a CI runner are measured, and a valid build output is reused across
+    jobs rather than built again. A Native AOT distribution is a later decision.
+  - **The records:** one JSON file for each record, and the Markdown documents generated from them.
+    - Every record keeps an immutable machine identity. A work item and a request also keep a permanent number in
+      the project, a readable slug, and a title that can change without changing its identity. Existing numbers and
+      references stay valid.
+    - A new number is assigned as the record's first landing is prepared, in the change that adds it, before the
+      final verification. Two landings that allocate at once resolve deterministically, with no commit of their own,
+      no central numbering service, and no reliance on git's conflicts alone.
+    - A generated document is reproducible from the combined records after a merge or a rebase, with or without a
+      merge driver.
+  - **Progress:** live progress is kept apart from the permanent records.
+    - Investigating, implementing, testing, reviewing, waiting for resources or for another session, and fixing a
+      failed verification are the engine's operational state, and later the wider product's monitoring. Their changes
+      take no commit, push or verification run.
+    - The permanent records keep the milestones: work starting and ending, decisions, what needs approval, what
+      blocks, deferrals and releases, each committed with the work that establishes it wherever possible.
+    - Item 84 is revised to this before it lands.
+  - **Admission:** measured admission is approved, and built beside the documents check, since waiting for the
+    machine's room can dominate the whole cycle.
+    - Its design covers concurrent reservations, recovery from abandoned reservations and crashed processes, the
+      starvation of expensive checks, short interactive operations beside long jobs, measurements distorted by
+      contention, child processes, containers and shared infrastructure, checks whose demand changes substantially,
+      and checks never measured.
+    - A small operation never routinely waits behind an unrelated large one where both can run safely.
+    - Feedback latency and overall throughput are both measured.
+  - **The machine store:** SQLite is the machine's operational store.
+    - Compatibility between engine versions installed at once is designed before the shared database is built: older
+      and newer engines running together, upgrades and downgrades, interrupted migrations, recovery from invalid or
+      unavailable state, and coexistence with the PowerShell tooling.
+    - No migration a newer engine makes stops another project's supported pinned release from working, and no
+      project's upgrade forces another to upgrade.
+  - **Hosts, runners and attestations:** host independence, the host interfaces, capability declarations and adapter
+    contract tests are approved, and signed in-toto attestations as the direction.
+    - The trust model is designed before the replacement for today's release verification is built. It covers
+      establishing trust independently; signing keys' ownership, isolation, rotation and revocation; local
+      verification kept apart from release authorization; the project's required runners, platforms and checks; the
+      identities of the repository, the commit, the workflow, the configuration, the run's purpose and the artifacts;
+      several attestations for one commit; preserving and synchronizing git notes; recovery where an attestation is
+      unavailable; and verification against expectations established independently.
+    - A candidate never establishes its own trust or reduces what its release must verify. A project may require
+      independent CI verification, though the engine runs without a host.
+    - Signing mechanisms are interchangeable providers, and a protected signing key is an acceptable first one once
+      the trust model is approved.
+    - Today's release verification stays until its replacement has shown equivalent guarantees.
+  - **MCP:** the MCP server comes once the record commands exist. The command line, the MCP server and the wider
+    product's integration call the same engine operations and enforce the same rules, and no front end implements a
+    business or workflow rule of its own.
+  - **Delivery:** the migration is staged, and each stage brings a usable capability and shows its benefit before the
+    implementation it replaces retires.
+    - The first five stages, in order: the foundation and the launcher, the documents check, measured admission, the
+      records and their rendering, and the rule fragments. The rest follow the design's architecture.
+    - The budgets are targets, validated by representative measurements, and behavior, correctness and coverage are
+      kept.
+    - The engine's own improvement is told apart from the whole development time's, and the time to feedback, the
+      time to integration, the waits for resources and whole cycles go on being measured.
+  - **What comes next:** the design and an implementation plan take these decisions. The design of signing and release
+    verification never holds up the earlier stages, which don't depend on it.
+- **Why:** the measurements show that text processing in PowerShell, each command's start and the wait for the
+  machine's room dominate the tooling's time, and that the records cost more of a model's time than of the machine's.
+  A compiled engine with records as data and measured admission fixes each at its cause, and one that needs no host
+  stays sound as projects, machines and hosts are added.
+- **Alternatives:** rewriting everything at once; speeding up the PowerShell; a binary PowerShell module; a daemon for
+  the machine; a CI service, scheduler or code host of Dev-Workflows' own; a gate's result read from one host's runs;
+  checks marked light or heavy by hand; Native AOT binaries on a host's releases as the only install; a record named by
+  its number alone or by its slug alone; live progress committed to the repository; and SQLite for the repository's
+  records.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md) and
+  [its implementation plan](proposals/workflow-engine-implementation-plan.md)
+- **Supersedes:** in part, [The tooling is written in PowerShell 7](#the-tooling-is-written-in-powershell-7): the
+  tooling moves to the .NET workflow engine in stages, and the PowerShell stays until the last stage retires it
+
 ## Each project gives its name, and `Get-ProjectSession` finds its sessions by it
 
 *December 30, 2026 · Decided by the maintainer, on the session's proposal · Accepted · In force*
@@ -5866,7 +5969,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ## The tooling is written in PowerShell 7
 
-*November 5, 2026 · Decision-maker not recorded · Accepted · In force*
+*November 5, 2026 · Decision-maker not recorded · Accepted · Superseded in part on December 31, 2026, by [The workflow engine design is approved, with amendments](#the-workflow-engine-design-is-approved-with-amendments): the tooling moves to the .NET workflow engine in stages, and the PowerShell stays until the last stage retires it*
 
 - **Decision:** Dev-Workflows' tooling, its module, its scripts and the commands it ships, is written in PowerShell 7,
   as [The tooling](../README.md#the-tooling) sets out.
@@ -6052,6 +6155,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Releases and versions
 
+- [The engine lands after `1.0.0`'s candidate, and its first pre-releases are alphas](#the-engine-lands-after-100s-candidate-and-its-first-pre-releases-are-alphas)
 - [`1.0.0-rc.12` carries the cleanup rule, and `1.0.0-rc.11`'s tag stays](#100-rc12-carries-the-cleanup-rule-and-100-rc11s-tag-stays)
 - [The release actions read the changelog at the root, and take no changelog input](#the-release-actions-read-the-changelog-at-the-root-and-take-no-changelog-input)
 - [A release's one dated record is its changelog's entry, and request 43 is turned down](#a-releases-one-dated-record-is-its-changelogs-entry-and-request-43-is-turned-down)
@@ -6173,6 +6277,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The workflow engine design is approved, with amendments](#the-workflow-engine-design-is-approved-with-amendments)
 - [A script sets the encoding it reads and writes](#a-script-sets-the-encoding-it-reads-and-writes)
 - [A project's commands run in a PowerShell of their own](#a-projects-commands-run-in-a-powershell-of-their-own)
 - [Dev-Workflows is licensed under the Apache License 2.0](#dev-workflows-is-licensed-under-the-apache-license-20)

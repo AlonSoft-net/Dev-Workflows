@@ -1,11 +1,16 @@
 # Workflow engine design
 
-It's written for the maintainer, who decides it, and for whoever builds it. It proposes one .NET program,
-`dev-workflows`, that does what the PowerShell modules, commands and actions do today, moved over area by area. Its
-records are data, and the documents a person reads are rendered from them. It requires no host: the machine verifies,
-lands, releases and installs on its own, and reaches GitHub, or any other host, through interfaces of the engine's
-own. Its library, the workflow engine, is built so that [a wider product](#a-wider-product), one that
-monitors and manages many projects, can take it as its own workflow engine later.
+[Implementation plan](workflow-engine-implementation-plan.md) · [Roadmap](../roadmap.md)
+
+It's written for whoever builds the engine and for every session that works by it. The maintainer approved it with
+amendments, as [the decision](../decisions.md#the-workflow-engine-design-is-approved-with-amendments) records, and
+[its implementation plan](workflow-engine-implementation-plan.md) lists the steps.
+
+It describes one .NET program, `dev-workflows`, that does what the PowerShell modules, commands and actions do today,
+moved over in stages. Its records are data, and the documents a person reads are rendered from them. It requires no
+host: the machine verifies, lands, releases and installs on its own, and reaches GitHub, or any other host, through
+interfaces of the engine's own. Its library, the workflow engine, is built so that [a wider product](#a-wider-product),
+one that monitors and manages many projects, can take it as its own workflow engine later.
 
 The tooling is about 29,700 lines of PowerShell: 22,700 in 18 modules, 2,000 in 5 commands and 4,900 in 14 actions and
 the automation's scripts, with about 23,100 lines of tests. Each command a session runs starts PowerShell and imports
@@ -17,7 +22,8 @@ schedules. The measurements below show where the tooling costs time.
 
 Measured on December 31, 2026, on the maintainer's machine: 16 logical processors, 32 GB of memory, Windows 11,
 PowerShell 7.6.11 and the .NET SDK 11.0.101. Each figure is the median of its runs, or the first and a repeated call
-in one process. The measuring scripts and the probe are kept on the machine until the design is decided.
+in one process. The measuring scripts and the probe are kept on the machine until the plan's first step measures
+again.
 
 ### What a command costs before it starts
 
@@ -85,7 +91,7 @@ status changes is stated in 6 documents.
    memory allocated, and a whole run about 25 times.
 2. **Every command pays about 1.2 s to start,** before it does anything.
 3. **A run waits on the machine's whole load rather than on what it needs,** so a documents check waits as long as a
-   gate would.
+   gate would, and that wait can take more of a change's time than its work.
 4. **The records cost more of a model's time than of the machine's:** their exact Markdown forms, the same rule
    written in several documents, and the release name written into every link.
 5. **A project's own builds and tests dominate its CI,** so the program shortens landings, document checks and record
@@ -95,10 +101,17 @@ status changes is stated in 6 documents.
 
 - **The same behavior, much faster.** Every project keeps what it relies on, and the cycle stays the one
   [the local integration design](local-integration-design.md) sets out: the program carries out its stages, its
-  record of passes and its landing, and changes none of its rules. The budgets the program is held to:
+  record of passes and its landing, and changes none of its rules.
+- **Budgets that representative measurements validate.** They're targets, never a reason to give up behavior,
+  correctness or coverage:
   - a command that only reads answers in under 100 ms, its start included, beyond the git processes it runs;
   - the documents check reads 2 MB of Markdown in under 300 ms, allocating no more than four times its input;
   - landing a records-only change takes under 10 s, beyond git's own fetch and push.
+- **The engine's own gain is measured apart from the whole cycle's.** The time to feedback, the time to integration,
+  the waits for resources and whole development cycles go on being measured, so a faster engine is never mistaken
+  for faster development.
+- **The engine stands on its own.** It works without the wider product, without a particular agent or host, and
+  without a running service.
 - **No host is required.** The machine verifies, lands, releases and installs on its own. It needs a host only for
   what only a host gives: a platform the machine lacks, protection for its branches, and its pull requests. A host's
   CI is one more runner of the same contract, on whichever host a project uses.
@@ -108,7 +121,8 @@ status changes is stated in 6 documents.
 - **Each fact is written once:** a link's target, the release name and a rule's text.
 - **Stable contracts that grow by adding.** A new field, record kind, ecosystem, host or front end is an addition, and
   a change that breaks a contract goes through the breaking-change rules.
-- **Every project keeps working while the program takes over,** each on the release it pins.
+- **Every project keeps working on its pinned release** while the program takes over, and no project's upgrade forces
+  another's.
 - **The engine grows into the wider product's workflow engine** without a rewrite.
 
 ## Concepts
@@ -118,12 +132,16 @@ status changes is stated in 6 documents.
   implementation of each rule.
 - **The program, `dev-workflows`,** is the engine's front end: a command line, and an MCP server for agent sessions.
 - **A host** is a service a project's repository and CI live on, such as GitHub, GitLab, Azure DevOps or Forgejo. The
-  engine reaches it only through [the host interfaces](#hosts).
+  engine reaches it only through [the host interfaces](#the-host-interfaces).
 - **A runner** runs every job of a project's gate on one commit: the machine, or a host's CI.
-- **The gate's attestation** is the signed statement of one gate run's result on one commit, kept in git. A release
-  reads it, and no host's runs.
+- **The gate's attestation** is the signed statement of one gate run's result on one commit, kept in git.
 - **Admission** starts a run once the machine has room for what that run's checks were measured to need.
-- **A record** is one fact the project keeps, as data: a work item, a decision, a change, a release or a request.
+- **A record** is one permanent fact the project keeps, as data: a work item, a decision, a change, a release or a
+  request.
+- **A milestone** is a change in a record's state that the project keeps: work starting or ending, a decision, an
+  approval needed, a block, a deferral or a release.
+- **Live progress** is what a session is doing now: investigating, implementing, testing, reviewing, waiting, or
+  fixing a failed verification. It's operational state, never a record.
 - **The record store** is the folder `records/` at the repository's root, one JSON file for each record.
 - **A rendered document** is Markdown the program writes from records and templates, such as the changelog and the
   roadmap. It's committed, so a person reads it on `dev`, and it's never edited by hand.
@@ -133,12 +151,13 @@ status changes is stated in 6 documents.
   it: the project rules, the machine rules and the skills.
 - **A link name** is how a record or a fragment links to a document's section, such as
   `docs/verification.md#the-affected-set`, checked when it's rendered.
-- **The machine store** is one SQLite database for the machine, `~/.dev-workflows/machine.db`: admission's
-  measurements and reservations, release pins, the work registry, peer waits and the record of passes.
+- **The machine store** is one SQLite database for the machine, `~/.dev-workflows/machine.db`, holding its
+  operational state: admission's measurements and reservations, live progress, release pins, the work registry, peer
+  waits and the record of passes.
 - **The launcher** is the `dev-workflows` a session runs. It reads the release a project pins and runs that release's
   program from the machine's Dev-Workflows home.
-- **A contract** is the versioned JSON shape of a command's input and output, the same for the command line, the MCP
-  server and, later, the wider product.
+- **A contract** is the versioned JSON shape of an engine operation's input and output, the same for the command
+  line, the MCP server and, later, the wider product.
 
 ## Architecture
 
@@ -148,9 +167,9 @@ dependency, a deployment boundary or a test calls for one, and an architecture t
 | Assembly | What it holds | References |
 | --- | --- | --- |
 | `AlonSoft.DevWorkflows.Core` | The engine: the records' model and rules, Markdown scanning and rendering, the check map and the affected set, admission, versions, landings and releases, and the host interfaces, through interfaces for what it reads and runs | — |
-| `AlonSoft.DevWorkflows.Contracts` | The contracts: each command's input and output, each record kind's schema, and the gate attestation's predicate | — |
+| `AlonSoft.DevWorkflows.Contracts` | The contracts: each engine operation's input and output, each record kind's schema, and the gate attestation's predicate | — |
 | `AlonSoft.DevWorkflows.Git` | Git, run as a process, its machine-readable output parsed as bytes | Core |
-| `AlonSoft.DevWorkflows.Machine` | The machine as a runner: running checks, measuring each run's processor time and memory, and signing with the machine's key | Core |
+| `AlonSoft.DevWorkflows.Machine` | The machine as a runner: running checks, measuring each run's processor time and memory, and the machine's signing providers | Core |
 | `AlonSoft.DevWorkflows.GitHub` | GitHub's adapter for the host interfaces: its API, Actions, artifacts and rulesets | Core |
 | `AlonSoft.DevWorkflows.Storage` | The record store's files and the machine store's database | Core |
 | `AlonSoft.DevWorkflows.Packages` | Each package ecosystem: NuGet and npm, and one more as an addition | Core |
@@ -188,8 +207,8 @@ What it owns is the contract those services run: what a gate run is, and what it
   runner, and each host's CI another.
 - **The publishing destinations,** as they are today.
 
-A schedule needs no interface. The host's schedule or the operating system's scheduler runs a `dev-workflows` command,
-which decides whether there's work, as `actions/schedule-plan` does today.
+A schedule needs no interface. The host's schedule or the operating system's scheduler runs a `dev-workflows`
+command, which decides whether there's work, as `actions/schedule-plan` does today.
 
 ### Capabilities
 
@@ -214,38 +233,104 @@ smaller than any one host's features.
 
 ## The gate's attestation
 
+The direction is approved, and the replacement for today's release verification waits for
+[the trust model](#the-trust-model).
+
 - **A gate run states its result as an in-toto statement.** Its subject is the commit, by its git commit digest, and
   each artifact the run built, by its SHA-256 digest. Its predicate, a type Dev-Workflows defines and versions, gives
   each check, its verdict and its configuration, the runner, and when the run started and ended.
-- **It's signed where it's made,** in a DSSE envelope, the format in-toto signs with:
-  - on the machine, by the key git signs the machine's commits with;
-  - on a host's runner, by a key the host keeps as a secret, as the
-    [open decisions](#open-decisions) recommend.
-- **The repository lists the keys it trusts** in an allowed signers file. A change to that file touches security, and
-  gets its own review.
+- **It's signed where it's made, in a DSSE envelope,** the format in-toto signs with. Signing mechanisms are
+  interchangeable providers, such as the key git signs the machine's commits with, a protected signing key a host
+  keeps, or a host's keyless signing. A protected signing key is the first provider for a host's runner, once the
+  trust model is approved.
 - **It's kept in git,** as a note on the commit it states, so it moves with the repository to any host. A host's
   runner hands it over through the host's artifact store, and the command that verifies it writes the note, so CI
   needs no right to push.
-- **A release reads it.** The release check verifies the candidate's attestation: its signature, its subject, every
-  job's pass and each package's digest. It reads no host's runs, and it replaces `Find-GateRun`.
+- **A release reads it in place of a host's runs,** once the replacement has shown guarantees equal to today's
+  release verification. Until then, `Find-GateRun` and the release check verify each release as they do now, and the
+  attestation is verified beside them.
+
+### The trust model
+
+The trust model is designed, and approved by the maintainer, before the replacement for today's release verification
+is built. It covers:
+
+- how trust is established independently of what it trusts;
+- signing keys: who owns each, how it's isolated, and how it's rotated and revoked;
+- local verification kept apart from release authorization;
+- the runners, platforms and checks a project requires for a release;
+- the identities an attestation binds: the repository, the commit, the workflow, the configuration, the run's purpose
+  and the artifacts;
+- several attestations for one commit;
+- preserving git notes and synchronizing them between clones and hosts;
+- recovery where an attestation is unavailable;
+- verification against expectations established independently of the candidate.
+
+Two rules hold whatever it decides:
+
+- **A candidate never establishes its own trust,** and never reduces what its release is required to verify. The
+  expectations a release is verified against never come from the candidate's own files.
+- **A project may require independent CI verification,** a host's runner beside the machine, though the engine itself
+  runs without a host.
 
 ## Admission
 
 A run starts once the machine has room for what its checks need, measured, rather than once the whole machine is
-under a fixed load.
+under a fixed load. A small operation never routinely waits behind an unrelated large one where both can run safely.
+
+### Interactive and batch runs
+
+- **A run is interactive where a session is waiting on it now,** such as an inner-loop check or a command's own work,
+  and a batch run otherwise, such as a landing's affected set, a gate or a nightly run.
+- **An interactive run goes ahead of every waiting batch run.**
+- **A batch run runs at below-normal processor priority,** so interactive work stays responsive while both run.
+
+### Reservations
+
+- **Admission decides and reserves in one write transaction of the machine store,** so two runs can never both take
+  the last room. SQLite's write lock orders them, on every project's runs alike.
+- **A reservation names its holder** by its process ID and the process's start time, so a reused process ID never
+  holds another run's room.
+- **A reservation holds until its process ends,** however it ends. Each admission first releases every reservation
+  whose holder isn't running, so a crashed run's room comes back at the next admission, with no timeout to wait out.
+
+### Order and starvation
+
+- **Waiting runs are served in the order they asked,** interactive runs first.
+- **The run first in line keeps its claim on the room as it frees,** so later, smaller runs never keep an expensive
+  check from starting.
+- **A run behind it starts at once where it fits beside that claim,** or where its measured duration ends before the
+  first run's room is expected to come, from the running runs' measured durations, as a batch scheduler's backfilling
+  does. A small operation then waits behind an unrelated large one only where starting it would delay the large one.
+
+### Measuring demand
 
 - **Each run of a check records its demand** in the machine store: its wall time, its processor time and its peak
   memory, for its whole process tree, by project, check and configuration. Windows accounts for the tree through a job
-  object, and Linux and macOS through the children's resource usage.
+  object, Linux through a cgroup where the machine gives one, and Linux and macOS otherwise through the children's
+  resource usage.
 - **A run's demand is what its checks took,** the highest of each check's last five runs: its processors, as
   processor time over wall time, and its peak memory.
-- **A run starts where its demand fits what's free:** the processors a reading of the load shows idle, and the
-  memory available, less what runs admitted moments before reserved and the load doesn't show yet.
-- **A reservation holds until its process ends,** however it ends.
-- **A check with no measurement asks for the room a run asks for today:** processors under three-quarters busy, and a
-  quarter of the memory or 4 GB available.
-- **The same rule holds on every machine and runner,** each against its own processors and memory. No project marks a
-  check by hand.
+- **A container a check starts is outside its process tree,** so the check map names the containers it starts, by
+  the name patterns `Test-Machine` takes, and their usage is read from the container engine while the check runs.
+- **Shared infrastructure,** such as a database server or an emulator several runs use, is measured and reserved as
+  its own entry while it runs, once however many runs use it, and released when it stops.
+- **Contention distorts a run's duration more than its demand,** so demand is processor time and peak memory, and the
+  expected duration comes from runs that started with room for their demand.
+- **A demand that changes substantially shows at once:** a run's usage is read while it runs, and where it passes its
+  reservation, the reservation grows to it. A rise counts from the next run, a fall once five runs show it, and a
+  change to the check's configuration starts its measurements afresh.
+- **A check never measured asks for the room a run asks for today:** processors under three-quarters busy, and a
+  quarter of the memory or 4 GB available. Its first run records its demand.
+
+### Measuring admission
+
+- **Each run records when it asked, when it started and when it ended,** with its class, so
+  `dev-workflows admission report` gives the feedback latency of interactive runs and the throughput of batch runs.
+- **A change to admission is measured in paired runs** against the commit before it, for both latency and throughput,
+  and kept only where it helps.
+- **The same rule holds on every machine and runner,** each against its own processors and memory, and no project
+  marks a check by hand.
 
 Every run of checks then goes through admission, which starts at once what fits, so the machine rule on heavy runs
 becomes a rule on every run of checks.
@@ -274,23 +359,52 @@ changed.
 
 ### A record's identity
 
-Two branches, sessions or machines can make records at once, so a record's identity is unique without any one place
-handing it out.
+- **Every record keeps an immutable machine identity,** `id`, a UUID. A new record takes a time-ordered one, version
+  7, when it's made. A record imported from today's Markdown takes a name-based one, version 5, from the project's
+  name, the record's kind and its number or name, so importing again gives the same identity.
+- **A work item and a request also keep:**
+  - a permanent number in the project, which never changes once given;
+  - a readable slug, made from the title when the record is made, which is the file's name and is fixed once the
+    record lands;
+  - a title, which can change without changing the record's identity, its number or its slug.
+- **Existing numbers and references stay valid.** An imported record keeps the number it has.
+- **A reference names a record by its identity,** and a rendered document shows its number, once it has one, and its
+  title.
 
-- **A work item and a request are named by a slug,** a short name made from the title, which is the file's name. Two
-  records given the same slug on two branches meet as a conflict git names.
-- **The numbers today's records carry stay,** as a field of the record, so every reference to them keeps working.
-- **Whether a new record also takes a number** is an [open decision](#open-decisions).
+### Numbering at landing
+
+A record made on a branch has no number until its first landing on `dev`, so two branches never pick a number
+without seeing each other's.
+
+1. **The landing command prepares the landing:** it rebases the branch onto `dev`'s tip, as it does now.
+2. **It numbers each record on the branch that has none,** from the next number above the highest that `dev`'s tip
+   holds for its kind, in the order of the records' identities, so the result depends only on `dev`'s tip and the
+   branch.
+3. **It writes each number into the commit that adds its record,** and renders the documents that commit reaches,
+   rewriting the branch's commits from there as a rebase does. No commit of its own is added.
+4. **It refuses a slug `dev`'s tip already holds** for another identity, naming both records.
+5. **The final verification runs on the result,** the tip's affected set, before `dev` moves.
+6. **`dev` moves only by fast-forward from the tip the numbers were read from.** Where another landing moved it
+   meanwhile, this one refuses, as it does now, and the landing prepares again from the new tip and takes the next
+   numbers.
+
+So a number is unique because `dev` moves only from the tip it was allocated against, never because git happened to
+report a conflict. Only a landing on `dev` gives numbers: an agent's landing on a batch's integration branch gives
+none, and the batch's landing gives them all. The numbering never invalidates a review or a manual check: their
+records cover a record's file apart from its number, and a rendered document through the records it renders.
 
 ### Rendering
 
 - **The program renders each document from its records and its template,** the record forms in `docs/templates/`.
+- **A render reads only the records at one commit,** never git's history, the clock or the machine, so the same
+  records always render the same documents.
 - **A rendered document opens with a comment** that names the command that renders it and the records to edit.
 - **The documents check renders each document in memory** and compares it with the committed file. A difference
   names the document, its first differing line and the record to edit. It replaces most of the 6,862-line documents
   module.
-- **A merge driver re-renders a rendered document** where two branches changed it, so its conflicts resolve
-  themselves. The install command configures it in each clone.
+- **After a merge or a rebase, `dev-workflows render` regenerates every rendered document** from the combined
+  records, so a conflict in a rendered document always resolves without a merge driver. A merge driver the install
+  configures in each clone only saves that step.
 
 ### Each fact once
 
@@ -301,37 +415,84 @@ handing it out.
   document links to the rule rather than restating it.
 - **A link name that names no file or section fails the render,** naming the record or fragment that gives it.
 
-### Changing the records
+## Progress and milestones
 
-A session changes the records through the program, which writes the record, renders the documents, checks them and,
-for a change of state, commits it and lands it on `dev` at once:
+Live progress shows what's happening now, and milestones show what the project has established. The work stays
+visible all the time, and reporting it never becomes repository maintenance.
+
+| | Live progress | Milestones |
+| --- | --- | --- |
+| What | Investigating, implementing, testing, reviewing, waiting for resources, waiting for another session, fixing a failed verification | Work starting and ending, a decision, an approval needed, a block, a deferral, a release |
+| Kept in | The machine store, and later the wider product's monitoring | The record store, in the repository |
+| A change takes | One write to the machine store, with no commit, push or verification run | A record changed in the commit of the work that establishes it, wherever there's one |
+| Read through | `dev-workflows status`, and the stalls `Watch-Work` reports | The roadmap and the changelog rendered on `dev` |
+
+- **A milestone goes in the commit of the work that establishes it:** a start in the work's first change, an approval
+  needed in the change that proposes, an end in its last change, and a release in the release's own commit.
+- **A milestone with no work to carry it,** such as a decision taken in conversation or a block from outside, is a
+  change of its own, and lands as any change does.
 
 ```text
-dev-workflows item start workflow-engine --stage Designing --next "Write the design"
-dev-workflows item stage workflow-engine Verifying --next "Review the batch"
+dev-workflows item start workflow-engine
+dev-workflows progress set Testing --item workflow-engine
 dev-workflows change add --kind Fixed --item project-sessions --text "..."
 dev-workflows decision add --by maintainer --file decision.json
 ```
 
+The record commands write the record and render the documents in the working tree, for the work's commit to carry.
+`progress set` writes only the machine store.
+
 ## The machine store
 
-- **The machine's shared state is one SQLite database in WAL mode,** read and written in transactions by each process
-  that needs it. No process runs to hold it.
+- **The machine's operational state is one SQLite database in WAL mode,** read and written in transactions by each
+  process that needs it. No process runs to hold it.
 - **It replaces the files moved into place today,** whose replacement has to retry while another process holds them
   open.
-- **It has a schema version and migrations,** run by the first process of a newer release to open it.
-- **The releases on the machine that predate the program keep their own files.** The program migrates their state
-  into the database once no pin on the machine names such a release, as the pin records show.
+- **It holds no permanent fact.** Its reservations and live progress last as long as their processes, the record of
+  passes and the measurements are evidence a run can establish again, and its pins and registry index what the
+  projects' own files hold.
+
+### Engine versions running together
+
+Projects on one machine pin different releases, so several engines open the same database at once. Each release's
+compatibility is defined before the shared database is built, by these rules:
+
+- **Each release declares the schema versions it reads and writes.**
+- **The schema expands before it contracts.** A release adds tables and columns, which older releases ignore. It
+  removes or redefines one only once no release that reads it is pinned on the machine, as the pin records show.
+- **So a newer engine never migrates the database past what an installed, supported pin reads,** and a project's
+  upgrade never forces another project to upgrade.
+- **A downgrade works,** since a project that pins an older release again finds nothing contracted that it reads.
+- **A release that meets a schema it can't read refuses,** naming the release that reads it.
+
+### Recovery
+
+- **Each migration runs in one transaction** with its change to the schema version, so an interrupted migration
+  leaves the database as it was.
+- **A database that can't be opened, or fails its integrity check, is moved aside,** named, and started afresh. Every
+  check then runs again and is measured again, and nothing a guarantee depends on is lost, since nothing permanent
+  lives there.
+
+### Beside the PowerShell tooling
+
+- **A release that predates the program keeps its own files,** and the program reads and writes none of them.
+- **Each sees the other's runs through the machine's load.** Admission reads the load as well as its reservations,
+  and the PowerShell `Invoke-HeavyRun` reads the load, so neither overloads a machine the other is using.
+- **The program moves a PowerShell release's state into the database** only once no pin on the machine names such a
+  release.
 
 ## Installing the program
 
 - **The install builds the program from the release's tag** with the .NET SDK the release pins, framework-dependent
   and ReadyToRun, into the release's folder in the machine's Dev-Workflows home. The launcher runs it from there.
-- **The .NET SDK becomes a prerequisite** on a machine, and on a runner that runs the program. A runner builds the
-  program once a job, from the host's cache where the host has one. The first stage measures that build against
+- **The .NET SDK becomes a prerequisite** on a machine, and on a runner that runs the program.
+- **A valid build is reused rather than built again.** Its output is keyed by the tag's commit, the SDK's version and
+  the platform. A job takes it from the machine's home or from the host's cache where the key matches, and builds it
+  only where none does. It's released with its release's checkout, or when the host's cache expires it.
+- **The first step measures the install, a cold start, a repeated run and the cost added to a CI runner,** against
   today's import of the modules.
-- **A binary distribution is an addition for later:** Native AOT binaries in a package feed, which drop the
-  prerequisite. It's a new publishing destination, for the maintainer to approve.
+- **A Native AOT distribution is a later decision.** The code stays trimming-safe and AOT-safe, so it would need no
+  change to the code.
 
 ## Processing and performance
 
@@ -344,23 +505,19 @@ dev-workflows decision add --by maintainer --file decision.json
   reads many objects keeps one `git cat-file --batch` process for them.
 - **Independent work runs in parallel,** such as reading the documents, bounded by the processors, with cancellation
   throughout, and every wait on a signal, never on the clock.
-- **The code is trimming-safe and Native AOT-safe,** so a binary distribution needs no change to it. The first stage
-  measures the ReadyToRun build's start against the read budget, and where it misses, the binary distribution is how
-  the budget is met.
 - **A cache states what it holds and when that's valid:** in the MCP server, a parsed document is kept while its git
   object ID matches, and released with the process. It stays only where a measurement shows what it saves.
-- **The benchmarks measure time and allocations** of the parsers, the renderer, the affected set and the start, and
-  each candidate records them against the goals' budgets.
+- **The benchmarks measure time and allocations** of the parsers, the renderer, the affected set, admission and the
+  start, and each candidate records them against the goals' budgets.
 
 ## Extending and evolving
 
 - **Each extension point is an interface, registered explicitly:** a record kind, a rendered document, a check map's
-  selection, a package ecosystem, a publishing destination, a host and an agent's session records. GitHub and Claude
-  Code are the first implementations of theirs, beside the machine for the host interfaces, and another is an
-  addition.
+  selection, a package ecosystem, a publishing destination, a host, a signing provider and an agent's session
+  records. GitHub and Claude Code are the first implementations of theirs, beside the machine for the host interfaces,
+  and another is an addition.
 - **Contracts grow by adding.** A new optional field keeps its version. A removed or renamed field is a new version,
   and the program answers each version a caller asks for until a breaking release drops it.
-- **The MCP server's tools come from the same contracts,** so the command line and the tools never drift apart.
 - **An expected refusal is a result with an error code,** naming where it is and what was wrong. Anything unexpected
   reaches the front end, which reports it and exits with a failure.
 - **A release reads the records and contracts of every earlier release,** and refuses a later schema, naming the
@@ -368,53 +525,62 @@ dev-workflows decision add --by maintainer --file decision.json
 
 ## The front ends
 
+Every front end calls the same engine operations, through their contracts, and enforces the same rules. No front end
+holds a business or workflow rule of its own: each maps its input to an operation and the operation's result back.
+
 - **The command line** uses `System.CommandLine`. Every command gives `--json`, its contract, beside text for a
   person.
-- **The MCP server, `dev-workflows mcp`,** runs over standard input and output, started by Claude Code with each
-  session from the project's `.mcp.json`, which the install command writes. It stays running for the session, so its
-  calls pay no start. Claude Code's permissions govern each tool. A step the rules reserve for the maintainer's word,
-  a release or a ruleset's change, is a command, never a tool.
+- **The MCP server, `dev-workflows mcp`,** comes once the record commands exist. It runs over standard input and
+  output, started by Claude Code with each session from the project's `.mcp.json`, which the install command writes.
+  It stays running for the session, so its calls pay no start. Claude Code's permissions govern each tool. A step the
+  rules reserve for the maintainer's word, a release or a ruleset's change, is a command, never a tool.
 - **The PowerShell commands become thin wrappers** while their area moves: each keeps its name and parameters, calls
   the program with `--json` and returns its result, so projects' rules and workflows keep working.
 - **The actions call the program,** and each host's workflows are thin calls to it.
-- **The wider product's host composes the engine** later, beside its own.
+- **The wider product's integration composes the engine** later, beside its own, and calls the same operations.
 
 ## Moving there
+
+### The release line
+
+- **`1.0.0` is prepared from the current release candidate's capabilities,** under the ordinary release requirements
+  and on the maintainer's authorization. It adds nothing a release candidate didn't carry, as
+  [Stages](../versions.md#stages) requires.
+- **The engine is developed under `2.0.0`,** from `2.0.0-alpha.1`, while only Dev-Workflows runs the program, and in
+  previews from the first release a project takes. At least one preview and one release candidate come before
+  `2.0.0`, as Stages requires.
+- **Every project keeps working on its pinned release** throughout, and takes the release that carries a stage when
+  it needs it.
+
+### The stages
 
 The program grows beside the PowerShell tooling in stages. Each stage is a feature, built as
 [the increments decision](../decisions.md#work-is-built-in-increments-that-take-minutes) sets out: its MVP first, the
 smallest version a session can use in place of the PowerShell it replaces, then increments that take minutes, each
 verified and landed.
 
-- **A stage's results equal the PowerShell results** before its PowerShell commands wrap the program, compared on the
-  gate's cases and on every project's documents and records, read through git.
-- **After the foundation, the slowest work measured comes first:** the documents check, admission and the records.
-- **The implementation plan lists each stage's increments** once the design is approved. A stage keeps its plan step
-  however many increments build it.
+- **Each stage brings a usable capability and shows its benefit** in paired runs before the PowerShell it replaces
+  gives way to a wrapper.
+- **A stage's results equal the PowerShell results** first, compared on the gate's cases and on every project's
+  documents and records, read through git.
+- **The implementation plan lists each stage's increments.** A stage keeps its plan step however many increments
+  build it.
 
 | Stage | Its MVP |
 | --- | --- |
-| 1. The foundation | `dev-workflows --version`, built and tested in the gate on Windows, Linux and macOS, built by the install from the release's tag, and run through the launcher |
+| 1. The foundation and the launcher | `dev-workflows --version`, built and tested in the gate on Windows, Linux and macOS, built by the install from the release's tag, and run through the launcher |
 | 2. The documents check | The link and anchor check, which `Test-DocumentLink` calls, with the same results on every project's documents |
-| 3. Admission | `Invoke-HeavyRun` admitting each run by its measured demand, on the machine store's first tables |
-| 4. The records as data | Work items: their schema, the roadmap's import and rendering, the render check, and the `item` commands |
-| 5. The rendered rules | One fragment, the rule on when the roadmap's status changes, included in each document that states it |
+| 3. Measured admission | `Invoke-HeavyRun` admitting each run by its measured demand, with reservations and their recovery, on the machine store's first tables |
+| 4. The records and their rendering | Work items: their schema and identity, the roadmap's import and rendering, the render check, numbering at landing, and the `item` and `progress` commands |
+| 5. The rule fragments | One fragment, the rule on when the roadmap's status changes, included in each document that states it |
 | 6. The MCP server | The record commands and the documents check as tools |
 | 7. Git, the affected set and landings | `Get-AffectedSet`'s result from the program, the same as the PowerShell result on the gate's cases |
-| 8. The hosts and the gate's attestation | The gate on the machine signing an attestation of its run, kept as a note, which `dev-workflows gate verify` verifies |
-| 9. Releases, packages, publishing destinations, upgrades and pre-tests | The release check verifying the candidate's attestation in place of reading a host's run |
+| 8. The hosts | The host interfaces, with GitHub's adapter and the machine's passing the contract tests |
+| 9. Releases, attestations, packages, publishing destinations, upgrades and pre-tests | The gate's attestation verified beside today's release verification, under the approved trust model, until it shows equal guarantees |
 | 10. The automation | The watcher, the taker and the sync on the host interfaces, with the nightly run on the operating system's scheduler as well as the host's |
 | 11. The actions on the program | Each action a thin call to the program, and the PowerShell module retired in a breaking release |
 
-The first stage's increments show the size each takes:
-
-1. The solution, `Core` and `Contracts`, with the architecture test.
-2. The command line, with `--version` and its `--json` contract.
-3. The gate building and testing the solution on each platform.
-4. The install building the program from the tag into the release's folder.
-5. The launcher resolving a project's pin and running that release's program.
-
-Each project takes the release that carries a stage when it needs it, as today. The import converts a project's
+The design of the trust model goes on beside stages 1 to 8, which don't depend on it. The import converts a project's
 Markdown records to data in the commit that takes the release that moves the records, and renders them back to show
 nothing was lost.
 
@@ -428,7 +594,7 @@ xUnit on Microsoft.Testing.Platform, one registrar for each assembly, results th
 architecture test. The engine makes the same choices, so the product takes its assemblies as packages:
 
 - its command line resolves a project's pin as the launcher does, and calls the engine;
-- its host reads the machine store and serves the contracts;
+- its host reads the machine store, live progress included, and serves the contracts;
 - its dashboard renders the same records, and reads each gate's attestation from git, whatever host the project uses.
 
 The engine references none of the product's types. The product's monitoring, collector, host and dashboard stay out
@@ -440,16 +606,20 @@ of this design.
 | --- | --- |
 | A record that doesn't parse, or breaks its schema | The command names the file, the field and what was wrong, and renders nothing |
 | A rendered document edited by hand | The documents check names the document, its first differing line and the record to edit |
-| Two branches change the same record, or give two records one slug | Git reports a conflict in that one file. A rendered document re-renders through the merge driver |
+| Two branches change the same record | Git reports a conflict in that one file, and `dev-workflows render` regenerates the rendered documents from the combined records |
+| Two landings number records at once | The second finds `dev` moved, refuses, and prepares again from the new tip, taking the next numbers |
+| A branch gives a slug `dev` already holds | The landing refuses, naming both records |
 | A pin names a release the machine doesn't have | The launcher names the pin and the command that installs it |
 | The .NET SDK the release pins is missing | The install refuses, naming the SDK's version and how to install it |
 | The machine store is busy | A write waits for SQLite's lock up to its timeout, then fails, naming the database |
-| A record or contract from a later release | The program refuses it, naming the release that reads it |
+| The machine store can't be opened, or fails its integrity check | It's moved aside, named and started afresh, and every check runs and is measured again |
+| A run crashes holding a reservation | The next admission finds its holder gone and releases its room |
+| A check never measured | It asks for the room a run asks for today, and its first run records its demand |
+| A record, a contract or a schema from a later release | The program refuses it, naming the release that reads it |
 | A release on the machine predates the program | It keeps its own files, and the program leaves them until no pin names such a release |
 | The host can't be reached | What the machine does on its own goes on. A step that needs the host, a push, a check only its runners can run or its branches' protection, refuses, naming the host and the step |
 | A host lacks a capability a step needs | The step refuses, naming the capability and the host |
-| An attestation whose signature, key or subject doesn't verify | The release check refuses, naming the commit and what didn't verify |
-| A check with no measured demand | It asks for the room a run asks for today, and its first run records its demand |
+| An attestation whose signature, key or subject doesn't verify | The verification refuses, naming the commit and what didn't verify |
 
 ## Examples
 
@@ -458,14 +628,14 @@ A work item's record:
 ```json
 {
   "schemaVersion": 1,
-  "slug": "workflow-engine",
+  "id": "0193a0c4-5d2e-7b31-9f40-2c8e1a7d6b54",
   "number": 85,
+  "slug": "workflow-engine",
   "title": "A program that does what the scripts do, with the records kept as data and the documents rendered from them",
   "state": "InProgress",
-  "stage": "AwaitingApproval",
   "target": null,
-  "nextStep": "The maintainer decides the workflow engine design",
-  "proposal": "docs/proposals/workflow-engine-design.md"
+  "nextStep": "Stage 1, the foundation and the launcher",
+  "design": "docs/proposals/workflow-engine-design.md"
 }
 ```
 
@@ -488,18 +658,11 @@ A command's contract, as `dev-workflows check documents --json` might answer:
 }
 ```
 
-## Open decisions
+## Open questions
 
-| Question | Recommendation |
-| --- | --- |
-| Which release line carries the program? | Release `1.0.0` from what `1.0.0-rc.12` holds, and build the program as `2.0.0`, since a release candidate takes no new design of this size |
-| What are its names? | `AlonSoft.DevWorkflows` for the assemblies and `dev-workflows` for the command, with the wider product taking the engine as packages, so no name changes when it does |
-| How is it installed? | The install builds it from the release's tag with the pinned .NET SDK, ReadyToRun, so installing needs no host and no new publishing destination. Native AOT binaries in a package feed come later, once the maintainer approves that destination |
-| How are the records stored? | One JSON file for each record under `records/`. SQLite in the repository is turned down, since git can neither show nor merge a change to it |
-| Does a new work item or request still take a number? | No: its slug names it, and a document names it by its title. That changes the writing rule that a roadmap item keeps a number for good. A number chosen on the branch, as today, collides when two branches choose at once, and one handed out at landing makes the landing write a commit of its own |
-| How does a host's runner sign the gate's attestation? | With a key the host keeps as a secret, its public half in the allowed signers file, since that works the same on every host. Keyless signing through the public Sigstore service is turned down as the default, since it writes the repository's name to a public log |
-| When does the MCP server come? | Once the record commands exist, after the records move |
-| What happens to item 84, the roadmap's status reaching `dev` as it changes? | Land the rule now, as it was approved. The record commands then carry it out themselves |
+- **The trust model,** designed for the maintainer's approval before stage 9 replaces today's release verification,
+  as [The trust model](#the-trust-model) sets out.
+- **A Native AOT distribution,** a later decision, which would be a new publishing destination.
 
 ## Alternatives turned down
 
@@ -512,19 +675,26 @@ A command's contract, as `dev-workflows check documents --json` might answer:
   the machine store's transactions already give.
 - **A CI service, scheduler or code host of Dev-Workflows' own,** which adds services to run and secure, where each
   host's own already do the work.
-- **A gate's result read from one host's runs,** as `Find-GateRun` reads it today, which ties every release to that
+- **A gate's result read from one host's runs** as the only release verification, which ties every release to that
   host.
 - **Checks marked light or heavy by hand,** which every project would keep up, and which drift from what a check
   costs.
 - **Native AOT binaries attached to a host's releases as the only install,** which ties installing to that host.
+- **A record named by its number alone,** which two branches can choose at once, or by its slug alone, which loses
+  the permanent number people and records use.
+- **Live progress committed to the repository,** which turns each step of the work into a commit, a push and a check.
 - **LibGit2Sharp in place of the git command,** a native dependency that lags git's worktrees and partial clones.
 - **SQLite for the repository's records,** which git can't diff or merge.
 
 ## Related decisions
 
+- [The workflow engine design is approved, with
+  amendments](../decisions.md#the-workflow-engine-design-is-approved-with-amendments)
 - [Changes are verified locally through integration, and CI verifies the nightly run and each
   release](../decisions.md#changes-are-verified-locally-through-integration-and-ci-verifies-the-nightly-run-and-each-release)
 - [Work is built in increments that take minutes](../decisions.md#work-is-built-in-increments-that-take-minutes)
+- [The tooling is written in PowerShell 7](../decisions.md#the-tooling-is-written-in-powershell-7), superseded in
+  part
 - [The roadmap shows the open work by its state, and released work leaves it for the changelog, from
   `1.0.0-rc.7`](../decisions.md#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7)
 - [The work goes faster: speed first, one review for each batch, and lighter
