@@ -127,7 +127,8 @@ status changes is stated in 6 documents.
 - **The workflow engine** is the library that holds every rule the tooling decides: the records and their states,
   the check map and the affected set, admission, versions, landings, candidates and releases. It's the one
   implementation of each rule.
-- **The program, `dev-workflows`,** is the engine's front end: a command line, and an MCP server for agent sessions.
+- **The program, `dev-workflows`,** runs the engine's front ends: a command line, and an MCP server for agent
+  sessions.
 - **A host** is a service a project's repository and CI live on, such as GitHub, GitLab, Azure DevOps or Forgejo. The
   engine reaches it only through [the host interfaces](#the-host-interfaces).
 - **A runner** runs every job of a project's gate on one commit: the machine, or a host's CI.
@@ -158,29 +159,134 @@ status changes is stated in 6 documents.
 
 ## Architecture
 
-The engine is C# on .NET 11, with an assembly where a dependency, a deployment boundary or a test calls for one, and
-an architecture test that holds the boundaries.
+The engine is C# on .NET 11, in the folder `engine/` at the repository's root. Its assemblies form layers that
+reference each other in one direction, and an architecture test holds every reference. An assembly is added where a
+dependency, a deployment boundary or a test calls for one, once something uses it.
 
-| Assembly | What it holds | References |
+### The layers
+
+Each name in the diagram is its assembly's, after `AlonSoft.DevWorkflows.`, and each arrow is a reference.
+
+```mermaid
+flowchart BT
+    subgraph frontEnds [Front ends]
+        CommandLine
+        Mcp
+    end
+    subgraph adapters [Adapters]
+        Git
+        Machine
+        GitHub
+        Storage
+        Packages
+    end
+    Program[The program] --> frontEnds
+    Program --> adapters
+    frontEnds --> Core
+    adapters --> Core
+    Core --> Contracts
+```
+
+| Layer | Assembly | What it holds | References |
+| --- | --- | --- | --- |
+| The contracts | `AlonSoft.DevWorkflows.Contracts` | Each engine operation's input and output, the gate attestation's predicate, and their versions, with no logic | — |
+| The engine | `AlonSoft.DevWorkflows.Core` | The engine as a library: the records' model and rules, Markdown scanning and rendering, the check map and the affected set, admission, versions, landings and releases, the host interfaces, and the interfaces it reads and runs through | Contracts |
+| An adapter | `AlonSoft.DevWorkflows.Git` | Git, run as a process, its machine-readable output parsed as bytes | Core |
+| An adapter | `AlonSoft.DevWorkflows.Machine` | The machine as a runner: running checks, measuring each run's processor time and memory, and the machine's signing providers | Core |
+| An adapter | `AlonSoft.DevWorkflows.GitHub` | GitHub's adapter for the host interfaces: its API, Actions, artifacts and rulesets | Core |
+| An adapter | `AlonSoft.DevWorkflows.Storage` | The record store's files and the machine store's database | Core |
+| An adapter | `AlonSoft.DevWorkflows.Packages` | Each package ecosystem: NuGet and npm, and one more as an addition | Core |
+| A front end | `AlonSoft.DevWorkflows.CommandLine` | The commands, on System.CommandLine | Core |
+| A front end | `AlonSoft.DevWorkflows.Mcp` | The MCP server's tools, on the MCP SDK | Core |
+| The program | `AlonSoft.DevWorkflows` | `dev-workflows`: its entry point, which composes the other assemblies and runs the command it's given | All of them |
+
+- **`Contracts` references nothing and holds no logic,** so a tool that reads the engine's answers can take it alone.
+- **`Core` references `Contracts` alone,** and no process, file system, network, SQLite, host or agent type. It reads
+  and runs through interfaces the adapters implement, so every rule is tested in memory. Its operations take and
+  return their contracts, so the engine's model becomes a contract once, in `Core`.
+- **An adapter or a front end references `Core` alone.** Each further host is an adapter of its own, such as
+  `AlonSoft.DevWorkflows.GitLab`, so a project composes only the hosts it uses.
+- **A front end holds no rule.** It maps its input to an operation and the operation's result back, and it's the one
+  assembly that takes its library, System.CommandLine or the MCP SDK.
+- **The program composes the other assemblies,** and holds no rule and no front end of its own.
+
+### Three representations
+
+A record has three shapes, and each can change without the others:
+
+- **its file,** the shape the record store holds, with its `schemaVersion`, in its concept's `Format/` folder in
+  `Core`;
+- **its model,** the immutable value the engine's rules work on, in its concept's `Snapshot/` folder;
+- **its contract,** the shape an operation answers with, in `Contracts`.
+
+A record's file migrates, as [the record store](#the-record-store) sets out, without changing what a caller reads,
+and a contract takes a new version without rewriting a project's records.
+
+### Inside an assembly
+
+- **Each assembly has one public entry,** `AddDevWorkflows<Name>`, which registers its services explicitly, never by
+  scanning, with `<Name>Options` and its validator where the assembly takes settings. Types are internal by default,
+  public only where another assembly needs them.
+- **Composition uses Microsoft.Extensions.DependencyInjection.** The .NET Generic Host is taken only where a
+  measurement shows that a command that only reads still answers within [its budget](#goals) with it.
+- **`Core` keeps a folder for each concept, `Features/<Concept>/`,** named as this design names the concept, such as
+  `Records`, `Documents`, `Admission` and `Landings`. It holds the concept's operations and rules, with `Format/` and
+  `Snapshot/` where the concept has them. `Infrastructure/<Concern>/` holds the interfaces `Core` reads and runs
+  through, such as processes, files and the clock.
+- **A type's name says its role,** and each role's word means one thing in every assembly. A type with none of these
+  roles is named for what it is.
+
+| Name | Role |
+| --- | --- |
+| `*Reader` | Reads, and changes nothing |
+| `*Writer` | Writes |
+| `*Parser` | Turns bytes into a model |
+| `*Renderer` | Turns a model into text |
+| `*Validator` | Checks a value and gives its problems |
+| `*Options` | An assembly's settings |
+| `*Snapshot` | An immutable model |
+| `*Result` | An operation's outcome, with its refusals' kinds in an `*ErrorKind` |
+| `*Command` | A command of the command line |
+| `*Tool` | A tool of the MCP server |
+| `Json*` and `*JsonContext` | A file's shape, and its source-generated serializer |
+
+### Names
+
+Each vocabulary has one form, so a name's shape says what kind of name it is.
+
+| Vocabulary | Form | Examples |
 | --- | --- | --- |
-| `AlonSoft.DevWorkflows.Core` | The engine: the records' model and rules, Markdown scanning and rendering, the check map and the affected set, admission, versions, landings and releases, and the host interfaces, through interfaces for what it reads and runs | — |
-| `AlonSoft.DevWorkflows.Contracts` | The contracts: each engine operation's input and output, each record kind's schema, and the gate attestation's predicate | — |
-| `AlonSoft.DevWorkflows.Git` | Git, run as a process, its machine-readable output parsed as bytes | Core |
-| `AlonSoft.DevWorkflows.Machine` | The machine as a runner: running checks, measuring each run's processor time and memory, and the machine's signing providers | Core |
-| `AlonSoft.DevWorkflows.GitHub` | GitHub's adapter for the host interfaces: its API, Actions, artifacts and rulesets | Core |
-| `AlonSoft.DevWorkflows.Storage` | The record store's files and the machine store's database | Core |
-| `AlonSoft.DevWorkflows.Packages` | Each package ecosystem: NuGet and npm, and one more as an addition | Core |
-| `AlonSoft.DevWorkflows` | The program: the launcher, the command line, the MCP server and the composition of the rest | All of them |
+| An engine operation | `<Concept>.<Verb>`, in PascalCase | `Items.Start`, `Documents.Check` |
+| A command | `<noun> <verb>`, in lowercase, the noun naming the record or concept it acts on, or one word for a command over the whole project | `item start`, `documents check`, `render` |
+| An MCP tool | `<verb>_<noun>`, in snake_case | `start_item`, `check_documents` |
+| A JSON field | camelCase | `schemaVersion`, `nextStep` |
+| A JSON value from a fixed set | kebab-case | `in-progress`, `missing-anchor` |
+| A file or a folder the engine reads or writes | kebab-case | `records/items/workflow-engine.json` |
 
-- **`Core` references nothing of the others,** and no process, file system, network, SQLite, host or agent type. It
-  reads and runs through interfaces the other assemblies implement, so every rule is tested in memory.
-- **`Contracts` references nothing,** so a tool that reads the engine's answers can take it alone.
-- **Each further host is an assembly of its own,** such as `AlonSoft.DevWorkflows.GitLab`, so a project composes only
-  the hosts it uses.
-- **Types are internal by default,** public only where another assembly needs them.
-- **Services are registered explicitly,** one registrar for each assembly, never by scanning.
-- **Tests mirror the assemblies,** with xUnit on Microsoft.Testing.Platform, an architecture test, and a
-  `benchmarks/` project whose results are recorded.
+- **An operation has one name in each vocabulary,** each derived from the others: `Items.Start`, `item start` and
+  `start_item`. A command may take operations that differ only in their input's shape under one verb, and the MCP
+  server keeps each a tool of its own.
+- **Every name in these vocabularies is part of a contract,** so renaming one is a breaking change.
+
+### Tests and the build
+
+- **Each assembly has a test assembly, `<Assembly>.Tests`,** whose folders mirror its assembly's, with `Support/`
+  mirroring them for its fakes. Fakes that several test assemblies share are in
+  `AlonSoft.DevWorkflows.Tests.Support`, and `AlonSoft.DevWorkflows.Architecture.Tests` holds the references the layers
+  allow. The tests run with xUnit on Microsoft.Testing.Platform.
+- **`benchmarks/` holds the benchmarks,** whose results are recorded.
+- **`engine/` holds what every assembly shares:** the .NET SDK the release pins, each package's version, once, and the
+  build's rules. Those are nullable references, warnings as errors, the .NET analyzers at their latest level with code
+  style enforced in the build, and the trimming and AOT analyzers.
+
+```text
+engine/
+├── AlonSoft.DevWorkflows.slnx
+├── global.json, Directory.Build.props, Directory.Packages.props
+├── src/            an assembly to a folder, named as the assembly
+├── tests/          a test assembly to a folder, named as the test assembly
+└── benchmarks/
+```
 
 ## Hosts
 
@@ -612,14 +718,14 @@ A work item's record:
   "number": 85,
   "slug": "workflow-engine",
   "title": "A program that does what the scripts do, with the records kept as data and the documents rendered from them",
-  "state": "InProgress",
+  "state": "in-progress",
   "target": null,
   "nextStep": "Stage 1, the foundation and the launcher",
   "design": "docs/proposals/workflow-engine-design.md"
 }
 ```
 
-A command's contract, as `dev-workflows check documents --json` might answer:
+A command's contract, as `dev-workflows documents check --json` might answer:
 
 ```json
 {
@@ -628,7 +734,7 @@ A command's contract, as `dev-workflows check documents --json` might answer:
   "links": 2438,
   "problems": [
     {
-      "code": "MissingAnchor",
+      "code": "missing-anchor",
       "file": "docs/guide.md",
       "line": 12,
       "target": "verification.md#the-affected-sets",
@@ -668,6 +774,9 @@ A command's contract, as `dev-workflows check documents --json` might answer:
 
 ## Related decisions
 
+- [The engine's assemblies form layers in one direction, and each kind of name has one
+  form](../decisions.md#the-engines-assemblies-form-layers-in-one-direction-and-each-kind-of-name-has-one-form)
+- [The engine's code is in `engine/`](../decisions.md#the-engines-code-is-in-engine)
 - [The workflow engine stands on its own, with no wider product in its
   design](../decisions.md#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design)
 - [The workflow engine design is approved, with

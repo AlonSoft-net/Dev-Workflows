@@ -25,6 +25,47 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The engine's assemblies form layers in one direction, and each kind of name has one form
+
+*December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+
+- **Decision:** the engine is built as [its design's architecture](proposals/workflow-engine-design.md#architecture)
+  sets out:
+  - its assemblies form layers that reference each other in one direction: `Contracts` references nothing, `Core`
+    references `Contracts` alone and turns its model into contracts, each adapter and front end references `Core`
+    alone, and the program only composes them;
+  - the command line and the MCP server are front ends, each in an assembly of its own;
+  - a record has three shapes, its file, its model and its contract, and each changes without the others;
+  - `Core` keeps a folder for each concept, a type's name says its role, and each kind of name has one form:
+    operations, commands, MCP tools, JSON fields and values, and files. An operation takes one name of each kind.
+- **Why:** with `Core` and `Contracts` each referencing nothing, every front end would turn the engine's model into
+  contracts on its own. A front end in an assembly of its own keeps its library, System.CommandLine or the MCP SDK, out
+  of every other assembly, and reaches the engine only through `Core`'s operations. One shape for a record's file and
+  its contract would make each migration of a project's records a breaking change for every caller. One form for each
+  kind of name tells a reader what kind a name is, and gives one surface's name from another's.
+- **Alternatives:** the design as approved, with `Core` and `Contracts` each referencing nothing, one program assembly
+  holding the command line and the MCP server, and `Contracts` holding each record kind's schema; a shared layer
+  beneath `Core`, which nothing needs yet; and the .NET Generic Host by default, which waits on a measurement of its
+  start.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md#architecture)
+
+## The engine's code is in `engine/`
+
+*December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+
+- **Decision:** the engine's solution, its assemblies, their tests and its benchmarks are in the folder `engine/` at
+  the repository's root, beside the PowerShell tooling's folders, as
+  [the design's architecture](proposals/workflow-engine-design.md#tests-and-the-build) sets out.
+- **Why:** the install builds the program from the release's tag, so one tag versions the rules, the PowerShell tooling
+  and the program, and a project's pin names all three. One folder leaves the PowerShell tooling's layout as it is, and
+  gives the check map one path for the engine.
+- **Alternatives:** a repository of its own, with versions, tags and a pin in every project of its own, and a gate
+  that checks two repositories against each other; and the engine's assemblies in `src/`, their tests beside the
+  PowerShell tooling's in `tests/`.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md#tests-and-the-build)
+- **Supersedes:** in part, [The repository's layout](#the-repositorys-layout): the folder `engine/`, which holds the
+  engine with its own tests
+
 ## The workflow engine stands on its own, with no wider product in its design
 
 *December 31, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5634,7 +5675,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ## The repository's layout
 
-*December 10, 2026 · Decided by the maintainer · Accepted · In force*
+*December 10, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 31, 2026, by [The engine's code is in `engine/`](#the-engines-code-is-in-engine): the folder `engine/`, which holds the engine with its own tests*
 
 - **Decision:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
   `automation/` the automation's workflow templates and scripts, `rulesets/` the rulesets' definitions, and `tests/`
@@ -6309,6 +6350,8 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The engine's assemblies form layers in one direction, and each kind of name has one form](#the-engines-assemblies-form-layers-in-one-direction-and-each-kind-of-name-has-one-form)
+- [The engine's code is in `engine/`](#the-engines-code-is-in-engine)
 - [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design)
 - [The workflow engine design is approved, with amendments](#the-workflow-engine-design-is-approved-with-amendments)
 - [A script sets the encoding it reads and writes](#a-script-sets-the-encoding-it-reads-and-writes)

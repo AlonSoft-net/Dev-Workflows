@@ -25,9 +25,11 @@ commit.
 *Planned*
 
 - **Change** — The design's stage 1, in these increments:
-  1. The solution, with `Core` and `Contracts` and the architecture test that holds their references.
-  2. The command line, with `--version` and its `--json` contract.
-  3. The gate building and testing the solution on Windows, Linux and macOS, as a check in the check map.
+  1. The solution in `engine/`, with `Contracts`, `Core`, the settings every assembly shares, the architecture test
+     that holds their references, and the gate's part that builds and tests the solution, which the paths under
+     `engine/` reach.
+  2. The command line, with `CommandLine` and the program, `--version` and its `--json` contract.
+  3. The gate's part on Windows, Linux and macOS in CI.
   4. The install building the program from the release's tag into the release's folder, and reusing a valid build by
      its key.
   5. The launcher resolving a project's pin and running that release's program.
