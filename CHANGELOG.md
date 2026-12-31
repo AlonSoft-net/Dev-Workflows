@@ -12,6 +12,13 @@
   stable rules hold: a break comes only in a major version, as [Breaking changes](docs/versions.md#breaking-changes)
   sets out, and the standing decision that let release candidates take deliberate breaks ends.
 
+### Work
+
+| # | Work | Proposal | Model time |
+| ---: | --- | --- | ---: |
+| 86 | The first stable release | | 0.9 h |
+| | **Total** | | **0.9 h** |
+
 ## `1.0.0-rc.12`
 
 *December 30, 2026*
