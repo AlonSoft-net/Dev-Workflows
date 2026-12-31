@@ -4,7 +4,8 @@ name: Checks
 # on the nightly run from dev, so the jobs that check dev and the code they run come from the same commit. On the
 # nightly run it also files each job that failed as an issue labeled nightly, or adds the night to the issue open for
 # it, with dev's actions. Each job runs the gate its input names of its parts: the full gate, or on an outside
-# contributor's pull request the fast gate.
+# contributor's pull request the fast gate. The engine's job builds the engine and runs its tests on each platform,
+# whatever the gate.
 on:
   workflow_call:
     inputs:
@@ -106,9 +107,47 @@ jobs:
           GATE: ${{ inputs.gate }}
         run: ./build.ps1 -Gate $env:GATE -Part Taker
 
+  engine:
+    name: The engine on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Read the SDK pin
+        id: pin
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath engine/global.json -Raw | ConvertFrom-Json).sdk.version
+          if (-not $version) { throw 'engine/global.json pins no SDK version.' }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$version"
+
+      # The SDK goes into a folder of the run's own, so no SDK on the runner's image stands in for the pin.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.pin.outputs.version }}
+
+      # The lock files are as a restore that evaluates every package afresh writes them, which one platform shows.
+      - uses: ./actions/sdk-locks
+        if: runner.os == 'Linux'
+        with:
+          restore: engine/AlonSoft.DevWorkflows.slnx
+
+      - name: Build the engine and run its tests
+        shell: pwsh
+        run: ./engine/build.ps1
+
   nightly:
     name: Nightly issues
-    needs: [documents, module, watcher, taker]
+    needs: [documents, module, watcher, taker, engine]
     if: ${{ !cancelled() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

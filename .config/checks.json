@@ -13,6 +13,11 @@
         "Push-Location -LiteralPath engine; try { $sdk = dotnet --version; if ($LASTEXITCODE) { throw \"dotnet --version exited with $LASTEXITCODE.\" }; $sdk } finally { Pop-Location }"
       ],
       "script": "engine/build.ps1"
+    },
+    {
+      "name": "Engine on Linux and macOS",
+      "runs": "ci",
+      "paths": ["engine/**", "VERSION", ".editorconfig"]
     }
   ]
 }

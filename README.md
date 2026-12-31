@@ -1260,7 +1260,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - the fast gate leaves out the full tier, the cases that each run a command or a pipeline end to end, at 20 seconds
     or more alone, and runs the full tier's groups `-Group` names.
 - **The engine's check is `./engine/build.ps1`,** the check map's Engine check, which builds the engine's solution
-  with the .NET SDK its `global.json` pins, from locked restores, and runs every test of it.
+  with the .NET SDK its `global.json` pins, from locked restores, and runs every test of it. CI runs it on Linux,
+  Windows and macOS, and the map's `Engine on Linux and macOS` check leaves the platforms the machine lacks to CI.
 - **The fast gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
   The full tier is the cost that remains, as
@@ -1271,8 +1272,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
   alone with `-Part`. `ci.yml` runs them through `checks.yml`, in four jobs, each the full gate of its parts, or on an
   outside contributor's pull request the fast gate: the documents, the module's parts (`Modules`, `Actions`,
-  `Commands` and `Build`), the watcher and the taker. Every run that checks a commit runs every job. The nightly run
-  runs only where `dev` moved to a commit no run settled, and with `dev`'s own `checks.yml`.
+  `Commands` and `Build`), the watcher and the taker. A fifth job runs the engine's check on each platform, whatever
+  the gate. Every run that checks a commit runs every job. The nightly run runs only where `dev` moved to a commit no
+  run settled, and with `dev`'s own `checks.yml`.
 - **The gate runs its parts side by side, as one heavy run.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
   parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. On

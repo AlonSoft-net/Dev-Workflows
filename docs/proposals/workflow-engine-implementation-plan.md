@@ -41,8 +41,11 @@ commit.
   memory, and the program's run it as built. The architecture test reads each project's references from its restore
   and each assembly's from its build. It fails a reference, a package, a shared framework or an assembly the layers
   don't allow, and in the contracts and the engine a namespace or a type it doesn't allow or a use of the machine,
-  each shown by a planted one. The build takes exactly the SDK `global.json` pins, and a version change moves no lock file. The
-  Engine check builds the solution and runs its tests in about five seconds on the machine from empty build output.
+  each shown by a planted one. The build takes exactly the SDK `global.json` pins, and a version change moves no lock
+  file. The Engine check builds the solution and runs its tests in about five seconds on the machine from empty build
+  output.
+- **Landed** — Increment 2: CI runs the Engine check on Linux, Windows and macOS with the SDK `global.json` pins, and
+  fails where a restore that evaluates every package afresh moves a lock file.
 
 ### 2. The documents check
 
