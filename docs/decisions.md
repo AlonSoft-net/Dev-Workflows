@@ -25,6 +25,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `1.0.0` carries `1.0.0-rc.12`'s capabilities, and the engine follows under `2.0.0`
+
+*December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+
+- **Decision:** `1.0.0`, Dev-Workflows' first stable release, carries `1.0.0-rc.12`'s capabilities unchanged. It's
+  cut from `dev` while nothing on it since `1.0.0-rc.12` changes what a consumer uses, and its release starts on the
+  maintainer's word of December 31, 2026. The workflow engine and item 84's revision land once its candidate is cut.
+- **Why:** a stable release adds nothing beyond its release candidates, as [Stages](versions.md#stages) requires, and
+  `dev` has held only records since `1.0.0-rc.12`, so `1.0.0` can be cut from it at once.
+- **Alternatives:** a `release/1.0` branch from `1.0.0-rc.12`'s tag, which lets `dev` take the engine at once but adds
+  a long-term line to keep; and a `1.0.0-rc.13` carrying item 84's revision, which holds the stable release for a
+  change that breaks the roadmap's format.
+- **Applies to:** [Versions](versions.md#stages)
+
 ## The engine lands after `1.0.0`'s candidate, and its first pre-releases are alphas
 
 *December 31, 2026 · Decided by a session · Accepted · In force*
@@ -6155,6 +6169,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Releases and versions
 
+- [`1.0.0` carries `1.0.0-rc.12`'s capabilities, and the engine follows under `2.0.0`](#100-carries-100-rc12s-capabilities-and-the-engine-follows-under-200)
 - [The engine lands after `1.0.0`'s candidate, and its first pre-releases are alphas](#the-engine-lands-after-100s-candidate-and-its-first-pre-releases-are-alphas)
 - [`1.0.0-rc.12` carries the cleanup rule, and `1.0.0-rc.11`'s tag stays](#100-rc12-carries-the-cleanup-rule-and-100-rc11s-tag-stays)
 - [The release actions read the changelog at the root, and take no changelog input](#the-release-actions-read-the-changelog-at-the-root-and-take-no-changelog-input)

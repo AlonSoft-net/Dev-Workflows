@@ -2,6 +2,16 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `1.0.0`
+
+*Unreleased*
+
+### Changed behavior
+
+- **`1.0.0` is Dev-Workflows' first stable release,** with `1.0.0-rc.12`'s capabilities unchanged. From it, the
+  stable rules hold: a break comes only in a major version, as [Breaking changes](docs/versions.md#breaking-changes)
+  sets out, and the standing decision that let release candidates take deliberate breaks ends.
+
 ## `1.0.0-rc.12`
 
 *December 30, 2026*

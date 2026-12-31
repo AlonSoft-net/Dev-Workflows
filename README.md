@@ -19,9 +19,9 @@ A machine takes a release from a checkout of its tag in its [Dev-Workflows home]
 the machine rules, then installs the release's project rules in each project that follows it:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-rc.12 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-rc.12
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.12/commands/Install-Instructions.ps1
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.12/commands/Install-Instructions.ps1 -Project <project>
+git clone --quiet --depth 1 --branch v1.0.0 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0/commands/Install-Instructions.ps1 -Project <project>
 ```
 
 The project's `CLAUDE.md` then names the release and imports its rules, and its workflows call the release's actions,
@@ -32,7 +32,7 @@ as [Adopting a release](#adopting-a-release) sets out.
 A project's session checks its documents against the documentation standard with the release's tooling:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-rc.12/modules/Dev-Workflows.psd1
+Import-Module ~/.dev-workflows/v1.0.0/modules/Dev-Workflows.psd1
 (Test-DocumentStandard -Root .).Problems
 ```
 
@@ -225,10 +225,10 @@ The install command copies a release's instructions from a checkout of its tag. 
 checkout:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-rc.12 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-rc.12
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.12/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.12/commands/Install-Instructions.ps1
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.12/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
+git clone --quiet --depth 1 --branch v1.0.0 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 ```
 
 - **Without `-Project`,** the command installs the machine rules.
@@ -281,7 +281,7 @@ sessions import it from the checkout of the release the project follows, the one
 records. They never import it from the checkout the machine rules name, which serves folders that pin no release:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-rc.12/modules/Dev-Workflows.psd1
+Import-Module ~/.dev-workflows/v1.0.0/modules/Dev-Workflows.psd1
 ```
 
 | Command | What it does |
@@ -473,7 +473,7 @@ A session runs it in the background as it starts, and again each time it returns
 [Work that stopped moving](docs/reporting.md#work-that-stopped-moving) sets out. A delegated agent never runs it:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-rc.12/modules/Dev-Workflows.psd1
+Import-Module ~/.dev-workflows/v1.0.0/modules/Dev-Workflows.psd1
 Watch-Work
 ```
 
@@ -536,7 +536,7 @@ Dev-Workflows ships the steps in the table below as GitHub Actions. A project's 
 SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-rc.12
+- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0
 ```
 
 | Action | Where a project calls it | What it does |
@@ -613,7 +613,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   - Every key holds the runner's operating system and architecture.
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/download-cache@<full commit SHA> # v1.0.0-rc.12
+- uses: AlonSoft-net/Dev-Workflows/actions/download-cache@<full commit SHA> # v1.0.0
   with:
     kind: playwright
     command: pwsh tests/Sample.Browser.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps webkit
@@ -1018,7 +1018,7 @@ step with the projects' files. The maintainer runs it from a released checkout, 
 installed on, once by hand, and from then on daily, as `-Register` schedules it:
 
 ```powershell
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.12/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
 ```
 
 Each run:
@@ -1196,7 +1196,7 @@ fails the step. Under `bash -e`, a command that fails inside another command's a
   with:
     dotnet-version: ${{ steps.pin.outputs.version }}
 
-- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-rc.12
+- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0
   with:
     restore: MyProject.slnx
 ```
