@@ -2,7 +2,7 @@
 
 ## Progress
 
-**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **[On dev](#on-dev)** —
+**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **[On dev](#on-dev)** `2.0.0-alpha.1`
 
 **Current focus** Build the workflow engine under `2.0.0`, as each project takes `1.0.0-rc.11` or a later release: its
 check map, its workflows' triggers, its landings through `Complete-Landing`, and from `1.0.0-rc.12` its name.

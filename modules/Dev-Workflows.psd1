@@ -4,7 +4,7 @@
 # import first removes the modules an earlier one loaded from this folder, through the script it lists first, so a
 # forced import loads each anew.
 @{
-    ModuleVersion = '1.0.0'
+    ModuleVersion = '2.0.0'
     GUID = '95dcfa3b-0893-4fb3-85e4-19a119889f27'
     Description = 'The functions Dev-Workflows'' checks and commands share, and the commands a session runs.'
     PowerShellVersion = '7.6'

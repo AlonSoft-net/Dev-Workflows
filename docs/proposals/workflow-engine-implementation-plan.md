@@ -12,7 +12,8 @@ commit.
   increments add no steps here. A step's MVP is its first increment a session can use.
 - **The engine lands on `dev` once `1.0.0`'s candidate is cut,** so `1.0.0` carries the current release candidate's
   capabilities alone, as [Stages](../versions.md#stages) requires. A step can be built on its own branch before then.
-  The engine's first change a consumer can notice opens `2.0.0-alpha.1`.
+  The engine's work is built under `2.0.0-alpha.1`, which
+  [opened on the maintainer's word](../decisions.md#200-alpha1-opens-before-the-engines-first-change-a-consumer-notices).
 - **Steps 1 to 5 come first, in order.** Steps 6 to 8 follow, and step 9 goes on beside steps 1 to 8, since none of
   them depends on it. Step 13 goes on beside every step.
 - **Each step shows its benefit in paired runs** before the PowerShell it replaces gives way to a wrapper, and its

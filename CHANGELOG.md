@@ -2,6 +2,17 @@
 
 [Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
+## `2.0.0-alpha.1`
+
+*Unreleased*
+
+### Changed behavior
+
+- **`2.0.0` keeps no compatibility with `1.x`.** It rebuilds Dev-Workflows' infrastructure around the
+  [workflow engine](docs/proposals/workflow-engine-design.md), and every project migrates to it, keeping its history,
+  as [the decision](docs/decisions.md#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned)
+  sets out. An alpha promises no migration from the alpha before it.
+
 ## `1.0.0`
 
 *December 31, 2026*

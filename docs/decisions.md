@@ -25,6 +25,19 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `2.0.0-alpha.1` opens before the engine's first change a consumer notices
+
+*January 2, 2027 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** `2.0.0-alpha.1` opens on the maintainer's word of January 2, 2027, before the architecture's revision
+  and the install it reaches, so the work toward `2.0.0` is built under its version.
+- **Why:** `2.0.0` keeps no compatibility with `1.x`, so the version the work is built under is settled before the
+  architecture is revised.
+- **Alternatives:** opening it with the engine's first change a consumer notices, as first decided.
+- **Applies to:** [Versions](versions.md#stages)
+- **Supersedes:** in part, [The engine lands after `1.0.0`'s candidate, and its first pre-releases are
+  alphas](#the-engine-lands-after-100s-candidate-and-its-first-pre-releases-are-alphas): when `2.0.0-alpha.1` opens
+
 ## `2.0.0` keeps no compatibility with `1.x`, and is designed as one whole from what Dev-Workflows has learned
 
 *January 2, 2027 · Decided by the maintainer · Accepted · In force*
@@ -155,7 +168,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The engine lands after `1.0.0`'s candidate, and its first pre-releases are alphas
 
-*December 31, 2026 · Decided by a session · Accepted · In force*
+*December 31, 2026 · Decided by a session · Accepted · Superseded in part on January 2, 2027, by [`2.0.0-alpha.1` opens before the engine's first change a consumer notices](#200-alpha1-opens-before-the-engines-first-change-a-consumer-notices): when `2.0.0-alpha.1` opens*
 
 - **Decision:** the workflow engine lands on `dev` once `1.0.0`'s candidate is cut, and is built on a branch of its
   own until then. Its first change a consumer can notice opens `2.0.0-alpha.1`, and its pre-releases become previews
@@ -6283,6 +6296,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Releases and versions
 
+- [`2.0.0-alpha.1` opens before the engine's first change a consumer notices](#200-alpha1-opens-before-the-engines-first-change-a-consumer-notices)
 - [`1.0.0` carries `1.0.0-rc.12`'s capabilities, and the engine follows under `2.0.0`](#100-carries-100-rc12s-capabilities-and-the-engine-follows-under-200)
 - [The engine lands after `1.0.0`'s candidate, and its first pre-releases are alphas](#the-engine-lands-after-100s-candidate-and-its-first-pre-releases-are-alphas)
 - [`1.0.0-rc.12` carries the cleanup rule, and `1.0.0-rc.11`'s tag stays](#100-rc12-carries-the-cleanup-rule-and-100-rc11s-tag-stays)
