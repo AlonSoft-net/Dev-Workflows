@@ -376,10 +376,14 @@ $cases = [ordered]@{
 
     'the documents'' check holds VERSION to the version rules, so an alpha and a beta pass and a tip build''s version fails' = {
         $path = New-BuildRepository -Name 'version-rule'
-        $release = (Import-PowerShellDataFile -LiteralPath (Join-Path $path 'modules' 'Dev-Workflows.psd1')).ModuleVersion
+        $manifestPath = Join-Path $path 'modules' 'Dev-Workflows.psd1'
+        $current = [version](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+        # A release the repository never declared, so each version below changes what the repository holds.
+        $release = "$($current.Major + 1).0.0"
+        $manifest = [System.IO.File]::ReadAllText($manifestPath) -replace "ModuleVersion = '[^']*'", "ModuleVersion = '$release'"
 
         foreach ($version in "$release-alpha.1", "$release-beta.1", "$release-0.tip.20261205.17") {
-            $null = New-BuildCommit -Path $path -File @{ 'VERSION' = "$version`n"; 'CHANGELOG.md' = New-BuildChangelog -Version $version; 'docs/roadmap.md' = New-BuildRoadmap -Version $version }
+            $null = New-BuildCommit -Path $path -File @{ 'VERSION' = "$version`n"; 'CHANGELOG.md' = New-BuildChangelog -Version $version; 'docs/roadmap.md' = New-BuildRoadmap -Version $version; 'modules/Dev-Workflows.psd1' = $manifest }
             $run = Invoke-Build -Path $path -Arguments '-Part Documents'
             $refused = $run.Text.Contains("VERSION declares $version, which isn't a version by the version rules")
 
