@@ -25,6 +25,47 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `2.0.0` keeps no compatibility with `1.x`, and is designed as one whole from what Dev-Workflows has learned
+
+*January 2, 2027 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** `2.0.0` establishes one coherent infrastructure, designed from the experience and measurements of
+  running Dev-Workflows across its projects, rather than from the choices its first design made.
+  - **No compatibility with `1.x`:** command names and parameters, configuration and record formats, directory
+    structures, APIs and contracts, the installation and the workflows' structure can all change. `2.0.0` adds no
+    compatibility layer, legacy mode, transitional API, alias or permanent wrapper for an earlier implementation.
+  - **Migration:** every managed project migrates, through migration tooling where it's needed, keeping its valuable
+    information, its history, its releases' integrity and the guarantees that stay relevant. A migrated project uses
+    the new infrastructure alone. The `1.x` tooling goes on working on its own until its replacement is ready.
+  - **Decisions reconsidered:** each decision, requirement and rule is weighed against what's known now. One
+    survives on its merits, never because it was approved. A replacement for an approved decision states its
+    consequences, for the maintainer's approval.
+  - **No workarounds:** a problem is solved at its source, and a mechanism that conflicts with the architecture is
+    itself reconsidered, in the engine, the installation, dependency management, verification, records, releases,
+    agents and hosts.
+  - **The installation and dependency management are designed whole:** platform-specific builds, reproducible
+    resolution and locked restores, the SDK and runtime requirements, installation and upgrades, validated reuse of
+    a build, cache invalidation, integrity, concurrent installations, recovery from an interrupted one, and
+    uninstallation. Framework-dependent and self-contained deployment, ReadyToRun and Native AOT are weighed by the
+    engine's actual requirements, and the lock files, the restore and the build's configuration are open to change.
+  - **One authoritative implementation for each responsibility:** the command line, the MCP server, the automation,
+    the host adapters and any later front end call the same engine operations. A rule the engine can enforce
+    deterministically is the engine's, so an agent never carries out by hand a procedure the infrastructure can
+    perform.
+  - **Increments:** the infrastructure is delivered in functional MVPs and small increments, each verified on its
+    own and each part of the intended architecture, with no temporary implementation already known to need
+    replacing. A stage may span several releases.
+  - **Guarantees:** correctness, security, determinism, reproducibility, test isolation, release integrity and
+    maintainability hold, and how each is achieved is reconsidered wherever a better way exists.
+- **Why:** Dev-Workflows now has far more context, practical experience and measurements than when its system was
+  first designed, and keeping compatibility would carry that design's flaws into the engine.
+- **Alternatives:** growing the engine beside the `1.x` tooling under its compatibility, with wrappers while the
+  stages move, as [the workflow engine design](proposals/workflow-engine-design.md) was approved; and, for the
+  install, a restore in two stages that fits a platform's build to the lock files as they are.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md) and
+  [its implementation plan](proposals/workflow-engine-implementation-plan.md), which are reviewed against it and
+  revised on the maintainer's approval.
+
 ## The engine builds with exactly the SDK it pins, and takes from `VERSION` only the version it reports
 
 *December 31, 2026 · Decided by the session, on the independent review's findings · Accepted · In force*
@@ -6365,6 +6406,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [`2.0.0` keeps no compatibility with `1.x`, and is designed as one whole from what Dev-Workflows has learned](#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned)
 - [The engine builds with exactly the SDK it pins, and takes from `VERSION` only the version it reports](#the-engine-builds-with-exactly-the-sdk-it-pins-and-takes-from-version-only-the-version-it-reports)
 - [The engine's assemblies form layers in one direction, and each kind of name has one form](#the-engines-assemblies-form-layers-in-one-direction-and-each-kind-of-name-has-one-form)
 - [The engine's code is in `engine/`](#the-engines-code-is-in-engine)
