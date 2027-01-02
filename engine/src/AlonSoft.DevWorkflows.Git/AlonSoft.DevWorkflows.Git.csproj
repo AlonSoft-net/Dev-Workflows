@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\AlonSoft.DevWorkflows.Core\AlonSoft.DevWorkflows.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlonSoft.DevWorkflows.Git.Tests" />
+  </ItemGroup>
+
+</Project>

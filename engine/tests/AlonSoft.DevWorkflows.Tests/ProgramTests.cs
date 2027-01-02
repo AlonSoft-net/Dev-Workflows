@@ -25,6 +25,36 @@ public sealed class ProgramTests
         Assert.Equal(TestRepository.Version, contract.RootElement.GetProperty("version").GetString());
     }
 
+    [Fact]
+    public async Task DocumentsCheckNamesEachBrokenLinkOfARepositoryAndFails()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[guide](docs/guide.md#using-it) [missing](docs/missing.md)\n")
+            .Write("docs/guide.md", "# Guide\n\n## Using it\n\n[back](../README.md#no-such)\n")
+            .Write("node_modules/package/notes.md", "[elsewhere](nothing.md)\n");
+        repository.Commit("documents");
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder, "--json");
+
+        Assert.Equal((1, ""), (exitCode, error));
+        using JsonDocument contract = JsonDocument.Parse(output);
+        JsonElement result = contract.RootElement;
+        Assert.Equal((1, false, 2, 3), (result.GetProperty("schemaVersion").GetInt32(), result.GetProperty("passed").GetBoolean(), result.GetProperty("documents").GetInt32(), result.GetProperty("links").GetInt32()));
+        Assert.Equal(
+            ["README.md:3 links to docs/missing.md, and docs/missing.md doesn't exist", "docs/guide.md:5 links to ../README.md#no-such, and its document doesn't have a heading or id #no-such"],
+            result.GetProperty("problems").EnumerateArray().Select(problem => problem.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public async Task DocumentsCheckRefusesARootThatDoesntExist()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, "repositories", "missing-" + Guid.NewGuid().ToString("N"));
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", root);
+
+        Assert.Equal((1, "", $"The root {root} isn't a folder that exists.\n"), (exitCode, output, error));
+    }
+
     // Runs the built program, as a session runs it, and waits for it to end.
     private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(params string[] arguments)
     {

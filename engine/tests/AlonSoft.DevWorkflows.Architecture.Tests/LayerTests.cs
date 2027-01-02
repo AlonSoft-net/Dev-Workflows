@@ -58,7 +58,7 @@ public sealed class LayerTests
         "System.IO.BinaryReader", "System.IO.BinaryWriter", "System.IO.BufferedStream", "System.IO.EndOfStreamException",
         "System.IO.InvalidDataException", "System.IO.IOException", "System.IO.MemoryStream", "System.IO.Path", "System.IO.SeekOrigin",
         "System.IO.Stream", "System.IO.StreamReader", "System.IO.StreamWriter", "System.IO.StringReader", "System.IO.StringWriter",
-        "System.IO.TextReader", "System.IO.TextWriter",
+        "System.IO.TextReader", "System.IO.TextWriter", "System.Net.WebUtility",
         "System.Reflection.Assembly", "System.Reflection.AssemblyCompanyAttribute", "System.Reflection.AssemblyConfigurationAttribute",
         "System.Reflection.AssemblyFileVersionAttribute", "System.Reflection.AssemblyInformationalVersionAttribute",
         "System.Reflection.AssemblyMetadataAttribute", "System.Reflection.AssemblyName", "System.Reflection.AssemblyProductAttribute",
@@ -70,6 +70,11 @@ public sealed class LayerTests
         "System.Threading.CancellationTokenSource", "System.Threading.Interlocked", "System.Threading.LazyInitializer",
         "System.Threading.LazyThreadSafetyMode", "System.Threading.Lock", "System.Threading.Monitor", "System.Threading.SemaphoreSlim",
         "System.Threading.Volatile",
+
+        // The types the compiler emits for the language's own constructs: a collection expression's list, an await in a
+        // finally block, and an in or ref readonly signature.
+        "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.ExceptionServices.ExceptionDispatchInfo",
+        "System.Runtime.InteropServices.InAttribute",
     ];
 
     // The namespace of the language's own types, which the contracts and the engine take but for the machine's types and

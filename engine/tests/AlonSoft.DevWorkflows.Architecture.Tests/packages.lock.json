@@ -121,8 +121,20 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
-      "alonsoft.devworkflows.tests.support": {
+      "alonsoft.devworkflows.contracts": {
         "type": "Project"
+      },
+      "alonsoft.devworkflows.core": {
+        "type": "Project",
+        "dependencies": {
+          "AlonSoft.DevWorkflows.Contracts": "[1.0.0, )"
+        }
+      },
+      "alonsoft.devworkflows.tests.support": {
+        "type": "Project",
+        "dependencies": {
+          "AlonSoft.DevWorkflows.Core": "[1.0.0, )"
+        }
       }
     }
   }

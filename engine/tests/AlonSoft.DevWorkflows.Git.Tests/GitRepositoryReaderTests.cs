@@ -1,0 +1,128 @@
+using System.Text;
+using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
+using AlonSoft.DevWorkflows.Tests.Support;
+
+namespace AlonSoft.DevWorkflows.Git.Tests;
+
+public sealed class GitRepositoryReaderTests
+{
+    private static readonly HashSet<string> Skipped = new(["node_modules"], StringComparer.OrdinalIgnoreCase);
+
+    [Fact]
+    public async Task ListsTheDocumentsGitHoldsPastAnIgnoredFolderAndADeletedDocument()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write(".gitignore", "build/\n").Write("README.md", "# Sample").Write("gone.md", "# Gone").Write("notes.txt", "notes");
+        repository.Commit("documents");
+        File.Delete(Path.Combine(repository.Folder, "gone.md"));
+        repository.Write("docs/guide.md", "# Guide").Write("build/notes.md", "# Built").Write("docs/UPPER.MD", "# Upper");
+
+        await using IRepositoryReader reader = await OpenAsync(repository.Folder);
+        IReadOnlyList<string> files = await reader.ListFilesAsync(".md", Skipped, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["README.md", "docs/UPPER.MD", "docs/guide.md"], files.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task WalksARootItsRepositoryIgnoresAsAFolderOfItsOwnPastTheFoldersSkipped()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write(".gitignore", "copies/\n").Write("README.md", "# Sample");
+        repository.Commit("documents");
+        repository.Write("copies/plain/README.md", "# Copy").Write("copies/plain/.claude/skills/SKILL.md", "# Skill")
+            .Write("copies/plain/Node_Modules/package/notes.md", "# Package").Write("copies/plain/notes.txt", "notes");
+
+        await using IRepositoryReader reader = await OpenAsync(Path.Combine(repository.Folder, "copies", "plain"));
+        IReadOnlyList<string> files = await reader.ListFilesAsync(".md", Skipped, TestContext.Current.CancellationToken);
+
+        Assert.Equal([".claude/skills/SKILL.md", "README.md"], files.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task ReadsFilesFoldersAndTheirBytes()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("docs/guide.md", "# Guide\n");
+
+        await using IRepositoryReader reader = await OpenAsync(repository.Folder);
+        using RepositoryContent content = await reader.ReadFileAsync("docs/guide.md", TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            (RepositoryEntryKind.File, RepositoryEntryKind.Folder, RepositoryEntryKind.Folder, RepositoryEntryKind.None, "# Guide\n"),
+            (reader.ReadEntryKind("docs/guide.md"), reader.ReadEntryKind("docs"), reader.ReadEntryKind(""), reader.ReadEntryKind("docs/missing.md"),
+                Encoding.UTF8.GetString(content.Span)));
+    }
+
+    [Fact]
+    public async Task ReadsARefAsTheOriginsBranchOfThatNameAndOtherwiseATagACommitOrALocalBranch()
+    {
+        using GitTestRepository origin = GitTestRepository.Create();
+        origin.Write("README.md", "# First\n");
+        string first = origin.Commit("first");
+        origin.Git("tag", "v1.0.0");
+        origin.Write("README.md", "# Second\n\n## Kept\n").Write("docs/guide.md", "# Guide");
+        string second = origin.Commit("second");
+        origin.Git("branch", "topic");
+
+        using GitTestRepository clone = GitTestRepository.Create();
+        clone.Git("remote", "add", "origin", origin.Folder);
+        clone.Git("fetch", "--quiet", "origin");
+        clone.Git("branch", "topic", first);
+
+        await using IRepositoryReader reader = await OpenAsync(clone.Folder);
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+
+        Assert.Equal(
+            (second, first, first, (string?)null, (string?)null),
+            (await reader.ReadCommitAsync("topic", cancellation), await reader.ReadCommitAsync("v1.0.0", cancellation),
+                await reader.ReadCommitAsync(first, cancellation), await reader.ReadCommitAsync("v9.9.9", cancellation),
+                await reader.ReadCommitAsync("two words", cancellation)));
+    }
+
+    [Fact]
+    public async Task ReadsWhatAPathNamesAtACommitAndAFilesContent()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n## Kept\n").Write("docs/guide.md", "# Guide");
+        string commit = repository.Commit("documents");
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+
+        await using IRepositoryReader reader = await OpenAsync(repository.Folder);
+        using RepositoryObject file = await reader.ReadObjectAsync(commit, "README.md", readContent: true, cancellation);
+        using RepositoryObject unread = await reader.ReadObjectAsync(commit, "docs/guide.md", readContent: false, cancellation);
+        using RepositoryObject folder = await reader.ReadObjectAsync(commit, "docs", readContent: true, cancellation);
+        using RepositoryObject root = await reader.ReadObjectAsync(commit, "", readContent: false, cancellation);
+        using RepositoryObject missing = await reader.ReadObjectAsync(commit, "docs/missing.md", readContent: true, cancellation);
+
+        Assert.Equal("# Sample\n\n## Kept\n", Encoding.UTF8.GetString(file.Content!.Span));
+        Assert.Equal(
+            (RepositoryEntryKind.File, RepositoryEntryKind.File, true, RepositoryEntryKind.Folder, RepositoryEntryKind.Folder, RepositoryEntryKind.None),
+            (file.Kind, unread.Kind, unread.Content is null, folder.Kind, root.Kind, missing.Kind));
+    }
+
+    [Fact]
+    public async Task ARootThatDoesntExistIsRefusedNamingIt()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, "repositories", "missing-" + Guid.NewGuid().ToString("N"));
+
+        RepositoryReadException refusal = await Assert.ThrowsAsync<RepositoryReadException>(async () => await OpenAsync(root));
+
+        Assert.Equal((RepositoryReadFailure.RootNotFound, $"The root {root} isn't a folder that exists."), (refusal.Reason, refusal.Message));
+    }
+
+    [Fact]
+    public async Task ARepositoryGitCantReadIsRefusedWithGitsExitCodeAndMessage()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        File.WriteAllText(Path.Combine(repository.Folder, ".git", "config"), "[core\nbroken");
+
+        RepositoryReadException refusal = await Assert.ThrowsAsync<RepositoryReadException>(async () => await OpenAsync(repository.Folder));
+
+        Assert.Equal(RepositoryReadFailure.Unreadable, refusal.Reason);
+        Assert.StartsWith($"git couldn't tell whether {repository.Folder} is in a working tree, exiting with 128: ", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("bad config", refusal.Message, StringComparison.Ordinal);
+    }
+
+    private static async Task<IRepositoryReader> OpenAsync(string root) =>
+        await new GitRepositorySource().OpenAsync(root, TestContext.Current.CancellationToken);
+}

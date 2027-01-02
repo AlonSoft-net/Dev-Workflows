@@ -1,0 +1,51 @@
+namespace AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
+
+/// <summary>
+/// Reads a repository's files and its history, at the root it was opened at. Every path is relative to the root, with
+/// forward slashes, and may climb above it with <c>..</c>.
+/// </summary>
+/// <remarks>Its members may be called from several threads at once.</remarks>
+public interface IRepositoryReader : IAsyncDisposable
+{
+    /// <summary>The root's full path, as a message names it.</summary>
+    string RootPath { get; }
+
+    /// <summary>
+    /// Lists the files under the root with an extension: in a git working tree, each git tracks or doesn't ignore, and that
+    /// exists; elsewhere, each file, past the folders named and links to folders, in folders whose names start with a dot
+    /// too. A root its repository ignores is read as a folder of its own.
+    /// </summary>
+    /// <param name="extension">The extension the files have, such as <c>.md</c>, compared ignoring case.</param>
+    /// <param name="skippedFolders">The names of the folders a walk never enters, compared ignoring case.</param>
+    /// <param name="cancellationToken">Cancels the listing.</param>
+    /// <returns>Each file's path.</returns>
+    ValueTask<IReadOnlyList<string>> ListFilesAsync(string extension, IReadOnlySet<string> skippedFolders, CancellationToken cancellationToken);
+
+    /// <summary>Whether a path names a file, a folder or nothing.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>What the path names.</returns>
+    RepositoryEntryKind ReadEntryKind(string path);
+
+    /// <summary>Reads a file's bytes.</summary>
+    /// <param name="path">The file's path.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The file's content, which the caller disposes.</returns>
+    ValueTask<RepositoryContent> ReadFileAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads the commit a ref names in the repository's history: the origin's branch of that name, as GitHub serves the
+    /// branch, and otherwise a tag, a commit or a local branch.
+    /// </summary>
+    /// <param name="reference">The ref, as a link names it.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The commit's ID, or null where the history holds no such ref.</returns>
+    ValueTask<string?> ReadCommitAsync(string reference, CancellationToken cancellationToken);
+
+    /// <summary>Reads what a path names at a commit, and the content of a file where it's asked for.</summary>
+    /// <param name="commit">The commit's ID.</param>
+    /// <param name="path">The path within the commit, relative to its root, with no leading or trailing slash.</param>
+    /// <param name="readContent">Whether to read a file's content.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>What the path names, with the file's content where it was asked for, which the caller disposes.</returns>
+    ValueTask<RepositoryObject> ReadObjectAsync(string commit, string path, bool readContent, CancellationToken cancellationToken);
+}
