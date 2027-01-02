@@ -3,7 +3,8 @@
 Each language's executable runs each mode once cold, then through warmups and repeated runs interleaved across the
 languages, in an order shuffled each round with a fixed seed. Each run's output is checked before the run counts. Each
 run records its wall time, its processor time and its peak memory: the peak working set and the peak commit on Windows,
-and the largest resident set on Linux and macOS.
+and the largest resident set on Linux and macOS. Each language's shipped files are the executable and every other file in
+its folder but debug symbols, so each executable is given in a folder of its own.
 
 Usage: python measure.py <out-folder> <repeats> <language>=<executable> [<language>=<executable>...]
 Writes <out-folder>/measure.json and <out-folder>/summary.md, and prints the summary.
@@ -64,6 +65,15 @@ if platform.system() == "Windows":
             raise OSError(ctypes.get_last_error(), "GetProcessTimes failed")
         ticks = lambda filetime: (filetime.dwHighDateTime << 32) | filetime.dwLowDateTime
         return (ticks(times[2]) + ticks(times[3])) / 1e7, counters.PeakWorkingSetSize, counters.PeakPagefileUsage
+
+
+SYMBOLS = (".pdb", ".dbg")
+
+
+def shipped_files(executable):
+    """The size of each file a distribution of the executable carries: it and the other files in its folder but symbols."""
+    folder = pathlib.Path(executable).resolve().parent
+    return {path.name: path.stat().st_size for path in sorted(folder.iterdir()) if path.is_file() and not path.name.endswith(SYMBOLS)}
 
 
 def arguments_for(mode, out, language):
@@ -213,7 +223,8 @@ def main():
                 runs[key]["repeated"].append(sample)
 
     report = {"machine": machine(), "repeats": repeats, "warmups": WARMUPS,
-              "executables": {language: {"path": path, "bytes": pathlib.Path(path).stat().st_size} for language, path in executables.items()},
+              "executables": {language: {"path": path, "bytes": pathlib.Path(path).stat().st_size, "shipped": shipped_files(path)}
+                              for language, path in executables.items()},
               "results": []}
     for (language, mode), run in runs.items():
         repeated = run["repeated"]
@@ -237,8 +248,9 @@ def render(report):
     m = report["machine"]
     lines = [f"## {m['system']} {m['machine']}: {m['image']}", "",
              f"{m['processor']}, {m['logicalProcessors']} logical processors; {report['warmups']} warmups, {report['repeats']} repeated runs each.", "",
-             "| Language | Executable KiB |", "| --- | ---: |"]
-    lines += [f"| {language} | {executable['bytes'] / 1024:.0f} |" for language, executable in report["executables"].items()]
+             "| Language | Executable KiB | Shipped KiB | Shipped files |", "| --- | ---: | ---: | --- |"]
+    lines += [f"| {language} | {executable['bytes'] / 1024:.0f} | {sum(executable['shipped'].values()) / 1024:.0f} | {', '.join(executable['shipped'])} |"
+              for language, executable in report["executables"].items()]
     lines += ["", "| Mode | Language | Cold ms | Median ms | p10 | p90 | CPU ms | Peak MiB | Commit MiB | Failures |",
               "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     mebibytes = lambda summary: f"{summary['median'] / 1048576:.1f}" if summary else "-"
