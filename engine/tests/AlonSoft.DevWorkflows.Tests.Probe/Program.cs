@@ -156,8 +156,11 @@ switch (args[0])
         threads.ForEach(thread => thread.Start());
         threads.ForEach(thread => thread.Join());
         self.Refresh();
+
+        // The end is the start and the time the work ran by its own clock, which the system's clock moving can't change.
+        long endedAt = startedAt + (long)clock.Elapsed.TotalMilliseconds;
         File.WriteAllText(report, string.Create(
-            CultureInfo.InvariantCulture, $"{startedAt} {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()} {(self.TotalProcessorTime - processorAtStart).Ticks}"));
+            CultureInfo.InvariantCulture, $"{startedAt} {endedAt} {(self.TotalProcessorTime - processorAtStart).Ticks}"));
         return 0;
     }
 
