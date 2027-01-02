@@ -196,6 +196,53 @@ public sealed class ProgramTests
         Assert.Equal((1, "README.md:3 links to linked/README.md#L1, and linked/README.md doesn't exist\n1 documents, 1 links, 1 problems\n", ""), (exitCode, output, error));
     }
 
+    [Fact]
+    public async Task DocumentsCheckFindsAWindowsSymbolicLinkOutOfTheRootMissing()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Junctions and drives aside, the tests with links cover the other systems.");
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside\n").Write("inner.md", "# Inner\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[file](file.md) [folder](folder/inner.md)\n");
+        repository.Commit("documents");
+
+        // Untracked, as git lists them: each link itself, never what it leads to.
+        MakeSymbolicLinkOrSkip(Path.Combine(repository.Folder, "file.md"), Path.Combine(outside.Folder, "README.md"), folder: false);
+        MakeSymbolicLinkOrSkip(Path.Combine(repository.Folder, "folder"), outside.Folder, folder: true);
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+        Assert.Equal(
+            (1, "README.md:3 links to file.md, and file.md doesn't exist\nREADME.md:3 links to folder/inner.md, and folder/inner.md doesn't exist\n1 documents, 2 links, 2 problems\n", ""),
+            (exitCode, output, error));
+    }
+
+    [Fact]
+    public async Task DocumentsCheckReadsAWindowsSymbolicLinkRootedWithoutADriveOnItsOwnVolume()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "A path rooted without a drive is Windows' own.");
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[inside](inside.md#L1) [outside](outside.md)\n").Write("docs/real.md", "# Real\n");
+        repository.Commit("documents");
+        string inside = Path.Combine(repository.Folder, "inside.md");
+        string real = Path.Combine(repository.Folder, "docs", "real.md");
+
+        // Each target is rooted without its drive, as \folder\file is.
+        static string WithoutDrive(string full) => "\\" + full[Path.GetPathRoot(full)!.Length..];
+        MakeSymbolicLinkOrSkip(inside, WithoutDrive(real), folder: false);
+        MakeSymbolicLinkOrSkip(Path.Combine(repository.Folder, "outside.md"), WithoutDrive(Path.Combine(outside.Folder, "README.md")), folder: false);
+
+        // What Windows reads through such a link, the check reads too.
+        string read = File.Exists(inside) ? File.ReadAllText(inside).Trim() : "nothing";
+        Assert.True(read == "# Real", $"Windows reads {read} through {inside}, in a process whose folder is {Environment.CurrentDirectory}.");
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+        Assert.Equal((1, "README.md:3 links to outside.md, and outside.md doesn't exist\n3 documents, 2 links, 1 problems\n", ""), (exitCode, output, error));
+    }
+
     [Theory]
     [InlineData("README.md", "/")]
     [InlineData("README.md", "./")]
@@ -383,6 +430,20 @@ public sealed class ProgramTests
 
     // Runs the built program, as a session runs it, and waits for it to end, stopping it where the test is cancelled.
     private static Task<(int ExitCode, string Output, string Error)> RunProgramAsync(params string[] arguments) => RunProgramAsync(arguments, []);
+
+    // Makes a symbolic link, or skips the test where the process may not make one, as Windows allows only with a privilege
+    // or in developer mode.
+    private static void MakeSymbolicLinkOrSkip(string path, string target, bool folder)
+    {
+        try
+        {
+            _ = folder ? Directory.CreateSymbolicLink(path, target) : File.CreateSymbolicLink(path, target);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"The process can't make a symbolic link: {exception.Message}");
+        }
+    }
 
     private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string[] arguments, Dictionary<string, string> environment)
     {

@@ -351,9 +351,11 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
 
                 if (Path.IsPathRooted(target))
                 {
-                    string volume = Path.GetPathRoot(target)!;
-                    current = volume;
-                    PushParts(parts, target[volume.Length..]);
+                    // A target rooted without its volume, as \folder is on Windows, starts at the root of the link's own
+                    // volume, where Windows follows it, whatever the process's current drive.
+                    string root = Path.GetPathRoot(target)!;
+                    current = Path.IsPathFullyQualified(target) ? root : Path.GetPathRoot(current)!;
+                    PushParts(parts, target[root.Length..]);
                 }
                 else
                 {
