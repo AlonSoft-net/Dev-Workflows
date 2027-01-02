@@ -1,0 +1,33 @@
+[package]
+name = "montaflow-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# store: SQLite built from its bundled C source, so no system library is needed.
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+# mcp: the official Rust SDK, with the server and its stdio transport alone.
+rmcp = { version = "=3.17.1", default-features = false, features = ["server", "transport-io"] }
+# The tool's input schema, parsed into the JSON object rmcp's Tool holds; rmcp re-exports it only with its macros.
+serde_json = "=1.0.158"
+# The runtime rmcp's server runs on: a current-thread runtime is enough for one stdio session. rmcp panics as the
+# transport closes where the runtime has no timers, so it needs time beside rt.
+tokio = { version = "=1.55.1", default-features = false, features = ["rt", "time"] }
+# yaml: serde-saphyr's own granit-parser, which it re-exports; the probe reads its events, as B4's does.
+serde-saphyr = { version = "=3.2.0", default-features = false, features = ["deserialize"] }
+# lua: Lua 5.5 built from its vendored C source.
+mlua = { version = "=0.12.3", features = ["lua55", "vendored"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.192"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
