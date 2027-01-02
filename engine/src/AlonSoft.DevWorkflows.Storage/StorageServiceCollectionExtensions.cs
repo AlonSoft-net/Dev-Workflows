@@ -8,7 +8,7 @@ namespace AlonSoft.DevWorkflows.Storage;
 /// <summary>Registers the storage's services.</summary>
 public static class StorageServiceCollectionExtensions
 {
-    /// <summary>Registers the machine store in the services given.</summary>
+    /// <summary>Registers the machine store, its demand and its reservations, in the services given.</summary>
     /// <param name="services">The services the program composes.</param>
     /// <param name="configure">Changes the storage's settings, or null to keep their defaults.</param>
     /// <returns>The services given.</returns>
@@ -28,6 +28,7 @@ public static class StorageServiceCollectionExtensions
         services.AddSingleton(options);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IDemandStore, SqliteDemandStore>();
+        services.AddSingleton<IReservationStore, SqliteReservationStore>();
         services.AddSingleton(provider => new MachineStoreDatabase(
             options.MachineStorePath, MachineStoreMigrations.All, provider.GetRequiredService<Core.Features.Versions.IEngineVersionReader>(),
             provider.GetRequiredService<TimeProvider>()));

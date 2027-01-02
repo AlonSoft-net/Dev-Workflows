@@ -2,10 +2,12 @@ using System.Runtime.InteropServices;
 using AlonSoft.DevWorkflows.CommandLine;
 using AlonSoft.DevWorkflows.Core;
 using AlonSoft.DevWorkflows.Git;
+using AlonSoft.DevWorkflows.Machine;
+using AlonSoft.DevWorkflows.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 ServiceCollection services = new();
-services.AddDevWorkflowsCore().AddDevWorkflowsGit().AddDevWorkflowsCommandLine();
+services.AddDevWorkflowsCore().AddDevWorkflowsGit().AddDevWorkflowsMachine().AddDevWorkflowsStorage().AddDevWorkflowsCommandLine();
 
 using ServiceProvider provider = services.BuildServiceProvider(
     new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });

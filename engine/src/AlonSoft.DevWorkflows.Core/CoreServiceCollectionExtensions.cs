@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Contracts.Documents;
+using AlonSoft.DevWorkflows.Core.Features.Admission;
 using AlonSoft.DevWorkflows.Core.Features.Documents;
 using AlonSoft.DevWorkflows.Core.Features.Operations;
 using AlonSoft.DevWorkflows.Core.Features.Versions;
@@ -18,6 +19,7 @@ public static class CoreServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<IEngineVersionReader, EngineVersionReader>();
         services.AddSingleton<IOperation<DocumentsCheckInput, DocumentsCheckResult>, DocumentsCheckOperation>();
+        services.AddAdmission();
         return services;
     }
 }

@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AlonSoft.DevWorkflows.Core\AlonSoft.DevWorkflows.Core.csproj" />
+    <ProjectReference Include="..\AlonSoft.DevWorkflows.Machine\AlonSoft.DevWorkflows.Machine.csproj" />
+    <ProjectReference Include="..\AlonSoft.DevWorkflows.Storage\AlonSoft.DevWorkflows.Storage.csproj" />
     <ProjectReference Include="..\AlonSoft.DevWorkflows.CommandLine\AlonSoft.DevWorkflows.CommandLine.csproj" />
     <ProjectReference Include="..\AlonSoft.DevWorkflows.Git\AlonSoft.DevWorkflows.Git.csproj" />
   </ItemGroup>

@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.CommandLine.Help;
 using AlonSoft.DevWorkflows.Contracts.Documents;
+using AlonSoft.DevWorkflows.Core.Features.Admission;
 using AlonSoft.DevWorkflows.Core.Features.Operations;
 using AlonSoft.DevWorkflows.Core.Features.Versions;
 
@@ -13,8 +14,12 @@ internal static class ProgramCommand
     /// <summary>Creates the root command, its <c>--version</c> answered by the reader given, and its commands.</summary>
     /// <param name="versionReader">Reads the engine's version.</param>
     /// <param name="documentsCheck">The operation <c>documents check</c> runs.</param>
+    /// <param name="admissionRunner">Runs a command line under admission.</param>
     /// <returns>The root command.</returns>
-    public static RootCommand Create(IEngineVersionReader versionReader, IOperation<DocumentsCheckInput, DocumentsCheckResult> documentsCheck)
+    public static RootCommand Create(
+        IEngineVersionReader versionReader,
+        IOperation<DocumentsCheckInput, DocumentsCheckResult> documentsCheck,
+        IAdmissionRunner admissionRunner)
     {
         Option<bool> json = new("--json")
         {
@@ -32,6 +37,7 @@ internal static class ProgramCommand
         root.Options.Add(version);
         root.Options.Add(json);
         root.Subcommands.Add(DocumentsCheckCommand.Create(documentsCheck, json));
+        root.Subcommands.Add(AdmissionCommand.Create(admissionRunner));
         root.SetAction(parseResult =>
         {
             // Usage shown for a command line that names no command goes to the error output, as a refusal's does.

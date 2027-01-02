@@ -54,6 +54,10 @@ switch (args[0])
         Thread.Sleep(Timeout.Infinite);
         return 0;
 
+    // Admits a run against the machine store given, for the project and operation given.
+    case "admit":
+        return await AlonSoft.DevWorkflows.Tests.Probe.Admission.RunAsync(args[1], new AlonSoft.DevWorkflows.Core.Features.Admission.OperationKey(args[2], args[3], ""));
+
     // Writes each argument after the report's path on a line of its own.
     case "echo":
         File.WriteAllLines(report, args[2..]);

@@ -1,5 +1,6 @@
 using System.CommandLine;
 using AlonSoft.DevWorkflows.Contracts.Documents;
+using AlonSoft.DevWorkflows.Core.Features.Admission;
 using AlonSoft.DevWorkflows.Core.Features.Operations;
 using AlonSoft.DevWorkflows.Core.Features.Versions;
 
@@ -13,7 +14,8 @@ namespace AlonSoft.DevWorkflows.CommandLine;
 /// </summary>
 internal sealed class CommandLineRunner(
     IEngineVersionReader versionReader,
-    IOperation<DocumentsCheckInput, DocumentsCheckResult> documentsCheck) : ICommandLineRunner
+    IOperation<DocumentsCheckInput, DocumentsCheckResult> documentsCheck,
+    IAdmissionRunner admissionRunner) : ICommandLineRunner
 {
     /// <inheritdoc />
     public async Task<int> RunAsync(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
@@ -22,7 +24,7 @@ internal sealed class CommandLineRunner(
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        RootCommand root = ProgramCommand.Create(versionReader, documentsCheck);
+        RootCommand root = ProgramCommand.Create(versionReader, documentsCheck, admissionRunner);
         ParseResult parsed = root.Parse(arguments);
 
         if (parsed.Errors.Count > 0)

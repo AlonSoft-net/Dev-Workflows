@@ -6,4 +6,9 @@
     <IsTestProbe>true</IsTestProbe>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AlonSoft.DevWorkflows.Machine\AlonSoft.DevWorkflows.Machine.csproj" />
+    <ProjectReference Include="..\..\src\AlonSoft.DevWorkflows.Storage\AlonSoft.DevWorkflows.Storage.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -36,5 +36,19 @@ internal static class MachineStoreMigrations
                 accounting TEXT NOT NULL);
             CREATE INDEX operation_demand_by_operation ON operation_demand (project, operation, configuration, id);
             """),
+
+        // The room each running run holds, named by its holder's process ID and start time.
+        new(new MachineStoreMigrationStep(3, 1), """
+            CREATE TABLE reservations (
+                id INTEGER PRIMARY KEY,
+                holder_process_id INTEGER NOT NULL,
+                holder_start_time INTEGER NOT NULL,
+                project TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                configuration TEXT NOT NULL,
+                processors REAL NOT NULL,
+                memory_bytes INTEGER NOT NULL,
+                reserved_at INTEGER NOT NULL);
+            """),
     ];
 }

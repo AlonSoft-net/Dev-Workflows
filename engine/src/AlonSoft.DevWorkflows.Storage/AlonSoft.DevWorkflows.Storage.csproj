@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AlonSoft.DevWorkflows.Storage.Tests" />
+    <InternalsVisibleTo Include="AlonSoft.DevWorkflows.Tests.Probe" />
   </ItemGroup>
 
 </Project>
