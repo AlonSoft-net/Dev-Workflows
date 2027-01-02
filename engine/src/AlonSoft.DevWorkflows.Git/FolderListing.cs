@@ -67,7 +67,10 @@ internal static class FolderListing
             : OperatingSystem.IsLinux() && nint.Size == 8 ? (18, 19)
             : throw new PlatformNotSupportedException($"The engine lists a folder on Linux only in a 64-bit process, and otherwise on macOS and Windows alone, not on {RuntimeInformation.OSDescription}.");
         byte[] path = Encoding.UTF8.GetBytes(folder + '\0');
-        nint directory = OpenFolder(path);
+
+        // macOS on x64 names the calls that read struct dirent with its 64-bit inode apart from the older ones.
+        bool inode64Names = OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+        nint directory = inode64Names ? OpenFolderWithInode64(path) : OpenFolder(path);
 
         if (directory == 0)
         {
@@ -81,7 +84,7 @@ internal static class FolderListing
             while (true)
             {
                 Marshal.SetLastPInvokeError(0);
-                nint entry = ReadNextEntry(directory);
+                nint entry = inode64Names ? ReadNextEntryWithInode64(directory) : ReadNextEntry(directory);
 
                 if (entry == 0)
                 {
@@ -143,6 +146,12 @@ internal static class FolderListing
 
     [DllImport("libc", EntryPoint = "readdir", SetLastError = true)]
     private static extern nint ReadNextEntry(nint directory);
+
+    [DllImport("libc", EntryPoint = "opendir$INODE64", SetLastError = true)]
+    private static extern nint OpenFolderWithInode64(byte[] path);
+
+    [DllImport("libc", EntryPoint = "readdir$INODE64", SetLastError = true)]
+    private static extern nint ReadNextEntryWithInode64(nint directory);
 
     [DllImport("libc", EntryPoint = "closedir")]
     private static extern int CloseFolder(nint directory);
