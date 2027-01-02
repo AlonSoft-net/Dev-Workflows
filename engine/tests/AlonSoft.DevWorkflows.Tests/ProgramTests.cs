@@ -7,6 +7,9 @@ namespace AlonSoft.DevWorkflows.Tests;
 
 public sealed class ProgramTests
 {
+    // The longest a test waits on one step of a run of the program, past which the program is held to have stalled.
+    private static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(1);
+
     [Fact]
     public async Task VersionGivesTheRepositoryVersion()
     {
@@ -441,19 +444,22 @@ public sealed class ProgramTests
 
         try
         {
-            while (!File.Exists(started))
+            await WaitForStepAsync("the check to run git", process, output, error, async limit =>
             {
-                if (process.HasExited)
+                while (!File.Exists(started))
                 {
-                    Assert.Fail($"The check exited with {process.ExitCode} before it ran git: {await output}{await error}");
-                }
+                    if (process.HasExited)
+                    {
+                        Assert.Fail($"The check exited with {process.ExitCode} before it ran git: {await output}{await error}");
+                    }
 
-                await Task.Delay(20, cancellation);
-            }
+                    await Task.Delay(20, limit);
+                }
+            });
 
             using Process terminate = Process.Start("kill", ["-TERM", process.Id.ToString(CultureInfo.InvariantCulture)]);
-            await terminate.WaitForExitAsync(cancellation);
-            await process.WaitForExitAsync(cancellation);
+            await WaitForStepAsync("kill to signal the check", process, output, error, terminate.WaitForExitAsync);
+            await WaitForStepAsync("the check to end on SIGTERM", process, output, error, process.WaitForExitAsync);
         }
         finally
         {
@@ -489,7 +495,8 @@ public sealed class ProgramTests
         }
     }
 
-    // Runs the built program, as a session runs it, and waits for it to end, stopping it where the test is cancelled.
+    // Runs the built program, as a session runs it, and waits for it to end, stopping it where the test is cancelled or the
+    // program stalls.
     private static Task<(int ExitCode, string Output, string Error)> RunProgramAsync(params string[] arguments) => RunProgramAsync(arguments, []);
 
     // Makes a symbolic link, or skips the test where the process may not make one, as Windows allows only with a privilege
@@ -525,7 +532,7 @@ public sealed class ProgramTests
 
         try
         {
-            await process.WaitForExitAsync(cancellation);
+            await WaitForStepAsync($"dev-workflows {string.Join(' ', arguments)} to end", process, output, error, process.WaitForExitAsync);
         }
         catch (OperationCanceledException)
         {
@@ -534,5 +541,28 @@ public sealed class ProgramTests
         }
 
         return (process.ExitCode, (await output).ReplaceLineEndings("\n"), (await error).ReplaceLineEndings("\n"));
+    }
+
+    // Waits on one step of a run of the program. Where the step outlasts the limit a step has, it ends the program and
+    // fails the test, naming the step and giving what the program wrote.
+    private static async Task WaitForStepAsync(string step, Process program, Task<string> output, Task<string> error, Func<CancellationToken, Task> wait)
+    {
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        limit.CancelAfter(StepLimit);
+
+        try
+        {
+            await wait(limit.Token);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellation.IsCancellationRequested)
+        {
+            if (!program.HasExited)
+            {
+                program.Kill(entireProcessTree: true);
+            }
+
+            Assert.Fail($"The test waited {StepLimit.TotalSeconds:0} s for {step}, and ended the program, which wrote: {await output}{await error}");
+        }
     }
 }
