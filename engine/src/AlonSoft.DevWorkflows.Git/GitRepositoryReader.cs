@@ -7,17 +7,23 @@ namespace AlonSoft.DevWorkflows.Git;
 
 /// <summary>
 /// Reads a repository's files from its working tree, or from its root's folder where no working tree holds it, and its
-/// history through one <c>git cat-file --batch-command</c> process. The source that opens it starts the listing of the
-/// working tree's files and that process as it opens the repository, side by side with its own reads.
+/// history through one <c>git cat-file --batch-command</c> process, started where a read of the history is to come. The
+/// source that opens it starts the listing of the working tree's files as it opens the repository, side by side with its
+/// own reads.
 /// </summary>
 /// <param name="rootPath">The root's full path.</param>
 /// <param name="listing">Where a working tree holds the root, and its repository doesn't ignore it, git's listing of its files.</param>
-/// <param name="objects">Where a repository holds the root, the reader of its history, as it starts.</param>
-internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing, Task<GitObjectReader>? objects) : IRepositoryReader
+/// <param name="inRepository">Whether a repository holds the root.</param>
+internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing, bool inRepository) : IRepositoryReader
 {
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    // The reader of the history, started on a thread of its own, as its process takes a while to start.
+    private readonly Lazy<Task<GitObjectReader>>? objects = inRepository
+        ? new(() => Task.Run(() => new GitObjectReader(rootPath), CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication)
+        : null;
 
     /// <inheritdoc />
     public string RootPath => rootPath;
@@ -136,6 +142,9 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
     }
 
     /// <inheritdoc />
+    public void PrepareHistoryReads() => _ = objects?.Value;
+
+    /// <inheritdoc />
     public async ValueTask<string?> ReadCommitAsync(string reference, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reference);
@@ -145,7 +154,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
             return null;
         }
 
-        GitObjectReader history = await objects.ConfigureAwait(false);
+        GitObjectReader history = await objects.Value.ConfigureAwait(false);
 
         foreach (string revision in (string[])[$"refs/remotes/origin/{reference}^{{commit}}", $"{reference}^{{commit}}"])
         {
@@ -172,7 +181,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
             return new RepositoryObject(RepositoryEntryKind.None, null);
         }
 
-        GitObjectReader history = await objects.ConfigureAwait(false);
+        GitObjectReader history = await objects.Value.ConfigureAwait(false);
         GitObjectInfo info = await history.ReadInfoAsync(name, cancellationToken).ConfigureAwait(false);
         RepositoryEntryKind kind = !info.Found ? RepositoryEntryKind.None : info.Type switch
         {
@@ -190,7 +199,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        await GitRepositorySource.EndAsync(listing, objects).ConfigureAwait(false);
+        await GitRepositorySource.EndAsync(listing, objects is { IsValueCreated: true } ? objects.Value : null).ConfigureAwait(false);
     }
 
     // The full path of a path relative to the root, or null where it resolves outside the root's folder, as a drive or a

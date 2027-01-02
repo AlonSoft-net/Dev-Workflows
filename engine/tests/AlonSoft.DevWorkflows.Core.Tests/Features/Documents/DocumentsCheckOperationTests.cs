@@ -351,6 +351,22 @@ public sealed class DocumentsCheckOperationTests
         Assert.Equal((1, 0), (result.Links, result.Problems.Count));
     }
 
+    [Theory]
+    [InlineData("[a](https://github.com/sample-org/sample/blob/v0.9.0/old.md)", "", true)]
+    [InlineData("[a](https://github.com/sample-org/sample/blob/main/README.md) [b](README.md) [c](https://example.com/)", "", false)]
+    [InlineData("[a](https://github.com/sample-org/sample/blob/v1.0.0/README.md)", "v1.0.0", false)]
+    [InlineData("[a](https://github.com/other-org/other/blob/v0.9.0/old.md)", "", false)]
+    public async Task TheHistorysReaderIsPreparedWhereALinkReadsTheHistory(string links, string release, bool prepared)
+    {
+        InMemoryRepository repository = new InMemoryRepository()
+            .WithCommit("1111111111111111111111111111111111111111", new Dictionary<string, string> { ["old.md"] = "# Old" }, "v0.9.0")
+            .With("README.md", $"# Sample\n\n{links}\n");
+
+        _ = await CheckAsync(repository, "sample-org/sample", release);
+
+        Assert.Equal(prepared, repository.HistoryPrepared);
+    }
+
     private static Task<DocumentsCheckResult> CheckAsync(
         InMemoryRepository repository,
         string name = "",

@@ -95,6 +95,7 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
         private readonly Dictionary<string, string?> commits = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> historyAnchors = new(StringComparer.Ordinal);
         private readonly List<DocumentProblem> problems = [];
+        private int historyPrepared;
 
         public async Task<DocumentsCheckResult> RunAsync(CancellationToken cancellationToken)
         {
@@ -152,8 +153,29 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
             bool[] code = MarkdownCodeBlockParser.Parse(text, lines).MarkCodeLines(lines.Count);
             IReadOnlyList<MarkdownLink> links = MarkdownLinkParser.Parse(text, lines, code);
             anchors.TryAdd(path, Task.FromResult<HashSet<string>?>(MarkdownAnchorParser.Parse(text, lines, code)));
+
+            // The history's reader takes a while to start, so it starts as the first link that reads the history is found.
+            if (Volatile.Read(ref historyPrepared) == 0 && !IsPinned(path) && links.Any(link => ReadsHistory(RepositoryLink.Read(link.Target))))
+            {
+                if (Interlocked.Exchange(ref historyPrepared, 1) == 0)
+                {
+                    reader.PrepareHistoryReads();
+                }
+            }
+
             return new ParsedDocument(path, links);
         }
+
+        private bool IsPinned(string path) => pinned.Any(pin => path == pin || path.StartsWith(pin + "/", StringComparison.Ordinal));
+
+        // Whether a link from a document no pin holds reads the repository's history: a link into the repository at a ref
+        // the working tree doesn't stand for.
+        private bool ReadsHistory(RepositoryLink? linked) =>
+            linked is not null
+            && repository.Length > 0
+            && linked.Repository.Equals(repository, StringComparison.OrdinalIgnoreCase)
+            && !(input.Release.Length > 0 && linked.Reference == input.Release)
+            && !input.Branches.Contains(linked.Reference, StringComparer.Ordinal);
 
         private async Task CheckDocumentAsync(ParsedDocument document, CancellationToken cancellationToken)
         {

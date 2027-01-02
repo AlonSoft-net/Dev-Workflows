@@ -94,6 +94,8 @@ internal sealed class TimedRepositorySource(IRepositorySource source) : IReposit
             return content;
         }
 
+        public void PrepareHistoryReads() => reader.PrepareHistoryReads();
+
         public ValueTask<string?> ReadCommitAsync(string reference, CancellationToken cancellationToken) =>
             owner.TimeAsync(() => reader.ReadCommitAsync(reference, cancellationToken));
 

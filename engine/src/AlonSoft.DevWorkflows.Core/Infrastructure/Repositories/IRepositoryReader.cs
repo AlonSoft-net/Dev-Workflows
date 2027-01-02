@@ -44,6 +44,12 @@ public interface IRepositoryReader : IAsyncDisposable
     /// <returns>The commit's ID, or null where the history holds no such ref.</returns>
     ValueTask<string?> ReadCommitAsync(string reference, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Starts what reads the history, where a repository holds it and it hasn't started, since a read of the history is
+    /// to come. A read of the history starts it too.
+    /// </summary>
+    void PrepareHistoryReads();
+
     /// <summary>Reads the URL of the repository's origin remote.</summary>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The URL, or null where the root is in no repository, or its repository has no origin.</returns>

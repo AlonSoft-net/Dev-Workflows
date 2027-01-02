@@ -17,12 +17,11 @@ internal sealed class GitRepositorySource : IRepositorySource
         }
 
         // Each of git's reads takes a process of its own to start, so the open starts them side by side: whether a
-        // working tree holds the root, whether its repository ignores it, the files the working tree holds, and the
-        // reader of the history. The reader takes those the root's place needs, and the rest end unread.
+        // working tree holds the root, whether its repository ignores it, and the files the working tree holds. The
+        // reader takes the listing where the root's place needs it, and the rest end unread.
         Task<GitRun> inside = GitProcess.RunAsync(rootPath, cancellationToken, "rev-parse", "--is-inside-work-tree");
         Task<GitRun> ignored = GitProcess.RunAsync(rootPath, cancellationToken, "check-ignore", "-q", "--", ".");
         Task<GitRun>? listing = GitProcess.RunAsync(rootPath, cancellationToken, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
-        Task<GitObjectReader>? objects = Task.Run(() => new GitObjectReader(rootPath), CancellationToken.None);
 
         try
         {
@@ -51,15 +50,14 @@ internal sealed class GitRepositorySource : IRepositorySource
                 };
             }
 
-            GitRepositoryReader reader = new(rootPath, inWorkTree ? listing : null, inRepository ? objects : null);
+            GitRepositoryReader reader = new(rootPath, inWorkTree ? listing : null, inRepository);
             listing = inWorkTree ? null : listing;
-            objects = inRepository ? null : objects;
             return reader;
         }
         finally
         {
             await EndAsync(ignored, null).ConfigureAwait(false);
-            await EndAsync(listing, objects).ConfigureAwait(false);
+            await EndAsync(listing, null).ConfigureAwait(false);
         }
     }
 

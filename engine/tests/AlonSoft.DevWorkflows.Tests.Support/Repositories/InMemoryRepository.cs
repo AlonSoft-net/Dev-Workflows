@@ -70,6 +70,12 @@ public sealed class InMemoryRepository : IRepositorySource, IRepositoryReader
             : throw new FileNotFoundException($"The repository in memory holds no file {path}.");
 
     /// <inheritdoc />
+    public void PrepareHistoryReads() => HistoryPrepared = true;
+
+    /// <summary>Whether the check said a read of the history is to come.</summary>
+    public bool HistoryPrepared { get; private set; }
+
+    /// <inheritdoc />
     public ValueTask<string?> ReadCommitAsync(string reference, CancellationToken cancellationToken)
     {
         RefsRead.Add(reference);
