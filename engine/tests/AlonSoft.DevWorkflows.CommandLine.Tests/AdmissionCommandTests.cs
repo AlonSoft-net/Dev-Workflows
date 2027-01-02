@@ -21,6 +21,20 @@ public sealed class AdmissionCommandTests
         Assert.Equal(["--flag", "with space"], request.Launch.Arguments);
     }
 
+    // Tokens after the separator that look like options of the engine's own, or that bundle a value after a colon or an
+    // equals sign, are the command line's, as they were.
+    [Fact]
+    public void RunPassesEveryTokenAfterTheSeparatorAsItWas()
+    {
+        RecordingAdmissionRunner runner = new();
+        string[] line = ["tool", "-nodeReuse:false", "-v:q", "-p:Example=1", "--operation", "--", "-x=y", "/p:Example=2"];
+
+        _ = CommandLineRun.Run("1.0.0", runner, ["admission", "run", "--operation", "example.check", "--", .. line]);
+
+        AdmissionRunRequest request = Assert.Single(runner.Runs);
+        Assert.Equal<string[]>(line, [request.Launch.FileName, .. request.Launch.Arguments]);
+    }
+
     [Fact]
     public void RunWithNoProjectLeavesItToTheRepositoryAndHasNoConfiguration()
     {
