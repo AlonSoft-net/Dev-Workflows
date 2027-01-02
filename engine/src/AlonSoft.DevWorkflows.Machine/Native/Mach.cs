@@ -29,6 +29,26 @@ internal static partial class Mach
     [LibraryImport("libc", EntryPoint = "sysctlbyname", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     public static partial int SystemControlByName(string name, out ulong value, ref nuint size, nint newValue, nuint newSize);
 
+    /// <summary>The <c>sysctl</c> name of one process's <c>kinfo_proc</c>: <c>CTL_KERN</c>, <c>KERN_PROC</c>, <c>KERN_PROC_PID</c>.</summary>
+    public const int KernelControl = 1;
+    public const int KernelProcess = 14;
+    public const int KernelProcessById = 1;
+
+    /// <summary><c>sizeof(struct kinfo_proc)</c> on a 64-bit system.</summary>
+    public const int ProcessInformationSize = 648;
+
+    /// <summary><c>kinfo_proc</c>'s offsets: <c>p_starttime</c>'s seconds and microseconds, <c>p_stat</c> and <c>p_pid</c>.</summary>
+    public const int StartSecondsOffset = 0;
+    public const int StartMicrosecondsOffset = 8;
+    public const int StateOffset = 36;
+    public const int ProcessIdOffset = 40;
+
+    /// <summary><c>SZOMB</c>: a process that ended and wasn't reaped.</summary>
+    public const byte ZombieState = 5;
+
+    [LibraryImport("libc", EntryPoint = "sysctl", SetLastError = true)]
+    public static unsafe partial int SystemControl(int* name, uint nameLength, byte* value, ref nuint size, nint newValue, nuint newSize);
+
     /// <summary>A structure's size in the <c>integer_t</c> units a host's statistics count it in.</summary>
     public static uint CountOf<T>() where T : struct => (uint)(Marshal.SizeOf<T>() / sizeof(int));
 

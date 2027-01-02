@@ -12,16 +12,9 @@ internal static unsafe partial class Kernel32
     public const int JobObjectExtendedLimitInformationClass = 9;
     public const uint JobObjectLimitKillOnJobClose = 0x2000;
     public const uint CreateSuspended = 0x4;
-    public const uint ProcessQueryLimitedInformation = 0x1000;
-    public const uint StillActive = 259;
-    public const uint Synchronize = 0x00100000;
     public const uint CreateUnicodeEnvironment = 0x400;
     public const uint ExtendedStartupInfoPresent = 0x00080000;
     public const nint ProcThreadAttributeJobList = 0x2000D;
-    public const int ErrorAccessDenied = 5;
-    public const int ErrorInvalidParameter = 87;
-    public const uint WaitObject0 = 0;
-    public const uint WaitTimeout = 0x102;
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
     public static partial nint CreateJobObject(nint jobAttributes, nint name);
@@ -69,9 +62,6 @@ internal static unsafe partial class Kernel32
     public static partial void DeleteProcThreadAttributeList(nint attributeList);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
-    public static partial uint WaitForSingleObject(nint handle, uint milliseconds);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
     public static partial uint ResumeThread(nint thread);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
@@ -85,13 +75,6 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetExitCodeProcess(nint process, out uint exitCode);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    public static partial nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool GetProcessTimes(nint process, out long creationTime, out long exitTime, out long kernelTime, out long userTime);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

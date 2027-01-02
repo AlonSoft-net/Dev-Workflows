@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
@@ -9,7 +8,7 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 
 /// <summary>
 /// Reads the machine's processes by their ID and start time: the creation time on Windows, the start time in clock
-/// ticks since the machine started on Linux, and the start time .NET reads on macOS.
+/// ticks since the machine started on Linux, and the start time in microseconds since 1970 on macOS.
 /// </summary>
 internal sealed class ProcessReader : IProcessReader
 {
@@ -23,77 +22,85 @@ internal sealed class ProcessReader : IProcessReader
     }
 
     /// <inheritdoc />
-    public bool IsRunning(ProcessIdentity process)
+    public bool IsRunning(ProcessIdentity process) => ReadStartTime(process.ProcessId) == process.StartTime;
+
+    // The start time of the running process with the ID given, or null where none runs. Each platform's read needs
+    // no access to the process itself, so a process of another user, or a protected one, reads as any other. A start
+    // time the machine gives no way to read fails, naming the process, since whether it's the holder can't be told.
+    internal static long? ReadStartTime(int processId) =>
+        OperatingSystem.IsWindows() ? ReadWindowsStartTime(processId)
+        : OperatingSystem.IsLinux() ? ReadLinuxStartTime(processId)
+        : ReadMacStartTime(processId);
+
+    private static InvalidOperationException Unreadable(int processId, string why) => new(
+        $"Process {processId}'s start time can't be read, so whether it's the run that holds its room can't be told: {why}");
+
+    // The creation time in the machine's list of running processes, which Windows reads without opening a process. A
+    // process that ended leaves the list, even while a handle keeps its ID.
+    private static unsafe long? ReadWindowsStartTime(int processId)
     {
-        long? startTime = ReadStartTime(process.ProcessId);
-        return startTime == AccessDenied || startTime == process.StartTime;
+        int length = 512 * 1024;
+        while (true)
+        {
+            byte[] buffer = new byte[length];
+            fixed (byte* information = buffer)
+            {
+                int status = Ntdll.QuerySystemInformation(Ntdll.SystemProcessInformationClass, information, length, out int needed);
+                if (status == Ntdll.StatusInfoLengthMismatch)
+                {
+                    length = Math.Max(length * 2, needed + (64 * 1024));
+                    continue;
+                }
+
+                if (status < 0)
+                {
+                    throw Unreadable(processId, new Win32Exception(Ntdll.StatusToError(status)).Message);
+                }
+
+                for (int offset = 0; ;)
+                {
+                    Ntdll.SystemProcessInformation* entry = (Ntdll.SystemProcessInformation*)(information + offset);
+                    if (entry->UniqueProcessId == processId)
+                    {
+                        return entry->CreateTime;
+                    }
+
+                    if (entry->NextEntryOffset == 0)
+                    {
+                        return null;
+                    }
+
+                    offset += entry->NextEntryOffset;
+                }
+            }
+        }
     }
 
-    // The start time read for a process the engine may not open, which no process's start time is.
-    private const long AccessDenied = long.MinValue;
-
-    // The start time of the running process with the ID given, or null where none runs. On Windows, a process the
-    // engine may not open reads as AccessDenied.
-    private static long? ReadStartTime(int processId)
+    // The start time in microseconds since 1970 from the kernel's process table, which macOS gives any user, as ps
+    // reads it. An unused ID gives no entry, and a zombie has ended.
+    private static unsafe long? ReadMacStartTime(int processId)
     {
-        if (OperatingSystem.IsWindows())
+        int* name = stackalloc int[] { Mach.KernelControl, Mach.KernelProcess, Mach.KernelProcessById, processId };
+        byte* information = stackalloc byte[Mach.ProcessInformationSize];
+        nuint size = Mach.ProcessInformationSize;
+        if (Mach.SystemControl(name, 4, information, ref size, 0, 0) != 0)
         {
-            return ReadWindowsStartTime(processId);
+            throw Unreadable(processId, new Win32Exception(Marshal.GetLastPInvokeError()).Message);
         }
 
-        if (OperatingSystem.IsLinux())
-        {
-            return ReadLinuxStartTime(processId);
-        }
-
-        try
-        {
-            using Process process = Process.GetProcessById(processId);
-            return process.HasExited ? null : process.StartTime.ToUniversalTime().Ticks;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or Win32Exception)
+        if (size == 0)
         {
             return null;
         }
-    }
 
-    // A process the engine may not open exists, so it runs, and keeps its holder's room: one the engine can't tell
-    // apart from its holder is taken as its holder. Whether an opened process runs is whether it's still unsignaled.
-    private static long? ReadWindowsStartTime(int processId)
-    {
-        nint handle = Kernel32.OpenProcess(Kernel32.ProcessQueryLimitedInformation | Kernel32.Synchronize, false, (uint)processId);
-        if (handle == 0)
+        if (size != Mach.ProcessInformationSize || *(int*)(information + Mach.ProcessIdOffset) != processId)
         {
-            int error = Marshal.GetLastPInvokeError();
-            return error switch
-            {
-                Kernel32.ErrorInvalidParameter => null,
-                Kernel32.ErrorAccessDenied => AccessDenied,
-                _ => throw new InvalidOperationException($"Process {processId} couldn't be opened to read whether it runs: {new Win32Exception(error).Message}"),
-            };
+            throw Unreadable(processId, $"the kernel's process entry has {size} bytes, in a layout the engine doesn't know");
         }
 
-        try
-        {
-            uint state = Kernel32.WaitForSingleObject(handle, 0);
-            if (state == Kernel32.WaitObject0)
-            {
-                return null;
-            }
-
-            if (state != Kernel32.WaitTimeout)
-            {
-                throw new InvalidOperationException($"Process {processId} couldn't be read for whether it runs: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
-            }
-
-            return Kernel32.GetProcessTimes(handle, out long creationTime, out _, out _, out _)
-                ? creationTime
-                : throw new InvalidOperationException($"Process {processId}'s start time couldn't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
-        }
-        finally
-        {
-            _ = Kernel32.CloseHandle(handle);
-        }
+        return information[Mach.StateOffset] == Mach.ZombieState
+            ? null
+            : (*(long*)(information + Mach.StartSecondsOffset) * 1_000_000) + *(int*)(information + Mach.StartMicrosecondsOffset);
     }
 
     // The 22nd field of /proc/<id>/stat, counted after the command's name, which ends at the line's last parenthesis and
@@ -105,9 +112,13 @@ internal sealed class ProcessReader : IProcessReader
         {
             status = File.ReadAllText($"/proc/{processId.ToString(CultureInfo.InvariantCulture)}/stat");
         }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            throw Unreadable(processId, exception.Message);
         }
         catch (IOException)
         {
