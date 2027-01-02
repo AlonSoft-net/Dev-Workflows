@@ -27,6 +27,7 @@ public sealed class LayerTests
     {
         ["AlonSoft.DevWorkflows.Contracts"] = [],
         ["AlonSoft.DevWorkflows.Core"] = [],
+        ["AlonSoft.DevWorkflows.Storage"] = ["Microsoft.Data.Sqlite"],
         ["AlonSoft.DevWorkflows.CommandLine"] = ["System.CommandLine"],
         ["AlonSoft.DevWorkflows"] = ["Microsoft.Extensions.DependencyInjection"],
     };
