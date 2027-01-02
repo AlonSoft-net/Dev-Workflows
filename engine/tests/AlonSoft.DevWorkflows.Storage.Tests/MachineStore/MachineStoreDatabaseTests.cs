@@ -150,7 +150,8 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         });
     }
 
-    // What an older engine's writes could break, or what it would miss, beside what it reads.
+    // What an older engine's writes could break, or what it would miss, beside what it reads: a new table's key into a
+    // table an older engine writes, or an index whose expression or condition its writes would have to meet.
     [Theory]
     [InlineData("CREATE UNIQUE INDEX example_value ON example (value)")]
     [InlineData("ALTER TABLE example ADD COLUMN value TEXT UNIQUE")]
@@ -160,17 +161,22 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
     [InlineData("CREATE TRIGGER example_check BEFORE INSERT ON example BEGIN SELECT 1; END")]
     [InlineData("DROP TABLE example")]
     [InlineData("ALTER TABLE example RENAME COLUMN value TO other")]
+    [InlineData("CREATE TABLE example_child (id INTEGER PRIMARY KEY, parent INTEGER REFERENCES example (id))")]
+    [InlineData("CREATE TABLE example_child (id INTEGER PRIMARY KEY, parent INTEGER, FOREIGN KEY (parent) references example (id))")]
+    [InlineData("CREATE INDEX example_lower ON example (lower(value))")]
+    [InlineData("CREATE INDEX example_positive ON example (value) WHERE value > 0")]
     public void AStatementThatConstrainsOrChangesWhatIsThereIsNoAddition(string statement) => Assert.False(OnlyAdds(statement));
 
     [Theory]
     [InlineData("CREATE TABLE example (id INTEGER PRIMARY KEY, value TEXT UNIQUE)")]
     [InlineData("CREATE INDEX example_value ON example (value)")]
+    [InlineData("CREATE INDEX example_value ON example (value, id DESC)")]
     [InlineData("ALTER TABLE example ADD COLUMN value TEXT")]
     [InlineData("ALTER TABLE example ADD COLUMN value INTEGER NOT NULL DEFAULT 0")]
     public void ANewTableAnIndexOrAnUnconstrainedColumnIsAnAddition(string statement) => Assert.True(OnlyAdds(statement));
 
-    // A new table, whatever its constraints, since no older engine writes to it; an index that constrains nothing; or
-    // a column no constraint binds an older engine's rows to.
+    // A new table, whatever its constraints but a key into another table, since no older engine writes to it; an index
+    // of plain columns that constrains nothing; or a column no constraint binds an older engine's rows to.
     private static bool OnlyAdds(string statement) => Adding().IsMatch(statement) && !Constraining().IsMatch(statement);
 
     [Fact]
@@ -379,10 +385,10 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"^(CREATE TABLE \w+ \(|CREATE INDEX \w+ ON \w+ |ALTER TABLE \w+ ADD COLUMN )")]
+    [GeneratedRegex(@"^(CREATE TABLE \w+ \(|CREATE INDEX \w+ ON \w+ \(\w+( ASC| DESC)?(, \w+( ASC| DESC)?)*\)$|ALTER TABLE \w+ ADD COLUMN )")]
     private static partial Regex Adding();
 
-    [GeneratedRegex(@"^ALTER TABLE .*\b(UNIQUE|CHECK|REFERENCES|PRIMARY)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(ALTER TABLE .*\b(UNIQUE|CHECK|REFERENCES|PRIMARY)\b|CREATE TABLE .*\bREFERENCES\b)", RegexOptions.IgnoreCase)]
     private static partial Regex Constraining();
 
     private static bool CanCreate(string path)
