@@ -7,7 +7,9 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// <summary>
 /// Runs a command line under admission, its reservation held by the engine's process while the run runs, and its
 /// processes marked as nested in it, so a run they start under admission, or a <c>1.x</c> heavy run, starts at once.
-/// Its program is found before it asks for room, so a run that can't start never waits for it.
+/// Its program is found, and refused where the runner can tell before any process starts that it won't run, before the
+/// run asks for room, so such a run never waits for it. Only a file whose format the system alone finds it can't run
+/// waits, and fails once it's admitted.
 /// </summary>
 internal sealed class AdmissionRunner(
     Admitter admitter,

@@ -12,7 +12,7 @@ internal sealed class ProcessRunner : IProcessRunner
     public string FindProgram(ProcessLaunch launch)
     {
         ArgumentNullException.ThrowIfNull(launch);
-        return ProgramResolver.Resolve(launch);
+        return OperatingSystem.IsWindows() ? WindowsJobRunner.FindProgram(launch) : ProgramResolver.Resolve(launch);
     }
 
     /// <inheritdoc />

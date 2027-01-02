@@ -3,11 +3,14 @@ namespace AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 /// <summary>Runs a process and accounts for its whole process tree.</summary>
 public interface IProcessRunner
 {
-    /// <summary>Finds the program the command line given starts, as a run of it does before it starts.</summary>
+    /// <summary>
+    /// Finds the program the command line given starts, and refuses it where a run of it would before any process starts,
+    /// as a run of it does. A file whose format only starting it shows the system can't run isn't refused here.
+    /// </summary>
     /// <param name="launch">The command line.</param>
     /// <returns>The program's path.</returns>
     /// <exception cref="ProgramNotFoundException">No program is found, as the exception names.</exception>
-    /// <exception cref="ProgramNotRunnableException">The program found may not be run, as the exception names.</exception>
+    /// <exception cref="ProgramNotRunnableException">The program found may not be run, or is refused, as the exception names.</exception>
     string FindProgram(ProcessLaunch launch);
 
     /// <summary>

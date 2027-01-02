@@ -224,6 +224,23 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.False(File.Exists(report), "The batch file ran.");
     }
 
+    // Finding a program refuses what a run of it would refuse before any process starts: a batch file's argument cmd.exe
+    // reads as its own syntax, and a file PATHEXT reaches that is neither a program nor a batch file.
+    [Theory]
+    [InlineData("example.cmd", "a&b")]
+    [InlineData("example.vbs", "a")]
+    public void FindingAProgramRefusesWhatItsRunWouldBeforeAnyProcessStarts(string name, string argument)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Batch files and PATHEXT are Windows'.");
+        string report = folder.Combine("ran.txt");
+        File.WriteAllText(folder.Combine(name), "@echo off\r\n(echo ran)>\"" + report + "\"\r\n");
+        ProcessLaunch launch = new("example", [argument]) { Environment = new Dictionary<string, string> { ["PATH"] = folder.Path, ["PATHEXT"] = Path.GetExtension(name) } };
+
+        _ = Assert.Throws<ProgramNotRunnableException>(() => new ProcessRunner().FindProgram(launch));
+
+        Assert.False(File.Exists(report), "The program ran.");
+    }
+
     [Fact]
     public async Task EachArgumentReachesTheProcessAsItWas()
     {

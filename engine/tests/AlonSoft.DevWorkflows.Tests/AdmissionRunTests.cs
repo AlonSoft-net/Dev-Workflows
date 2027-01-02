@@ -105,6 +105,41 @@ public sealed class AdmissionRunTests : IDisposable
         Assert.Contains(unrunnable, unrunnableError, StringComparison.Ordinal);
     }
 
+    // A program the engine refuses before it starts any process, a batch file with an argument cmd.exe reads as its own
+    // syntax on Windows and a file no one may run elsewhere, exits with 126 beside a machine held full, rather than wait
+    // for room: the run isn't nested, so it would wait.
+    [Fact]
+    public async Task AProgramRefusedBeforeAnyProcessStartsExitsWith126BesideAFullMachine()
+    {
+        string program = folder.Combine(OperatingSystem.IsWindows() ? "example.cmd" : "example");
+        File.WriteAllText(program, OperatingSystem.IsWindows() ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
+        Assert.SkipUnless(
+            OperatingSystem.IsWindows() || TestFileMode.TrySet(program, UnixFileMode.UserRead | UnixFileMode.UserWrite), "The file system keeps no mode bits.");
+        using Process holder = Process.Start(new ProcessStartInfo(
+            TestProbe.Program,
+            ["hold", DatabasePath, "example", "example.outer", (2 * Environment.ProcessorCount).ToString(CultureInfo.InvariantCulture)])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+        })!;
+
+        try
+        {
+            Assert.Equal("held", await holder.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+            (int exitCode, string error) = await RunProgramAsync(
+                null, ["admission", "run", "--project", "example", "--operation", "example.refused", "--", program, "a&b"], DatabasePath);
+
+            Assert.Equal(126, exitCode);
+            Assert.Contains(program, error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            holder.StandardInput.Close();
+            await holder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
     private Task<(int ExitCode, string Error)> RunProgramAsync(string nestingMark, params string[] arguments) =>
         RunProgramAsync(nestingMark, arguments, DatabasePath);
 

@@ -27,7 +27,7 @@ internal static class WindowsJobRunner
 
     public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
     {
-        (string application, string commandLine) = ReadCommandLine(launch);
+        (_, string application, string commandLine) = ReadCommandLine(launch);
 
         nint job = Kernel32.CreateJobObject(0, 0);
         if (job == 0)
@@ -90,15 +90,21 @@ internal static class WindowsJobRunner
         }
     }
 
-    // The program to start and its command line: the program itself, or cmd.exe for a batch file.
-    private static (string Application, string CommandLine) ReadCommandLine(ProcessLaunch launch)
+    /// <summary>
+    /// Finds the program the launch starts, and refuses it as its run would before any process starts: a batch file
+    /// with an argument cmd.exe reads as its own syntax, or a file that's neither a program nor a batch file.
+    /// </summary>
+    public static string FindProgram(ProcessLaunch launch) => ReadCommandLine(launch).Program;
+
+    // The program found, the program to start and its command line: the program itself, or cmd.exe for a batch file.
+    private static (string Program, string Application, string CommandLine) ReadCommandLine(ProcessLaunch launch)
     {
         string program = ProgramResolver.Resolve(launch);
         string extension = Path.GetExtension(program);
 
         if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".com", StringComparison.OrdinalIgnoreCase))
         {
-            return (program, WindowsCommandLine.Join(program, launch.Arguments));
+            return (program, program, WindowsCommandLine.Join(program, launch.Arguments));
         }
 
         if (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))
@@ -125,7 +131,7 @@ internal static class WindowsJobRunner
                 line.Append(argument.Length == 0 || argument.AsSpan().IndexOfAny(" \t,;=") >= 0 ? $"\"{argument}\"" : argument);
             }
 
-            return (shell, line.Append('"').ToString());
+            return (program, shell, line.Append('"').ToString());
         }
 
         throw new ProgramNotRunnableException(

@@ -108,17 +108,22 @@ public sealed class AdmissionRunnerTests
         Assert.Single(said);
     }
 
-    // A program that isn't found, or can't run, fails the run before it reads the load or holds room, so it never waits.
-    [Fact]
-    public async Task ARunWhoseProgramCannotStartFailsBeforeItAsksForRoom()
+    // A program that isn't found, or that the runner refuses before it starts any process, fails the run before it
+    // reads the load or holds room, so it never waits.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARunWhoseProgramIsNotFoundOrRefusedBeforeAnyProcessStartsFailsBeforeItAsksForRoom(bool found)
     {
         TestMachine machine = new();
         FixedProcessRunner runner = new(new(0, TimeSpan.Zero, TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock)
         {
-            Unfound = new ProgramNotFoundException("the stand-in program isn't found"),
+            Unfound = found
+                ? new ProgramNotRunnableException("the stand-in program is refused")
+                : new ProgramNotFoundException("the stand-in program isn't found"),
         };
 
-        _ = await Assert.ThrowsAsync<ProgramNotFoundException>(
+        _ = await Assert.ThrowsAnyAsync<InvalidOperationException>(
             () => Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken));
 
         Assert.Equal((0, 0), (machine.Load.Reads, machine.Reservations.Held.Count));
