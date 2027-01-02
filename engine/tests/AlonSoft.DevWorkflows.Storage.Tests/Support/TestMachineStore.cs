@@ -8,8 +8,9 @@ internal static class TestMachineStore
 {
     public const string EngineVersion = "2.0.0-alpha.1";
 
-    public static MachineStoreDatabase Create(string path, IReadOnlyList<MachineStoreMigration>? migrations = null) =>
-        new(path, migrations ?? MachineStoreMigrations.All, new FixedEngineVersionReader(EngineVersion), TimeProvider.System);
+    public static MachineStoreDatabase Create(
+        string path, IReadOnlyList<MachineStoreMigration>? migrations = null, TimeSpan? lockTimeout = null) =>
+        new(path, migrations ?? MachineStoreMigrations.All, new FixedEngineVersionReader(EngineVersion), TimeProvider.System, lockTimeout);
 
     // The database's first value of the query given, through a connection of its own.
     public static object? ReadScalar(string path, string sql)

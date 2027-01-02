@@ -1,12 +1,17 @@
+using System.Text.RegularExpressions;
 using AlonSoft.DevWorkflows.Core.Features.MachineStore;
 using AlonSoft.DevWorkflows.Storage.MachineStore;
 using AlonSoft.DevWorkflows.Storage.Tests.Support;
 using AlonSoft.DevWorkflows.Tests.Support;
+using Microsoft.Data.Sqlite;
 
 namespace AlonSoft.DevWorkflows.Storage.Tests.MachineStore;
 
-public sealed class MachineStoreDatabaseTests : IDisposable
+public sealed partial class MachineStoreDatabaseTests : IDisposable
 {
+    // Long enough for a recovery in another thread, short enough that a refusal's wait costs the test little.
+    private static readonly TimeSpan ShortLockTimeout = TimeSpan.FromMilliseconds(500);
+
     private readonly TestFolder folder = new();
 
     private string DatabasePath => folder.Combine("machine.db");
@@ -26,9 +31,45 @@ public sealed class MachineStoreDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void ARelativePathIsRefusedWhereTheStoreIsUsedAndNothingIsCreated()
+    {
+        MachineStoreDatabase database = TestMachineStore.Create(System.IO.Path.Combine("example", "machine.db"));
+
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(database.Prepare);
+
+        Assert.StartsWith(
+            $"The machine store's path, '{System.IO.Path.Combine("example", "machine.db")}', isn't a full path",
+            refusal.Message,
+            StringComparison.Ordinal);
+        Assert.Contains(StorageOptions.MachineStoreVariable, refusal.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(System.IO.Path.Combine(Environment.CurrentDirectory, "example")));
+    }
+
+    [Fact]
     public void EveryMigrationTheEngineCarriesExpandsTheSchema()
     {
         Assert.All(MachineStoreMigrations.All, migration => Assert.Equal(1, migration.Step.ReadableFrom));
+        Assert.Equal(Enumerable.Range(1, MachineStoreMigrations.All.Count), MachineStoreMigrations.All.Select(migration => migration.Step.Version));
+    }
+
+    [Fact]
+    public void EveryMigrationTheEngineCarriesOnlyAdds()
+    {
+        Assert.All(MachineStoreMigrations.All, migration =>
+        {
+            string[] statements =
+            [
+                .. migration.Sql.Split(';')
+                    .Select(statement => Whitespace().Replace(statement, " ").Trim())
+                    .Where(statement => statement.Length > 0),
+            ];
+
+            Assert.NotEmpty(statements);
+            Assert.All(statements, statement => Assert.True(
+                Adding().IsMatch(statement)
+                    || (migration.Step.Version == 1 && statement.StartsWith("INSERT INTO machine_store ", StringComparison.Ordinal)),
+                $"Migration {migration.Step.Version} holds a statement that doesn't only add: {statement}"));
+        });
     }
 
     [Fact]
@@ -62,7 +103,7 @@ public sealed class MachineStoreDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void ADatabaseThatFailsItsIntegrityCheckIsMovedAsideAndStartedAfresh()
+    public void ADatabaseWhosePagesAreDamagedIsMovedAsideAndStartedAfresh()
     {
         TestMachineStore.Execute(DatabasePath, """
             PRAGMA page_size = 4096;
@@ -79,8 +120,81 @@ public sealed class MachineStoreDatabaseTests : IDisposable
 
         MachineStoreOpening opening = TestMachineStore.Create(DatabasePath).Prepare();
 
-        AssertMovedAside(opening, "it ");
+        AssertMovedAside(opening, "it can't be opened: ");
         Assert.Equal(0L, TestMachineStore.ReadScalar(DatabasePath, "SELECT count(*) FROM sqlite_master WHERE name = 'example';"));
+    }
+
+    [Fact]
+    public void ADatabaseThatOpensButFailsItsIntegrityCheckIsMovedAsideAndStartedAfresh()
+    {
+        WriteDatabaseThatFailsItsIntegrityCheck();
+
+        MachineStoreOpening opening = TestMachineStore.Create(DatabasePath).Prepare();
+
+        AssertMovedAside(opening, "it failed its integrity check: ");
+        Assert.Equal(0L, TestMachineStore.ReadScalar(DatabasePath, "SELECT count(*) FROM sqlite_master WHERE name = 'example';"));
+    }
+
+    // SQLite removes a WAL it can't read once its last connection ends, so what matters is that none joins the fresh
+    // database.
+    [Fact]
+    public void ADamagedDatabasesWalNeverJoinsTheFreshDatabase()
+    {
+        File.WriteAllText(DatabasePath, "not a database, though long enough to hold a header of one hundred bytes, as SQLite reads one first.");
+        File.WriteAllText(DatabasePath + "-wal", "the damaged database's write-ahead log");
+
+        MachineStoreOpening opening = TestMachineStore.Create(DatabasePath).Prepare();
+
+        AssertMovedAside(opening, "it can't be opened: ");
+        Assert.False(
+            File.Exists(DatabasePath + "-wal") && File.ReadAllText(DatabasePath + "-wal") == "the damaged database's write-ahead log",
+            "The damaged database's WAL stayed beside the fresh database.");
+    }
+
+    [Fact]
+    public void ADamagedDatabaseAnotherEngineHasOpenIsNeverMovedAside()
+    {
+        MachineStoreDatabase other = TestMachineStore.Create(DatabasePath);
+        _ = other.Prepare();
+
+        using (SqliteConnection open = other.Open())
+        {
+            DamageIntegrity();
+
+            InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(
+                () => TestMachineStore.Create(DatabasePath, lockTimeout: ShortLockTimeout).Prepare());
+
+            Assert.StartsWith(
+                $"The machine store {DatabasePath} can't be used, since it failed its integrity check: ",
+                refusal.Message,
+                StringComparison.Ordinal);
+            Assert.Contains("it isn't moved aside, since another engine process still has it open", refusal.Message, StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(folder.Path, "*.broken"));
+        }
+
+        // Once the other engine's connection ends, the next engine recovers the database.
+        AssertMovedAside(TestMachineStore.Create(DatabasePath, lockTimeout: ShortLockTimeout).Prepare(), "it failed its integrity check: ");
+    }
+
+    [Fact]
+    public async Task EnginesRecoveringADamagedDatabaseTogetherMoveItAsideOnce()
+    {
+        WriteDatabaseThatFailsItsIntegrityCheck();
+        using Barrier start = new(4);
+
+        MachineStoreOpening[] openings = await Task.WhenAll(Enumerable.Range(0, 4).Select(engine => Task.Run(
+            () =>
+            {
+                start.SignalAndWait(TestContext.Current.CancellationToken);
+                return TestMachineStore.Create(DatabasePath).Prepare();
+            },
+            TestContext.Current.CancellationToken)));
+
+        Assert.Single(openings, opening => opening.MovedAside is not null);
+        Assert.Single(Directory.GetFiles(folder.Path, "*.broken"));
+        Assert.Equal(
+            (long)MachineStoreMigrations.All[^1].Step.Version,
+            TestMachineStore.ReadScalar(DatabasePath, "SELECT schema_version FROM machine_store;"));
     }
 
     [Fact]
@@ -125,6 +239,33 @@ public sealed class MachineStoreDatabaseTests : IDisposable
 
         Assert.Equal(1L, TestMachineStore.ReadScalar(DatabasePath, "SELECT count(*) FROM machine_store;"));
     }
+
+    // A database that opens, but whose index no longer holds what its definition says, which its integrity check finds.
+    private void WriteDatabaseThatFailsItsIntegrityCheck()
+    {
+        _ = TestMachineStore.Create(DatabasePath).Prepare();
+        DamageIntegrity();
+    }
+
+    private void DamageIntegrity()
+    {
+        TestMachineStore.Execute(DatabasePath, """
+            CREATE TABLE example (id INTEGER PRIMARY KEY, value TEXT);
+            WITH RECURSIVE counted(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM counted WHERE n < 200)
+            INSERT INTO example SELECT n, printf('%0100d', n) FROM counted;
+            CREATE INDEX example_value ON example (value);
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET sql = 'CREATE INDEX example_value ON example (id)' WHERE name = 'example_value';
+            PRAGMA writable_schema = OFF;
+            """);
+        Assert.NotEqual("ok", TestMachineStore.ReadScalar(DatabasePath, "PRAGMA integrity_check;"));
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
+    [GeneratedRegex(@"^(CREATE TABLE \w+ \(|CREATE (UNIQUE )?INDEX \w+ ON \w+ |ALTER TABLE \w+ ADD COLUMN )")]
+    private static partial Regex Adding();
 
     private void AssertMovedAside(MachineStoreOpening opening, string problemStart)
     {

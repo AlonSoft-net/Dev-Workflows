@@ -3,9 +3,10 @@ using AlonSoft.DevWorkflows.Core.Features.MachineStore;
 namespace AlonSoft.DevWorkflows.Storage.MachineStore;
 
 /// <summary>
-/// The machine store's migrations, in order. A migration is never changed once a release carries it. One that expands
-/// the schema keeps the version it's readable from, and one that contracts it waits until no release pinned on the
-/// machine reads what it removes.
+/// The machine store's migrations, in order. A migration is never changed once a release carries it, and one is added on
+/// <c>dev</c> alone, so two branches never give one number to different migrations. Each only adds: a table, an index or
+/// a column. One that expands the schema keeps the version it's readable from, and one that contracts it waits until no
+/// release pinned on the machine reads what it removes.
 /// </summary>
 internal static class MachineStoreMigrations
 {
