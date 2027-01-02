@@ -22,7 +22,9 @@ internal static unsafe partial class LibC
     public const int PermissionDenied = 13;
     public const int SignalTerminalInput = 21;
     public const int SignalTerminalOutput = 22;
-    public const int StandardInput = 0;
+
+    /// <summary>The controlling terminal of the process that opens it, whichever of its descriptors is it, or none.</summary>
+    public const string ControllingTerminal = "/dev/tty";
 
     /// <summary><c>P_PID</c>: <c>waitid</c> waits for the one process whose ID it's given.</summary>
     public const int WaitForProcess = 1;
@@ -51,6 +53,9 @@ internal static unsafe partial class LibC
     public static int SignalBlock => OperatingSystem.IsMacOS() ? 1 : 0;
     public static int SignalSetMask => OperatingSystem.IsMacOS() ? 3 : 2;
     public static int SignalContinue => OperatingSystem.IsMacOS() ? 19 : 18;
+
+    /// <summary><c>O_RDONLY | O_CLOEXEC</c>: <c>open</c> opens a file to read, and the processes the engine starts don't get it.</summary>
+    public static int OpenToReadAlone => OperatingSystem.IsMacOS() ? 0x01000000 : 0x80000;
 
     /// <summary><c>siginfo_t</c>'s <c>si_pid</c>.</summary>
     public static int SignalProcessIdOffset => OperatingSystem.IsMacOS() ? 12 : 16;
@@ -85,8 +90,11 @@ internal static unsafe partial class LibC
     [LibraryImport("libc", EntryPoint = "waitid", SetLastError = true)]
     public static partial int WaitId(int idType, int id, byte* information, int options);
 
-    [LibraryImport("libc", EntryPoint = "isatty")]
-    public static partial int IsTerminal(int descriptor);
+    [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    public static partial int Open(string path, int flags);
+
+    [LibraryImport("libc", EntryPoint = "close")]
+    public static partial int Close(int descriptor);
 
     [LibraryImport("libc", EntryPoint = "tcgetpgrp", SetLastError = true)]
     public static partial int ReadTerminalProcessGroup(int descriptor);

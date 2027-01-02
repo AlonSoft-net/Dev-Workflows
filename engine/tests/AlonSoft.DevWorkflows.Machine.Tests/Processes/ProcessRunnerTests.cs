@@ -112,17 +112,26 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.Contains("was reaped by another, which took its exit status", File.ReadAllText(report), StringComparison.Ordinal);
     }
 
-    // A run in a terminal's foreground job reads the terminal as the job does. script gives the run a terminal whose
-    // foreground the engine holds, and passes what it reads to it.
-    [Fact]
-    public async Task ARunInTheTerminalsForegroundReadsTheTerminal()
+    // A run in a terminal's foreground job reads the terminal as the job does, whether it reads it on its standard input
+    // or, with its standard input elsewhere, as /dev/tty. script gives the run a terminal whose foreground the engine
+    // holds, and passes what it reads to it: util-linux's on Linux, and BSD's on macOS.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARunInTheTerminalsForegroundReadsTheTerminal(bool inputElsewhere)
     {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "util-linux's script gives the run a terminal of its own on Linux.");
-        Assert.SkipUnless(File.Exists("/usr/bin/script"), "util-linux's script isn't installed.");
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "script gives the run a terminal of its own on Linux and macOS.");
+        Assert.SkipUnless(File.Exists("/usr/bin/script"), "script isn't installed.");
         string report = folder.Combine("run.txt");
         string read = folder.Combine("read.txt");
-        string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c 'read line; echo \"$line\" > \"$1\"' sh '{read}'";
-        ProcessStartInfo start = new("/usr/bin/script", ["-qec", command, "/dev/null"]) { RedirectStandardInput = true, RedirectStandardOutput = true };
+        string reading = inputElsewhere ? "read line < /dev/tty" : "read line";
+        string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c '{reading}; echo \"$line\" > \"$1\"' sh '{read}'"
+            + (inputElsewhere ? " < /dev/null" : "");
+        ProcessStartInfo start = OperatingSystem.IsMacOS()
+            ? new("/usr/bin/script", ["-q", "/dev/null", "/bin/sh", "-c", command])
+            : new("/usr/bin/script", ["-qec", command, "/dev/null"]);
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
         using Process terminal = Process.Start(start)!;
         await terminal.StandardInput.WriteLineAsync("example line");
         terminal.StandardInput.Close();

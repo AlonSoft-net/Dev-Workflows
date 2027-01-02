@@ -16,8 +16,8 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Where the engine's standard input is the terminal whose foreground it holds, the group takes the foreground for the
-/// run, and the engine takes it back after, as a shell does. The engine forwards an interrupt or a termination it
+/// Where the engine holds the foreground of its controlling terminal, whichever of its descriptors the terminal is, or
+/// none of them, the group takes the foreground for the run, and the engine takes it back after, as a shell does. The engine forwards an interrupt or a termination it
 /// receives to the group.
 /// </para>
 /// <para>
@@ -33,33 +33,46 @@ internal static class ProcessGroupRunner
     public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
     {
         string program = ProgramResolver.Resolve(launch);
-        bool holdsTerminal = HoldsTerminal();
-        ProcessGroup group = new(Spawn(program, launch), launch);
-        long started = Stopwatch.GetTimestamp();
-        if (holdsTerminal)
-        {
-            group.TakeTerminal();
-        }
-
+        int terminal = OpenForegroundTerminal();
+        bool holdsTerminal = terminal >= 0;
+        ProcessGroup group;
+        long started;
         Ending ending;
         try
         {
-            ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
-        }
-        catch (Exception failure) when (holdsTerminal)
-        {
-            string? unreturned = ReturnTerminal();
-            if (unreturned is not null)
+            group = new(Spawn(program, launch), launch);
+            started = Stopwatch.GetTimestamp();
+            if (holdsTerminal)
             {
-                throw new InvalidOperationException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
+                group.TakeTerminal(terminal);
             }
 
-            throw;
-        }
+            try
+            {
+                ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
+            }
+            catch (Exception failure) when (holdsTerminal)
+            {
+                string? unreturned = ReturnTerminal(terminal);
+                if (unreturned is not null)
+                {
+                    throw new InvalidOperationException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
+                }
 
-        if (holdsTerminal && ReturnTerminal() is { } error)
+                throw;
+            }
+
+            if (holdsTerminal && ReturnTerminal(terminal) is { } error)
+            {
+                throw new InvalidOperationException($"The engine couldn't take the terminal back from the run of {launch.FileName}: {error}");
+            }
+        }
+        finally
         {
-            throw new InvalidOperationException($"The engine couldn't take the terminal back from the run of {launch.FileName}: {error}");
+            if (holdsTerminal)
+            {
+                _ = LibC.Close(terminal);
+            }
         }
 
         if (ending.StopSignal is { } signal)
@@ -92,14 +105,24 @@ internal static class ProcessGroupRunner
         }
     }
 
-    // Whether the engine's standard input is a terminal whose foreground is the engine's own group, as a shell's job in
-    // the foreground is.
-    private static bool HoldsTerminal() =>
-        LibC.IsTerminal(LibC.StandardInput) == 1 && LibC.ReadTerminalProcessGroup(LibC.StandardInput) == LibC.ReadProcessGroup();
+    // The engine's controlling terminal, opened, where its foreground is the engine's own group, as a shell's job in the
+    // foreground is, whichever of the engine's descriptors the terminal is, or none of them. -1 where the engine has no
+    // controlling terminal, or its group isn't the terminal's foreground.
+    private static int OpenForegroundTerminal()
+    {
+        int terminal = LibC.Open(LibC.ControllingTerminal, LibC.OpenToReadAlone);
+        if (terminal < 0 || LibC.ReadTerminalProcessGroup(terminal) == LibC.ReadProcessGroup())
+        {
+            return terminal;
+        }
+
+        _ = LibC.Close(terminal);
+        return -1;
+    }
 
     // Gives the terminal's foreground back to the engine's group, which is in the background while the run's holds it, so
     // the terminal's stop signal for a background group's change is blocked for the call. The error where it fails.
-    private static unsafe string? ReturnTerminal()
+    private static unsafe string? ReturnTerminal(int terminal)
     {
         byte* blocked = stackalloc byte[LibC.SignalSetSize];
         byte* previous = stackalloc byte[LibC.SignalSetSize];
@@ -113,7 +136,7 @@ internal static class ProcessGroupRunner
 
         try
         {
-            return LibC.SetTerminalProcessGroup(LibC.StandardInput, LibC.ReadProcessGroup()) == 0
+            return LibC.SetTerminalProcessGroup(terminal, LibC.ReadProcessGroup()) == 0
                 ? null
                 : new Win32Exception(Marshal.GetLastPInvokeError()).Message;
         }
@@ -280,9 +303,9 @@ internal static class ProcessGroupRunner
         }
 
         // Gives the group the terminal's foreground, or ends it where the terminal refuses.
-        public void TakeTerminal()
+        public void TakeTerminal(int terminal)
         {
-            if (LibC.SetTerminalProcessGroup(LibC.StandardInput, processId) != 0)
+            if (LibC.SetTerminalProcessGroup(terminal, processId) != 0)
             {
                 string error = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
                 _ = EndAndReap();
