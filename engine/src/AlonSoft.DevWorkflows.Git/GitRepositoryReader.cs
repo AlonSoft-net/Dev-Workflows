@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 using Microsoft.Win32.SafeHandles;
@@ -9,7 +10,8 @@ namespace AlonSoft.DevWorkflows.Git;
 /// Reads a repository's files from its working tree, or from its root's folder where no working tree holds it, and its
 /// history through one <c>git cat-file --batch-command</c> process, started where a read of the history is to come. The
 /// source that opens it starts the listing of the working tree's files as it opens the repository, side by side with its
-/// own reads.
+/// own reads. A path names nothing where its real place, following each symbolic link or junction along it, is outside
+/// the root's real place, and such a file is neither listed nor read.
 /// </summary>
 /// <param name="rootPath">The root's full path.</param>
 /// <param name="listing">Where a working tree holds the root, and its repository doesn't ignore it, git's listing of its files.</param>
@@ -19,6 +21,12 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    // What each full path the reader looked at names, and whether its real place is within the root's. It holds for the
+    // reader's run, which reads the working tree as the run starts, and goes with the reader.
+    private readonly ConcurrentDictionary<string, Entry> entries = new(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly Lazy<string> realRootPath = new(() => ReadRealPath(rootPath, 0), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // The reader of the history, started on a thread of its own, as its process takes a while to start.
     private readonly Lazy<Task<GitObjectReader>>? objects = inRepository
@@ -64,17 +72,19 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
         }
 
         string? full = FullPathWithinRoot(path);
-        return full is null ? RepositoryEntryKind.None
-            : File.Exists(full) ? RepositoryEntryKind.File
-            : Directory.Exists(full) ? RepositoryEntryKind.Folder
-            : RepositoryEntryKind.None;
+        return full is null ? RepositoryEntryKind.None : ReadEntry(full).Kind;
     }
 
     /// <inheritdoc />
     public async ValueTask<RepositoryContent> ReadFileAsync(string path, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(path);
-        string full = FullPathWithinRoot(path) ?? throw new RepositoryReadException($"{path} resolves outside the root {rootPath}, where no file of the repository is.");
+        string? full = FullPathWithinRoot(path);
+
+        if (full is null || !ReadEntry(full).Within)
+        {
+            throw new RepositoryReadException($"{path} resolves outside the root {rootPath}, where no file of the repository is.");
+        }
 
         try
         {
@@ -212,6 +222,92 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
         return within ? full : null;
     }
 
+    // What a full path within the root's folder names, and whether its real place is within the root's: each folder on the
+    // way is looked at once, and a link's target is followed to its real place.
+    private Entry ReadEntry(string full) => entries.TryGetValue(full, out Entry entry) ? entry : entries.GetOrAdd(full, ReadUncachedEntry(full));
+
+    private Entry ReadUncachedEntry(string full)
+    {
+        if (full.Length <= rootPath.Length)
+        {
+            return new Entry(RepositoryEntryKind.Folder, Within: true);
+        }
+
+        Entry folder = ReadEntry(Path.GetDirectoryName(full)!);
+
+        if (!folder.Within || folder.Kind != RepositoryEntryKind.Folder)
+        {
+            return new Entry(RepositoryEntryKind.None, folder.Within);
+        }
+
+        try
+        {
+            FileInfo info = new(full);
+            FileAttributes attributes = info.Attributes;
+
+            if ((int)attributes == -1)
+            {
+                return new Entry(RepositoryEntryKind.None, Within: true);
+            }
+
+            if (!attributes.HasFlag(FileAttributes.ReparsePoint) || info.LinkTarget is null)
+            {
+                return new Entry(attributes.HasFlag(FileAttributes.Directory) ? RepositoryEntryKind.Folder : RepositoryEntryKind.File, Within: true);
+            }
+
+            // A symbolic link or a junction: it names what its real place holds, where that's within the root's.
+            string real = ReadRealPath(full, 0);
+            string realRoot = realRootPath.Value;
+            bool within = real.StartsWith(realRoot, PathComparison)
+                && (real.Length == realRoot.Length || Path.EndsInDirectorySeparator(realRoot) || real[realRoot.Length] == Path.DirectorySeparatorChar);
+
+            return !within ? new Entry(RepositoryEntryKind.None, Within: false)
+                : Directory.Exists(real) ? new Entry(RepositoryEntryKind.Folder, Within: true)
+                : File.Exists(real) ? new Entry(RepositoryEntryKind.File, Within: true)
+                : new Entry(RepositoryEntryKind.None, Within: true);
+        }
+        catch (IOException)
+        {
+            // A link that leads around a loop names nothing.
+            return new Entry(RepositoryEntryKind.None, Within: false);
+        }
+    }
+
+    // A full path's real place: each symbolic link or junction along it replaced by its target's real place.
+    private static string ReadRealPath(string full, int depth)
+    {
+        string volume = Path.GetPathRoot(full) ?? string.Empty;
+        string[] segments = full[volume.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        string current = volume;
+
+        for (int index = 0; index < segments.Length; index++)
+        {
+            string next = Path.Join(current, segments[index]);
+            FileInfo info = new(next);
+            FileAttributes attributes = info.Attributes;
+
+            // Past a part that doesn't exist, no part is a link.
+            if ((int)attributes == -1)
+            {
+                return Path.Join([current, .. segments[index..]]);
+            }
+
+            if (attributes.HasFlag(FileAttributes.ReparsePoint) && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+            {
+                if (depth >= 40)
+                {
+                    throw new IOException($"{next} leads through more than 40 links.");
+                }
+
+                next = ReadRealPath(Path.GetFullPath(target.FullName), depth + 1);
+            }
+
+            current = next;
+        }
+
+        return current;
+    }
+
     // The files git holds under the root, tracked or untracked and not ignored, that exist.
     private async Task<IReadOnlyList<string>> ListTrackedAsync(Task<GitRun> listing, string extension, CancellationToken cancellationToken)
     {
@@ -238,7 +334,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
             string path = Encoding.UTF8.GetString(entry);
 
             // A tracked file deleted from the working tree is listed too, and left out, and a conflicted one once.
-            if (Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) && seen.Add(path) && FullPathWithinRoot(path) is { } full && File.Exists(full))
+            if (Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) && seen.Add(path) && FullPathWithinRoot(path) is { } full && ReadEntry(full).Kind == RepositoryEntryKind.File)
             {
                 files.Add(path);
             }
@@ -267,7 +363,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
                         folders.Push(entry.FullName);
                     }
                 }
-                else if (entry.Extension.Equals(extension, StringComparison.OrdinalIgnoreCase))
+                else if (entry.Extension.Equals(extension, StringComparison.OrdinalIgnoreCase) && ReadEntry(entry.FullName).Kind == RepositoryEntryKind.File)
                 {
                     files.Add(Path.GetRelativePath(rootPath, entry.FullName).Replace('\\', '/'));
                 }
@@ -276,4 +372,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
 
         return files;
     }
+
+    // What a path names, and whether its real place is within the root's.
+    private readonly record struct Entry(RepositoryEntryKind Kind, bool Within);
 }

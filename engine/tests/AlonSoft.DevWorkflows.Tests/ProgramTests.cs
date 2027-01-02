@@ -80,6 +80,53 @@ public sealed class ProgramTests
         Assert.Equal((1, $"docs/guide.md:3 links to {target}#L1, and {target} doesn't exist\n1 documents, 1 links, 1 problems\n", ""), (exitCode, output, error));
     }
 
+    [Fact]
+    public async Task DocumentsCheckFindsALinkThroughASymbolicLinkOutOfTheRootMissing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A symbolic link git commits is one on the systems other than Windows.");
+            return;
+        }
+
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[folder](outside/README.md#L1) [file](secret.md#L1)\n");
+        Directory.CreateSymbolicLink(Path.Combine(repository.Folder, "outside"), outside.Folder);
+
+        // A document git lists too, whose real place is outside the root.
+        File.CreateSymbolicLink(Path.Combine(repository.Folder, "secret.md"), Path.Combine(outside.Folder, "README.md"));
+        repository.Commit("documents");
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+        Assert.Equal(
+            (1, "README.md:3 links to outside/README.md#L1, and outside/README.md doesn't exist\nREADME.md:3 links to secret.md#L1, and secret.md doesn't exist\n1 documents, 2 links, 2 problems\n", ""),
+            (exitCode, output, error));
+    }
+
+    [Fact]
+    public async Task DocumentsCheckFindsALinkThroughAJunctionOutOfTheRootMissing()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "A junction is Windows' own.");
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside\n").Write("notes.md", "# Notes\n\n[missing](missing.md)\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[folder](linked/README.md#L1)\n");
+        repository.Commit("documents");
+        string junction = Path.Combine(repository.Folder, "linked");
+        using (Process link = Process.Start(new ProcessStartInfo("cmd.exe", ["/d", "/c", "mklink", "/J", junction, outside.Folder]) { RedirectStandardOutput = true }) ?? throw new InvalidOperationException("cmd.exe didn't start."))
+        {
+            await link.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, link.ExitCode);
+        }
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+        Assert.Equal((1, "README.md:3 links to linked/README.md#L1, and linked/README.md doesn't exist\n1 documents, 1 links, 1 problems\n", ""), (exitCode, output, error));
+    }
+
     [Theory]
     [InlineData("README.md", "/")]
     [InlineData("README.md", "./")]
