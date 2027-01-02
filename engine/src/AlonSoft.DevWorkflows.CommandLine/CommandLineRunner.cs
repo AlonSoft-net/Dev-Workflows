@@ -8,7 +8,8 @@ namespace AlonSoft.DevWorkflows.CommandLine;
 /// <summary>
 /// Runs the command a command line gives, on the program's root command, and exits as <see cref="ExitCodes"/> sets out:
 /// a command line it can't read is refused, its errors and usage written to the error output, an exception the command
-/// didn't expect is the engine's failure, and a cancel is an interruption.
+/// didn't expect is the engine's failure, and a cancel of the run's own token is an interruption. The caller's token is
+/// the run's only one: the process's signals reach the run through it, not through a handler of the command line's own.
 /// </summary>
 internal sealed class CommandLineRunner(
     IEngineVersionReader versionReader,
@@ -27,17 +28,17 @@ internal sealed class CommandLineRunner(
         if (parsed.Errors.Count > 0)
         {
             // The errors and the usage both go to the error output, so the output holds a contract or nothing.
-            _ = await parsed.InvokeAsync(new InvocationConfiguration { Output = error, Error = error }, cancellationToken).ConfigureAwait(false);
+            _ = await parsed.InvokeAsync(new InvocationConfiguration { Output = error, Error = error, ProcessTerminationTimeout = null }, cancellationToken).ConfigureAwait(false);
             return ExitCodes.Refused;
         }
 
         try
         {
             return await parsed.InvokeAsync(
-                new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false },
+                new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false, ProcessTerminationTimeout = null },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             await error.WriteLineAsync("The run was cancelled.").ConfigureAwait(false);
             return ExitCodes.Cancelled;

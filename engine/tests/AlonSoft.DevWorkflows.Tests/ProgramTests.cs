@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using AlonSoft.DevWorkflows.Tests.Support;
 
@@ -190,6 +191,55 @@ public sealed class ProgramTests
         Assert.Equal(
             ("repository-unreadable", $"git cat-file in {repository.Folder} can't read refs/remotes/origin/v1.0.0^{{commit}}: git doesn't take cat-file --batch-command, which the check needs git 2.36 or later for."),
             (refusal.GetProperty("kind").GetString(), refusal.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public async Task DocumentsCheckAskedToEndStopsGitAndExitsWith130()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A script stands in for git where a program started by name can be a script, and a signal asks it to end.");
+            return;
+        }
+
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n");
+
+        // Git that never answers, and says it started by writing its process ID.
+        string tools = Directory.CreateDirectory(Path.Combine(repository.Folder, "waiting-git")).FullName;
+        string started = Path.Combine(tools, "started");
+        string script = Path.Combine(tools, "git");
+        File.WriteAllText(script, $"#!/bin/sh\necho $$ >> '{started}'\nexec sleep 600\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        string program = Path.Combine(AppContext.BaseDirectory, "dev-workflows");
+        ProcessStartInfo start = new(program, ["documents", "check", "--root", repository.Folder]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment["PATH"] = tools + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
+        Task<string> output = process.StandardOutput.ReadToEndAsync(cancellation);
+        Task<string> error = process.StandardError.ReadToEndAsync(cancellation);
+
+        try
+        {
+            while (!File.Exists(started))
+            {
+                await Task.Delay(20, cancellation);
+            }
+
+            using Process terminate = Process.Start("kill", ["-TERM", process.Id.ToString(CultureInfo.InvariantCulture)]);
+            await terminate.WaitForExitAsync(cancellation);
+            await process.WaitForExitAsync(cancellation);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+
+        Assert.Equal((130, "", "The run was cancelled.\n"), (process.ExitCode, await output, (await error).ReplaceLineEndings("\n")));
     }
 
     [Fact]

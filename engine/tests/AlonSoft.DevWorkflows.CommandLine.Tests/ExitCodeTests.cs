@@ -44,6 +44,17 @@ public sealed class ExitCodeTests
         Assert.Equal((130, "", "The run was cancelled.\n"), (run.ExitCode, run.Output, run.Error));
     }
 
+    [Fact]
+    public async Task ACancelOfAnotherTokenThanTheRunsIsTheEngineFailingWith125()
+    {
+        FailingDocumentsCheck check = new(new OperationCanceledException("An example token of the operation's own was cancelled."));
+
+        CommandLineRun run = await CommandLineRun.RunAsync("9.8.7-alpha.6", check, ["documents", "check"]);
+
+        Assert.Equal((125, ""), (run.ExitCode, run.Output));
+        Assert.StartsWith("The engine failed: System.OperationCanceledException: An example token of the operation's own was cancelled.", run.Error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData]
     [InlineData("--json")]
