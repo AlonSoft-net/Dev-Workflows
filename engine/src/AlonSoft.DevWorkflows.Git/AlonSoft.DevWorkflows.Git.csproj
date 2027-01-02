@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AlonSoft.DevWorkflows.Git.Tests" />
+    <InternalsVisibleTo Include="AlonSoft.DevWorkflows.Benchmarks" />
   </ItemGroup>
 
 </Project>

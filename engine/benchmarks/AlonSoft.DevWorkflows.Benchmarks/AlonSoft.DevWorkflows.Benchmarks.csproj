@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Measures the engine against the design's budgets, and says whether each holds. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AlonSoft.DevWorkflows.Git\AlonSoft.DevWorkflows.Git.csproj" />
+  </ItemGroup>
+
+</Project>

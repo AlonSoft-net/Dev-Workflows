@@ -6,6 +6,9 @@
     <Project Path="src/AlonSoft.DevWorkflows.CommandLine/AlonSoft.DevWorkflows.CommandLine.csproj" />
     <Project Path="src/AlonSoft.DevWorkflows/AlonSoft.DevWorkflows.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/AlonSoft.DevWorkflows.Benchmarks/AlonSoft.DevWorkflows.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AlonSoft.DevWorkflows.Tests.Support/AlonSoft.DevWorkflows.Tests.Support.csproj" />
     <Project Path="tests/AlonSoft.DevWorkflows.Contracts.Tests/AlonSoft.DevWorkflows.Contracts.Tests.csproj" />
