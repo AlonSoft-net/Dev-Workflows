@@ -79,15 +79,16 @@ public sealed class AdmitterTests
         Assert.Equal(admitted, decision.Admitted);
     }
 
-    // Alone on the machine, a run the machine seldom fits beside its normal load starts wherever a 1.x run would: one of
-    // three-quarters of the processors or more, or more memory than a run never measured asks for. On 4 processors
-    // half busy, as beside a 1.x run, one of 3 starts.
+    // Alone on the machine, with no reservation standing, a run starts wherever a 1.x run would, whatever its demand, so
+    // no demand waits longer than under 1.x: a large one, a mid-size one, one of more memory than is free, and on 4
+    // processors half busy, as beside a 1.x run, one of 3.
     [Theory]
     [InlineData(8, 8, 1)]
-    [InlineData(8, 6, 1)]
+    [InlineData(8, 5.9, 1)]
+    [InlineData(8, 4, 1)]
     [InlineData(8, 1, 16)]
     [InlineData(4, 3, 1)]
-    public async Task ARunAloneWithADemandTheMachineSeldomFitsStartsWhereA1xRunWould(int processorCount, double processors, int gigabytes)
+    public async Task ARunAloneOnTheMachineStartsWhereA1xRunWouldWhateverItsDemand(int processorCount, double processors, int gigabytes)
     {
         TestMachine machine = new(processorCount);
         machine.Load.Busy = () => 0.5;
@@ -101,23 +102,16 @@ public sealed class AdmitterTests
         Assert.Equal([new ResourceDemand(processors, gigabytes * Gigabyte)], machine.Reservations.Held.Select(reservation => reservation.Demand));
     }
 
-    // Under three-quarters of the processors, a demand waits for its room alone on the machine, where a 1.x run would
-    // start: on 8 processors half busy, one of 5.9 waits, and on 4, as beside a 1.x run, one of 2.9.
-    [Theory]
-    [InlineData(8, 5.9)]
-    [InlineData(8, 4)]
-    [InlineData(4, 2.9)]
-    [InlineData(4, 2)]
-    public async Task ARunAloneWithADemandUnderThreeQuartersOfTheProcessorsWaitsForItsRoom(int processorCount, double processors)
+    [Fact]
+    public async Task ARunAloneWhoseDemandFitsStartsAtOnce()
     {
-        TestMachine machine = new(processorCount);
+        TestMachine machine = new();
         machine.Load.Busy = () => 0.5;
-        machine.Measure(Key, processors, Gigabyte);
+        machine.Measure(Key, processors: 3, memory: Gigabyte);
 
         AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
 
-        Assert.False(decision.Admitted);
-        Assert.Empty(machine.Reservations.Held);
+        Assert.True(decision.Admitted);
     }
 
     [Fact]
