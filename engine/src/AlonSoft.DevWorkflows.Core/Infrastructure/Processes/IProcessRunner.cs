@@ -3,6 +3,13 @@ namespace AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 /// <summary>Runs a process and accounts for its whole process tree.</summary>
 public interface IProcessRunner
 {
+    /// <summary>Finds the program the command line given starts, as a run of it does before it starts.</summary>
+    /// <param name="launch">The command line.</param>
+    /// <returns>The program's path.</returns>
+    /// <exception cref="ProgramNotFoundException">No program is found, as the exception names.</exception>
+    /// <exception cref="ProgramNotRunnableException">The program found may not be run, as the exception names.</exception>
+    string FindProgram(ProcessLaunch launch);
+
     /// <summary>
     /// Runs the command line given until its process ends, and ends every process of its tree still running then, as an
     /// execution's resources end with it.

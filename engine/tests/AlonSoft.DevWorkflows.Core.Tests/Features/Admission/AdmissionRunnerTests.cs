@@ -108,11 +108,29 @@ public sealed class AdmissionRunnerTests
         Assert.Single(said);
     }
 
+    // A program that isn't found, or can't run, fails the run before it reads the load or holds room, so it never waits.
+    [Fact]
+    public async Task ARunWhoseProgramCannotStartFailsBeforeItAsksForRoom()
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(0, TimeSpan.Zero, TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock)
+        {
+            Unfound = new ProgramNotFoundException("the stand-in program isn't found"),
+        };
+
+        _ = await Assert.ThrowsAsync<ProgramNotFoundException>(
+            () => Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken));
+
+        Assert.Equal((0, 0), (machine.Load.Reads, machine.Reservations.Held.Count));
+        Assert.Empty(runner.Launched);
+    }
+
     private static AdmissionRunner Create(
         TestMachine machine, FixedProcessRunner runner, IReservationStore? reservations = null, FakeProjectReader? projects = null) =>
         new(
             machine.CreateAdmitter(),
             new OperationRunRecorder(runner, machine.Demand, machine.Clock),
+            runner,
             reservations ?? machine.Reservations,
             projects ?? new FakeProjectReader("/example/unused"),
             machine.Environment);

@@ -7,9 +7,15 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// <summary>
 /// Runs a command line under admission, its reservation held by the engine's process while the run runs, and its
 /// processes marked as nested in it, so a run they start under admission, or a <c>1.x</c> heavy run, starts at once.
+/// Its program is found before it asks for room, so a run that can't start never waits for it.
 /// </summary>
 internal sealed class AdmissionRunner(
-    Admitter admitter, OperationRunRecorder recorder, IReservationStore reservations, IProjectReader projectReader, IProcessEnvironmentReader environment)
+    Admitter admitter,
+    OperationRunRecorder recorder,
+    IProcessRunner runner,
+    IReservationStore reservations,
+    IProjectReader projectReader,
+    IProcessEnvironmentReader environment)
     : IAdmissionRunner
 {
     /// <inheritdoc />
@@ -21,6 +27,7 @@ internal sealed class AdmissionRunner(
         OperationKey key = new(
             request.Project ?? projectReader.ReadProject(environment.ReadCurrentFolder()), request.Operation, request.Configuration);
         ProcessLaunch launch = request.Launch;
+        _ = runner.FindProgram(launch);
 
         AdmissionDecision decision = await admitter.AdmitAsync(key, say, cancellation).ConfigureAwait(false);
         Dictionary<string, string> marked = new(launch.Environment) { [Admitter.NestingMark] = "1" };

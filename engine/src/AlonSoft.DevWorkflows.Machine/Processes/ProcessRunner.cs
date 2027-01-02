@@ -9,6 +9,13 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 internal sealed class ProcessRunner : IProcessRunner
 {
     /// <inheritdoc />
+    public string FindProgram(ProcessLaunch launch)
+    {
+        ArgumentNullException.ThrowIfNull(launch);
+        return ProgramResolver.Resolve(launch);
+    }
+
+    /// <inheritdoc />
     public Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(launch);
