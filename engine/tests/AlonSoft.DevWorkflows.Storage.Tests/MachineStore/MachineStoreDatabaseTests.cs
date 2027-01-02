@@ -45,6 +45,84 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         Assert.False(Directory.Exists(System.IO.Path.Combine(Environment.CurrentDirectory, "example")));
     }
 
+    // The store's folder can't be created where a file is in its way, or, on Linux and macOS, where its parent's mode
+    // lets no one add to it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStoreFolderTheEngineCantCreateIsAFailureNamingIt(bool byMode)
+    {
+        string parent = folder.Combine("parent");
+        string storeFolder = System.IO.Path.Combine(parent, "store");
+        if (byMode)
+        {
+            _ = Directory.CreateDirectory(parent);
+            Assert.SkipUnless(TestFileMode.TrySet(parent, UnixFileMode.UserRead | UnixFileMode.UserExecute), "The file system keeps no mode bits.");
+        }
+        else
+        {
+            File.WriteAllText(parent, "");
+        }
+
+        try
+        {
+            Assert.SkipWhen(byMode && CanCreate(storeFolder), "The engine's user may create a folder whatever its parent's mode.");
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
+                TestMachineStore.Create(System.IO.Path.Combine(storeFolder, "machine.db")).Prepare);
+
+            Assert.StartsWith(
+                $"The machine store {System.IO.Path.Combine(storeFolder, "machine.db")} can't be prepared, since its folder {storeFolder} can't be created: ",
+                failure.Message,
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            _ = byMode && TestFileMode.TrySet(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    // The lock file can't be opened where a folder is in its place, or, on Linux and macOS, where its mode lets no one
+    // read it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALockFileTheEngineMayNotOpenIsAFailureNamingIt(bool byMode)
+    {
+        string lockFile = DatabasePath + ".lock";
+        if (byMode)
+        {
+            File.WriteAllText(lockFile, "");
+            Assert.SkipUnless(TestFileMode.TrySet(lockFile, UnixFileMode.None), "The file system keeps no mode bits.");
+        }
+        else
+        {
+            _ = Directory.CreateDirectory(lockFile);
+        }
+
+        try
+        {
+            Assert.SkipWhen(byMode && CanRead(lockFile), "The engine's user may read a file whatever its mode.");
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(TestMachineStore.Create(DatabasePath).Prepare);
+
+            Assert.StartsWith(
+                $"The machine store {DatabasePath} can't be opened, since its lock file {lockFile} can't be opened: ", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            _ = byMode && TestFileMode.TrySet(lockFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    [Fact]
+    public void ADatabaseFileTheEngineCantOpenIsAFailureNamingIt()
+    {
+        _ = Directory.CreateDirectory(DatabasePath);
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(TestMachineStore.Create(DatabasePath).Prepare);
+
+        Assert.StartsWith($"The machine store {DatabasePath} can't be opened: ", failure.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EveryMigrationTheEngineCarriesExpandsTheSchema()
     {
@@ -306,6 +384,32 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
 
     [GeneratedRegex(@"^ALTER TABLE .*\b(UNIQUE|CHECK|REFERENCES|PRIMARY)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Constraining();
+
+    private static bool CanCreate(string path)
+    {
+        try
+        {
+            Directory.Delete(Directory.CreateDirectory(path).FullName);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            _ = File.ReadAllBytes(path);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     private void AssertMovedAside(MachineStoreOpening opening, string problemStart)
     {

@@ -93,23 +93,38 @@ internal sealed class MachineStoreDatabase
         string? folder = System.IO.Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(folder))
         {
-            Directory.CreateDirectory(folder);
+            try
+            {
+                _ = Directory.CreateDirectory(folder);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException(
+                    $"The machine store {path} can't be prepared, since its folder {folder} can't be created: {exception.Message}", exception);
+            }
         }
 
-        string? movedAside = null;
-        string? problem = ReadProblem();
-
-        if (problem is not null)
+        try
         {
-            (movedAside, problem) = Recover(problem);
-        }
+            string? movedAside = null;
+            string? problem = ReadProblem();
 
-        using (SqliteConnection connection = Connect())
+            if (problem is not null)
+            {
+                (movedAside, problem) = Recover(problem);
+            }
+
+            using (SqliteConnection connection = Connect())
+            {
+                Initialize(connection);
+            }
+
+            return new MachineStoreOpening(path, movedAside, movedAside is null ? null : problem);
+        }
+        catch (SqliteException exception)
         {
-            Initialize(connection);
+            throw new InvalidOperationException($"The machine store {path} can't be opened: {exception.Message}", exception);
         }
-
-        return new MachineStoreOpening(path, movedAside, movedAside is null ? null : problem);
     }
 
     private string UseLockPath => path + ".lock";
@@ -167,6 +182,11 @@ internal sealed class MachineStoreDatabase
                     ? new FileStream(UseLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
                     : new FileStream(UseLockPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
                 return (use, null);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                throw new InvalidOperationException(
+                    $"The machine store {path} can't be opened, since its lock file {UseLockPath} can't be opened: {exception.Message}", exception);
             }
             catch (IOException exception)
             {
@@ -241,7 +261,7 @@ internal sealed class MachineStoreDatabase
                 }
             }
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             throw new InvalidOperationException(
                 $"The machine store {path} can't be used, since {problem}, and it couldn't be moved aside to {movedAside}: {exception.Message}",
