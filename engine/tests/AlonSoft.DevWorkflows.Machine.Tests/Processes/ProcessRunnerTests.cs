@@ -202,10 +202,10 @@ public sealed class ProcessRunnerTests : IDisposable
     }
 
     // A run in a terminal's foreground job reads the terminal as the job does, whether it reads it on its standard input
-    // or, with its standard input elsewhere, as /dev/tty. script gives the run a terminal whose foreground the engine
-    // holds, and passes it the line a shell pipes to it once the run says it's reading: util-linux's on Linux, and BSD's
-    // on macOS. The pipe stays open until the run ends, since BSD script ends the terminal's session once its input
-    // ends, which can come before the run reads.
+    // or, with its standard input elsewhere, as /dev/tty. script gives the run a terminal whose foreground job the
+    // engine leads, through the exec of the shell it starts, and passes it the line a shell pipes to it once the run says
+    // it's reading: util-linux's on Linux, and BSD's on macOS. The pipe stays open until the run ends, since BSD script
+    // ends the terminal's session once its input ends, which can come before the run reads.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -217,7 +217,7 @@ public sealed class ProcessRunnerTests : IDisposable
         string read = folder.Combine("read.txt");
         string ready = folder.Combine("ready.txt");
         string reading = inputElsewhere ? "read line < /dev/tty" : "read line";
-        string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c ': > \"$2\"; {reading}; echo \"$line\" > \"$1\"' sh '{read}' '{ready}'"
+        string command = $"exec '{TestProbe.Program}' run '{report}' reaping sh -c ': > \"$2\"; {reading}; echo \"$line\" > \"$1\"' sh '{read}' '{ready}'"
             + (inputElsewhere ? " < /dev/null" : "");
         string scripted = OperatingSystem.IsMacOS() ? "/usr/bin/script -q /dev/null /bin/sh -c \"$1\"" : "/usr/bin/script -qec \"$1\" /dev/null";
         ProcessStartInfo start = new(
@@ -250,6 +250,59 @@ public sealed class ProcessRunnerTests : IDisposable
 
         Assert.Equal("exit 0", File.ReadAllText(report));
         Assert.Equal("example line", File.ReadAllText(read).TrimEnd());
+        _ = await output;
+    }
+
+    // A run takes the terminal's foreground only where the engine leads the job that holds it, so engines that share
+    // one job, as a script or make starts them, leave it to the job rather than take it from each other. script gives
+    // the engine a terminal whose foreground job is the shell it starts: the shell's exec makes the engine lead it, and
+    // a command after the engine keeps the shell leading it. The run writes its group and the terminal's foreground
+    // group, and the pipe into script stays open until the run ends, as BSD script needs.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARunTakesTheTerminalOnlyWhereTheEngineLeadsTheForegroundJob(bool engineLeads)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "script gives the run a terminal of its own on Linux and macOS.");
+        Assert.SkipUnless(File.Exists("/usr/bin/script"), "script isn't installed.");
+        string report = folder.Combine("run.txt");
+        string groups = folder.Combine("groups.txt");
+        string engine = $"'{TestProbe.Program}' run '{report}' reaping sh -c 'ps -o pgid= -o tpgid= -p $$ > \"$1\"' sh '{groups}'";
+        string command = engineLeads ? $"exec {engine}" : $"{engine}; :";
+        string scripted = OperatingSystem.IsMacOS() ? "/usr/bin/script -q /dev/null /bin/sh -c \"$1\"" : "/usr/bin/script -qec \"$1\" /dev/null";
+        ProcessStartInfo start = new(
+            "/bin/sh",
+            ["-c", $"{{ while [ ! -f \"$2\" ]; do sleep 0.05; done; }} | {scripted}", "sh", command, report])
+        {
+            RedirectStandardOutput = true,
+        };
+        using Process terminal = Process.Start(start)!;
+        Task<string> output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            await terminal.WaitForExitAsync(bounded.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            terminal.Kill(entireProcessTree: true);
+            Assert.Fail($"The run in the terminal still ran after 30 s: {(File.Exists(report) ? File.ReadAllText(report) : "no report")}");
+        }
+
+        Assert.Equal("exit 0", File.ReadAllText(report));
+        string[] written = File.ReadAllText(groups).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(2, written.Length);
+        if (engineLeads)
+        {
+            Assert.Equal(written[0], written[1]);
+        }
+        else
+        {
+            Assert.NotEqual(written[0], written[1]);
+        }
+
         _ = await output;
     }
 

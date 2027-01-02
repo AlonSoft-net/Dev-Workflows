@@ -17,10 +17,13 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Where the engine holds the foreground of its controlling terminal, whichever of its descriptors the terminal is, or
-/// none of them, the group takes the foreground for the run, and the engine takes it back after, as a shell does. The
-/// signals the engine routes to the run, from before its process starts until it ends, reach the group once it's started:
-/// the first interrupt or termination as it came, and a later one as a kill.
+/// Where the engine leads the job in its controlling terminal's foreground, as a shell with job control starts it,
+/// whichever of its descriptors the terminal is, or none of them, the group takes the foreground for the run, one run
+/// of the engine at a time, and the engine takes it back after, as a shell does. An engine that shares its job with
+/// other processes, as one a script, make or PowerShell starts does, leaves the foreground to its job, so no two take
+/// it from each other, and its run is a background job of the terminal. The signals the engine routes to the run, from
+/// before its process starts until it ends, reach the group once it's started: the first interrupt or termination as it
+/// came, and a later one as a kill.
 /// </para>
 /// <para>
 /// A run's process that stops, on a stop signal or on the terminal of a group it isn't in, fails the run, and its group
@@ -32,12 +35,15 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 [UnsupportedOSPlatform("windows")]
 internal static class ProcessGroupRunner
 {
+    // Held while a run takes the terminal's foreground or gives it back, so only one of the engine's runs holds it.
+    private static readonly Lock terminalGate = new();
+
     public static async Task<ProcessRunSnapshot> RunAsync(
         ProcessLaunch launch, ProcessUsageWatch? watch, ForegroundRunSignals foreground, CancellationToken cancellation)
     {
         string program = ProgramResolver.Resolve(launch);
-        int terminal = OpenForegroundTerminal();
-        bool holdsTerminal = terminal >= 0;
+        int terminal = -1;
+        bool holdsTerminal = false;
         RoutedSignals signals = new();
         ProcessGroup group;
         long started;
@@ -49,10 +55,8 @@ internal static class ProcessGroupRunner
                 group = new(Spawn(program, launch), launch);
                 signals.Start(group);
                 started = Stopwatch.GetTimestamp();
-                if (holdsTerminal)
-                {
-                    group.TakeTerminal(terminal);
-                }
+                terminal = TakeForegroundTerminal(group);
+                holdsTerminal = terminal >= 0;
 
                 try
                 {
@@ -96,7 +100,7 @@ internal static class ProcessGroupRunner
         if (ending.StopSignal is { } signal)
         {
             throw new EngineFailureException(
-                $"The run's process, {group.ProcessId}, stopped on signal {signal}{StopCause(signal)}, so the engine ended its process group rather "
+                $"The run's process, {group.ProcessId}, stopped on signal {signal}{StopCause(signal, holdsTerminal)}, so the engine ended its process group rather "
                 + $"than wait, running {launch.FileName}.");
         }
 
@@ -121,19 +125,42 @@ internal static class ProcessGroupRunner
         }
     }
 
-    // The engine's controlling terminal, opened, where its foreground is the engine's own group, as a shell's job in the
-    // foreground is, whichever of the engine's descriptors the terminal is, or none of them. -1 where the engine has no
-    // controlling terminal, or its group isn't the terminal's foreground.
-    private static int OpenForegroundTerminal()
+    // Gives the run's group the foreground of the engine's controlling terminal, whichever of the engine's descriptors
+    // the terminal is, or none of them, where the engine leads its group and the group is the terminal's foreground, as
+    // a job a shell with job control starts is: the terminal, opened, or -1 where the run doesn't take it.
+    private static int TakeForegroundTerminal(ProcessGroup group)
     {
-        int terminal = LibC.Open(LibC.ControllingTerminal, LibC.OpenToReadAlone);
-        if (terminal < 0 || LibC.ReadTerminalProcessGroup(terminal) == LibC.ReadProcessGroup())
+        int engineGroup = LibC.ReadProcessGroup();
+        if (engineGroup != Environment.ProcessId)
         {
-            return terminal;
+            return -1;
         }
 
-        _ = LibC.Close(terminal);
-        return -1;
+        lock (terminalGate)
+        {
+            int terminal = LibC.Open(LibC.ControllingTerminal, LibC.OpenToReadAlone);
+            if (terminal < 0)
+            {
+                return -1;
+            }
+
+            try
+            {
+                if (LibC.ReadTerminalProcessGroup(terminal) != engineGroup)
+                {
+                    _ = LibC.Close(terminal);
+                    return -1;
+                }
+
+                group.TakeTerminal(terminal);
+                return terminal;
+            }
+            catch
+            {
+                _ = LibC.Close(terminal);
+                throw;
+            }
+        }
     }
 
     // Gives the terminal's foreground back to the engine's group, which is in the background while the run's holds it, so
@@ -152,9 +179,12 @@ internal static class ProcessGroupRunner
 
         try
         {
-            return LibC.SetTerminalProcessGroup(terminal, LibC.ReadProcessGroup()) == 0
-                ? null
-                : new Win32Exception(Marshal.GetLastPInvokeError()).Message;
+            lock (terminalGate)
+            {
+                return LibC.SetTerminalProcessGroup(terminal, LibC.ReadProcessGroup()) == 0
+                    ? null
+                    : new Win32Exception(Marshal.GetLastPInvokeError()).Message;
+            }
         }
         finally
         {
@@ -194,12 +224,16 @@ internal static class ProcessGroupRunner
         }
     }
 
-    private static string StopCause(int signal) => signal switch
+    private static string StopCause(int signal, bool terminalTaken) => signal switch
     {
-        LibC.SignalTerminalInput => " (it read the terminal, whose foreground isn't its group's)",
-        LibC.SignalTerminalOutput => " (it changed or wrote to the terminal, whose foreground isn't its group's)",
+        LibC.SignalTerminalInput => $" (it read the terminal, whose foreground {ForegroundCause(terminalTaken)})",
+        LibC.SignalTerminalOutput => $" (it changed or wrote to the terminal, whose foreground {ForegroundCause(terminalTaken)})",
         _ => "",
     };
+
+    private static string ForegroundCause(bool terminalTaken) => terminalTaken
+        ? "isn't its group's"
+        : "a run takes only where the engine leads the job in the terminal's foreground, as a shell with job control starts it";
 
     // Starts the program in a new process group whose ID is its own, with the engine's environment and the launch's
     // variables set in it, and the engine's standard handles.
