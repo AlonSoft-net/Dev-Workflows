@@ -21,8 +21,11 @@ namespace AlonSoft.DevWorkflows.Git;
 /// The pool of the buffers of the files the reader reads, from the working tree and the history, which
 /// <see cref="RepositoryContent.CreateFileBufferPool"/> made for the reader's run alone.
 /// </param>
-internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository, ArrayPool<byte> fileBuffers) : IRepositoryReader
+/// <param name="lookAt">Gives what the file system holds at a place the reader looks at: by default, its <see cref="FileInfo"/>.</param>
+internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository, ArrayPool<byte> fileBuffers, Func<string, FileInfo>? lookAt = null) : IRepositoryReader
 {
+    private readonly Func<string, FileInfo> look = lookAt ?? LookAt;
+
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -244,7 +247,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
 
         try
         {
-            return ReadRealPath(volume, rootPath[volume.Length..], ref links, out _)
+            return ReadRealPath(volume, rootPath[volume.Length..], LookAt, bounds: null, ref links, out _, out _)
                 ?? throw new RepositoryReadException(RepositoryReadFailure.RootNotFound, $"The root {rootPath} isn't a folder that exists.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -274,17 +277,19 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         try
         {
             int links = 0;
-            string? real = ReadRealPath(folder.RealPath!, Path.GetFileName(full), ref links, out FileAttributes attributes);
+            string? real = ReadRealPath(folder.RealPath!, Path.GetFileName(full), look, (realRootPath, rootPath), ref links, out FileAttributes attributes, out bool outside);
+
+            if (outside)
+            {
+                return new Entry(RepositoryEntryKind.None, Within: false, null);
+            }
 
             if (real is null)
             {
                 return new Entry(RepositoryEntryKind.None, Within: true, null);
             }
 
-            bool within = real.StartsWith(realRootPath, PathComparison)
-                && (real.Length == realRootPath.Length || Path.EndsInDirectorySeparator(realRootPath) || real[realRootPath.Length] == Path.DirectorySeparatorChar);
-
-            if (!within)
+            if (!IsWithin(real, realRootPath))
             {
                 return new Entry(RepositoryEntryKind.None, Within: false, null);
             }
@@ -292,7 +297,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
             // A path that ends at a link or a .. is looked at where it leads.
             if ((int)attributes == -1)
             {
-                attributes = new FileInfo(real).Attributes;
+                attributes = look(real).Attributes;
             }
 
             RepositoryEntryKind kind = (int)attributes == -1 ? RepositoryEntryKind.None
@@ -307,15 +312,27 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         }
     }
 
+    // Whether a place is within the root's real place, or on the way to it or to the root.
+    private static bool IsWithinBounds(string place, (string RealRoot, string Root) bounds) =>
+        IsWithin(place, bounds.RealRoot) || IsWithin(bounds.RealRoot, place) || IsWithin(bounds.Root, place);
+
+    // Whether a place is a folder's own, or within it.
+    private static bool IsWithin(string place, string folder) =>
+        place.StartsWith(folder, PathComparison)
+        && (place.Length == folder.Length || Path.EndsInDirectorySeparator(folder) || place[folder.Length] == Path.DirectorySeparatorChar);
+
     // The real place of a path relative to a real folder: each part that's a symbolic link or a junction is replaced by its
     // target, read from the link's own real folder, and each .. climbs from the real place before it. Null where a part
-    // doesn't exist. The attributes are the last part's, where it was neither a link nor a .., and -1 otherwise.
-    private static string? ReadRealPath(string realFolder, string path, ref int links, out FileAttributes lastAttributes)
+    // doesn't exist, or where the path leads to a place outside the bounds given, at which it then doesn't look, and says
+    // so. The attributes are the last part's, where it was neither a link nor a .., and -1 otherwise.
+    private static string? ReadRealPath(
+        string realFolder, string path, Func<string, FileInfo> look, (string RealRoot, string Root)? bounds, ref int links, out FileAttributes lastAttributes, out bool outside)
     {
         Stack<string> parts = new();
         PushParts(parts, path);
         string current = realFolder;
         lastAttributes = (FileAttributes)(-1);
+        outside = false;
 
         while (parts.Count > 0)
         {
@@ -334,7 +351,14 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
             }
 
             string next = Path.Join(current, part);
-            FileInfo info = new(next);
+
+            if (bounds is { } within && !IsWithinBounds(next, within))
+            {
+                outside = true;
+                return null;
+            }
+
+            FileInfo info = look(next);
             FileAttributes attributes = info.Attributes;
 
             if ((int)attributes == -1)
@@ -372,6 +396,9 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
 
         return current;
     }
+
+    // What the file system holds at a place.
+    private static FileInfo LookAt(string place) => new(place);
 
     // Puts a path's parts on a stack, its first part on top.
     private static void PushParts(Stack<string> parts, string path)

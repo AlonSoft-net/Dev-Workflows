@@ -279,6 +279,64 @@ public sealed class GitRepositoryReaderTests
         Assert.Equal(((string?)null, "git@github.com:sample-org/sample.git"), (none, await with.ReadOriginUrlAsync(cancellation)));
     }
 
+    [Fact]
+    public async Task AReadLooksAtNoPlaceOutsideTheRoot()
+    {
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("doc.md", "# Doc\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("in/file.md", "# File\n").Write("in/deep/x.md", "# X\n");
+        string root = repository.Folder;
+        MakeLinkOrSkip(Path.Combine(root, "abs"), Path.Combine(root, "in"), folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "absroot"), root, folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "x"), Path.Combine("..", Path.GetFileName(root), "in", "file.md"), folder: false);
+        MakeLinkOrSkip(Path.Combine(root, "in", "back"), "..", folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "d"), Path.Combine("in", "deep"), folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "out"), Path.Combine(outside.Folder, "doc.md"), folder: false);
+        MakeLinkOrSkip(Path.Combine(root, "outdir"), outside.Folder, folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "up"), Path.Combine("..", Path.GetFileName(outside.Folder), "doc.md"), folder: false);
+        string realRoot = GitRepositoryReader.ReadRealRootPath(root);
+        System.Collections.Concurrent.ConcurrentQueue<string> looked = new();
+        await using GitRepositoryReader reader = new(root, realRoot, listing: null, inRepository: false, ArrayPool<byte>.Shared, place =>
+        {
+            looked.Enqueue(place);
+            return new FileInfo(place);
+        });
+
+        (string Path, RepositoryEntryKind Kind)[] read =
+            [.. new[] { "abs", "abs/file.md", "absroot", "absroot/in/file.md", "x", "in/back", "in/back/in/file.md", "d", "d/x.md", "out", "outdir", "outdir/doc.md", "up" }
+                .Select(path => (path, reader.ReadEntryKind(path)))];
+
+        RepositoryEntryKind folder = RepositoryEntryKind.Folder, file = RepositoryEntryKind.File, none = RepositoryEntryKind.None;
+        Assert.Equal(
+            [("abs", folder), ("abs/file.md", file), ("absroot", folder), ("absroot/in/file.md", file), ("x", file), ("in/back", folder), ("in/back/in/file.md", file), ("d", folder), ("d/x.md", file), ("out", none), ("outdir", none), ("outdir/doc.md", none), ("up", none)],
+            read);
+        string[] lookedOutside = [.. looked.Where(place => !Contains(realRoot, place) && !Contains(place, realRoot) && !Contains(place, root))];
+        Assert.True(lookedOutside.Length == 0, $"The reader looked outside the root, at {string.Join(", ", lookedOutside)}.");
+    }
+
+    // Whether a place is a folder's, or within it.
+    private static bool Contains(string folder, string place)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string within = Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar;
+        return string.Equals(place, Path.TrimEndingDirectorySeparator(folder), comparison) || place.StartsWith(within, comparison);
+    }
+
+    // Makes a symbolic link, or skips the test where the process may not make one, as Windows allows only with a privilege
+    // or in developer mode.
+    private static void MakeLinkOrSkip(string path, string target, bool folder)
+    {
+        try
+        {
+            _ = folder ? Directory.CreateSymbolicLink(path, target) : File.CreateSymbolicLink(path, target);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"The process can't make a symbolic link: {exception.Message}");
+        }
+    }
+
     private static async Task<IRepositoryReader> OpenAsync(string root) =>
         await new GitRepositorySource().OpenAsync(root, TestContext.Current.CancellationToken);
 }
