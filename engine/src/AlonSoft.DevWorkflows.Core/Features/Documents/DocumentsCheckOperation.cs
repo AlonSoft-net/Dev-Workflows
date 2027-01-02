@@ -41,7 +41,7 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
         OperationEffect.Verification,
         [
             new DeclaredInput(DeclaredInputKind.Files, "**/*.md"),
-            new DeclaredInput(DeclaredInputKind.ReferencedFiles, "the files and folders the documents link to, ignored ones and ones above the root among them"),
+            new DeclaredInput(DeclaredInputKind.ReferencedFiles, "the files and folders under the root the documents link to, ignored ones among them"),
             new DeclaredInput(DeclaredInputKind.History, "the tags and commits the documents link into the repository at"),
             new DeclaredInput(DeclaredInputKind.RepositoryState, "refs/remotes/origin/*, which a branch a link names is read through, and the origin remote's URL, which names the repository where none is given"),
             new DeclaredInput(DeclaredInputKind.Parameters, "root, repository, release, branches, pinnedPaths, excludedFolders"),
