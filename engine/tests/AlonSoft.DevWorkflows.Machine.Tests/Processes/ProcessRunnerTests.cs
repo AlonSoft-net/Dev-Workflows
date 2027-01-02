@@ -114,7 +114,8 @@ public sealed class ProcessRunnerTests : IDisposable
 
     // A run in a terminal's foreground job reads the terminal as the job does, whether it reads it on its standard input
     // or, with its standard input elsewhere, as /dev/tty. script gives the run a terminal whose foreground the engine
-    // holds, and passes what it reads to it: util-linux's on Linux, and BSD's on macOS.
+    // holds, and passes what it reads to it: util-linux's on Linux, and BSD's on macOS. The line is sent once the run
+    // says it's reading, since what reaches the terminal before may not reach the run.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -124,8 +125,9 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.SkipUnless(File.Exists("/usr/bin/script"), "script isn't installed.");
         string report = folder.Combine("run.txt");
         string read = folder.Combine("read.txt");
+        string ready = folder.Combine("ready.txt");
         string reading = inputElsewhere ? "read line < /dev/tty" : "read line";
-        string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c '{reading}; echo \"$line\" > \"$1\"' sh '{read}'"
+        string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c ': > \"$2\"; {reading}; echo \"$line\" > \"$1\"' sh '{read}' '{ready}'"
             + (inputElsewhere ? " < /dev/null" : "");
         ProcessStartInfo start = OperatingSystem.IsMacOS()
             ? new("/usr/bin/script", ["-q", "/dev/null", "/bin/sh", "-c", command])
@@ -133,14 +135,19 @@ public sealed class ProcessRunnerTests : IDisposable
         start.RedirectStandardInput = true;
         start.RedirectStandardOutput = true;
         using Process terminal = Process.Start(start)!;
-        await terminal.StandardInput.WriteLineAsync("example line");
-        terminal.StandardInput.Close();
         Task<string> output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
 
         using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         bounded.CancelAfter(TimeSpan.FromSeconds(30));
         try
         {
+            while (!File.Exists(ready) && !terminal.HasExited)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20), bounded.Token);
+            }
+
+            await terminal.StandardInput.WriteLineAsync("example line");
+            terminal.StandardInput.Close();
             await terminal.WaitForExitAsync(bounded.Token);
         }
         catch (OperationCanceledException)
