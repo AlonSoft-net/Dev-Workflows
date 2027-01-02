@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Projects;
-using AlonSoft.DevWorkflows.Machine.Native;
+using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
+using AlonSoft.DevWorkflows.Git.Native;
 
-namespace AlonSoft.DevWorkflows.Machine.Projects;
+namespace AlonSoft.DevWorkflows.Git;
 
 /// <summary>
 /// Reads the project a folder is in from git's own files: the nearest <c>.git</c> above it, a folder in a repository's
@@ -37,7 +37,7 @@ internal sealed class ProjectReader : IProjectReader
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new EngineFailureException($"The project the folder {folder} is in can't be read: {exception.Message}", exception);
+            throw new RepositoryReadException($"The project the folder {folder} is in can't be read: {exception.Message}", exception);
         }
     }
 
@@ -49,7 +49,7 @@ internal sealed class ProjectReader : IProjectReader
         const string Prefix = "gitdir:";
         if (!line.StartsWith(Prefix, StringComparison.Ordinal))
         {
-            throw new EngineFailureException($"{gitFile} names no gitdir, so the project it's in can't be read.");
+            throw new RepositoryReadException($"{gitFile} names no gitdir, so the project it's in can't be read.");
         }
 
         string gitDirectory = Path.GetFullPath(line[Prefix.Length..].Trim(), worktree);
@@ -79,7 +79,7 @@ internal sealed class ProjectReader : IProjectReader
     }
 
     // The final path Windows gives the folder's handle, without the \\?\ prefix it gives every path.
-    private static unsafe string ReadWindowsFinalPath(string folder)
+    private static string ReadWindowsFinalPath(string folder)
     {
         nint handle = Kernel32.CreateFile(folder, 0, Kernel32.ShareEverything, 0, Kernel32.OpenExisting, Kernel32.BackupSemantics, 0);
         if (handle == Kernel32.InvalidHandle)
@@ -92,12 +92,7 @@ internal sealed class ProjectReader : IProjectReader
             char[] buffer = new char[512];
             while (true)
             {
-                int length;
-                fixed (char* path = buffer)
-                {
-                    length = Kernel32.GetFinalPathNameByHandle(handle, path, buffer.Length, 0);
-                }
-
+                int length = Kernel32.GetFinalPathNameByHandle(handle, buffer, buffer.Length, 0);
                 if (length == 0)
                 {
                     throw new IOException($"{folder}'s final path can't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");

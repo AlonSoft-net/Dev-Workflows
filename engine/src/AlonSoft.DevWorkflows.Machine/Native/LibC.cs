@@ -14,13 +14,6 @@ internal static partial class LibC
     [LibraryImport("libc", EntryPoint = "getrusage", SetLastError = true)]
     public static partial int GetResourceUsage(int who, out ResourceUsage usage);
 
-    /// <summary>The path with every link resolved, in memory the caller frees, or zero where it can't be.</summary>
-    [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    public static partial nint ResolvePath(string path, nint resolved);
-
-    [LibraryImport("libc", EntryPoint = "free")]
-    public static partial void Free(nint memory);
-
     /// <summary><c>_SC_CLK_TCK</c> on Linux: the clock ticks a second that <c>/proc</c> counts processor time in.</summary>
     public const int ClockTicksName = 2;
 

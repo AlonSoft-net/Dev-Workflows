@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using AlonSoft.DevWorkflows.Core.Infrastructure;
-using AlonSoft.DevWorkflows.Machine.Projects;
+using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 using AlonSoft.DevWorkflows.Tests.Support;
 
-namespace AlonSoft.DevWorkflows.Machine.Tests.Projects;
+namespace AlonSoft.DevWorkflows.Git.Tests;
 
 // Each case lays out git's own files as git writes them, in the test's folder.
 public sealed class ProjectReaderTests : IDisposable
@@ -57,7 +56,7 @@ public sealed class ProjectReaderTests : IDisposable
         string worktree = Directory.CreateDirectory(folder.Combine("broken")).FullName;
         File.WriteAllText(Path.Combine(worktree, ".git"), "example\n");
 
-        EngineFailureException refusal = Assert.Throws<EngineFailureException>(() => new ProjectReader().ReadProject(worktree));
+        RepositoryReadException refusal = Assert.Throws<RepositoryReadException>(() => new ProjectReader().ReadProject(worktree));
 
         Assert.Contains("names no gitdir", refusal.Message, StringComparison.Ordinal);
     }
@@ -123,7 +122,7 @@ public sealed class ProjectReaderTests : IDisposable
         File.WriteAllText(Path.Combine(worktree, ".git"), "gitdir: ../example\n");
         using FileStream held = new(Path.Combine(worktree, ".git"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-        EngineFailureException failure = Assert.Throws<EngineFailureException>(() => new ProjectReader().ReadProject(worktree));
+        RepositoryReadException failure = Assert.Throws<RepositoryReadException>(() => new ProjectReader().ReadProject(worktree));
 
         Assert.StartsWith($"The project the folder {worktree} is in can't be read: ", failure.Message, StringComparison.Ordinal);
     }
@@ -139,7 +138,7 @@ public sealed class ProjectReaderTests : IDisposable
         try
         {
             Assert.SkipUnless(TestFileMode.TrySet(git, UnixFileMode.None), "The file system keeps no mode bits.");
-            EngineFailureException failure = Assert.Throws<EngineFailureException>(() => new ProjectReader().ReadProject(worktree));
+            RepositoryReadException failure = Assert.Throws<RepositoryReadException>(() => new ProjectReader().ReadProject(worktree));
 
             Assert.IsType<UnauthorizedAccessException>(failure.InnerException);
         }

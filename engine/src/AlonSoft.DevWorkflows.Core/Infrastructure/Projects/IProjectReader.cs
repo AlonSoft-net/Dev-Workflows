@@ -8,5 +8,6 @@ public interface IProjectReader
     /// and folders, or the folder itself where it's in none, as a full path in the platform's case rules.
     /// </summary>
     /// <param name="folder">The folder.</param>
+    /// <exception cref="Repositories.RepositoryReadException">The folder, or a file of git's it reads, can't be read.</exception>
     string ReadProject(string folder);
 }
