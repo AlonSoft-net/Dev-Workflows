@@ -19,9 +19,6 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     /// <inheritdoc />
     public bool HoldsHistory => inRepository;
 
-    /// <summary>The ID of the process that reads the history, once it has started.</summary>
-    internal int? HistoryProcessId => objects.IsValueCreated ? objects.Value.ProcessId : null;
-
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListFilesAsync(string extension, IReadOnlySet<string> skippedFolders, CancellationToken cancellationToken)
     {

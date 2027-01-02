@@ -159,25 +159,25 @@ public sealed class GitRepositoryReaderTests
     {
         using GitTestRepository repository = GitTestRepository.Create();
 
-        // Far more than a pipe and the reader's buffer hold, so git is still writing it as the read is cancelled.
+        // Far more than the reader's buffer holds, so the read has its answer to read still as it's cancelled.
         repository.Write("large.txt", new string('x', 32 * 1024 * 1024));
         string commit = repository.Commit("a large file");
-        GitRepositoryReader reader = (GitRepositoryReader)await OpenAsync(repository.Folder);
+        string blob = repository.Git("rev-parse", $"{commit}:large.txt");
         CancellationToken cancellation = TestContext.Current.CancellationToken;
-        _ = await reader.ReadCommitAsync("dev", cancellation);
-        using Process git = Process.GetProcessById(reader.HistoryProcessId!.Value);
+        GitObjectReader objects = new(repository.Folder);
+        using Process git = Process.GetProcessById(objects.ProcessId);
         using CancellationTokenSource cancelling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
-        ValueTask<RepositoryObject> read = reader.ReadObjectAsync(commit, "large.txt", readContent: true, cancelling.Token);
+        // The read returns at its first wait on git's answer, and the next part it reads finds it cancelled.
+        Task<RepositoryContent> read = objects.ReadContentAsync(blob, cancelling.Token);
         await cancelling.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => (await read).Dispose());
-        RepositoryReadException later = await Assert.ThrowsAsync<RepositoryReadException>(async () => await reader.ReadCommitAsync("dev", cancellation));
-        await reader.DisposeAsync();
+        RepositoryReadException later = await Assert.ThrowsAsync<RepositoryReadException>(async () => await objects.ReadInfoAsync("dev", cancellation));
+        await objects.DisposeAsync();
 
         Assert.True(git.HasExited, "git cat-file still runs after its reader was disposed.");
-        Assert.StartsWith($"git cat-file in {repository.Folder} can't read refs/remotes/origin/dev^{{commit}}, since it stopped when the read of ", later.Message, StringComparison.Ordinal);
-        Assert.Contains("was cancelled", later.Message, StringComparison.Ordinal);
+        Assert.Equal($"git cat-file in {repository.Folder} can't read dev, since it stopped when the read of {blob} was cancelled.", later.Message);
     }
 
     [Fact]

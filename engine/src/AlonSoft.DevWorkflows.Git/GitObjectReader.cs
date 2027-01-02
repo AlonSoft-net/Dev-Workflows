@@ -204,6 +204,8 @@ internal sealed class GitObjectReader : IAsyncDisposable
             throw new RepositoryReadException($"git cat-file in {rootPath} answered with a line longer than {buffer.Length} bytes.");
         }
 
+        // A stream may finish a read it started though the read is cancelled, so each part checks for itself.
+        cancellationToken.ThrowIfCancellationRequested();
         int read = await output.ReadAsync(buffer.AsMemory(buffered), cancellationToken).ConfigureAwait(false);
 
         if (read == 0)
