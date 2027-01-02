@@ -51,7 +51,7 @@ public sealed class MarkdownLinkParserTests
             DocumentLines lines = DocumentLines.Read(text);
             bool[] code = MarkdownCodeBlockParser.Parse(text, lines).MarkCodeLines(lines.Count);
 
-            IReadOnlyList<MarkdownLink> links = MarkdownLinkParser.Parse(text, lines, code, out long steps);
+            IReadOnlyList<MarkdownLink> links = MarkdownLinkParser.Parse(text, lines, code, System.Buffers.ArrayPool<byte>.Shared, out long steps);
 
             Assert.Empty(links);
 

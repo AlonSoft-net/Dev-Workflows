@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Globalization;
 using AlonSoft.DevWorkflows.Contracts.Documents;
@@ -95,6 +96,11 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
         private readonly Dictionary<string, string?> commits = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> historyAnchors = new(StringComparer.Ordinal);
         private readonly List<DocumentProblem> problems = [];
+
+        // The buffers of the documents' prose, which the run's threads share, and which go with the run: up to 64 MB, and 32
+        // of each size.
+        private readonly ArrayPool<byte> proseBuffers = ArrayPool<byte>.Create(64 * 1024 * 1024, 32);
+
         private int historyPrepared;
 
         public async Task<DocumentsCheckResult> RunAsync(CancellationToken cancellationToken)
@@ -151,7 +157,7 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
             ReadOnlySpan<byte> text = content.Span;
             DocumentLines lines = DocumentLines.Read(text);
             bool[] code = MarkdownCodeBlockParser.Parse(text, lines).MarkCodeLines(lines.Count);
-            IReadOnlyList<MarkdownLink> links = MarkdownLinkParser.Parse(text, lines, code);
+            IReadOnlyList<MarkdownLink> links = MarkdownLinkParser.Parse(text, lines, code, proseBuffers, out _);
             anchors.TryAdd(path, Task.FromResult<HashSet<string>?>(MarkdownAnchorParser.Parse(text, lines, code)));
 
             // The history's reader takes a while to start, so it starts as the first link that reads the history is found.

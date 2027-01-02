@@ -52,7 +52,7 @@ internal sealed class GitRepositorySource : IRepositorySource
                 };
             }
 
-            GitRepositoryReader reader = new(rootPath, realRootPath, inWorkTree ? listing : null, inRepository);
+            GitRepositoryReader reader = new(rootPath, realRootPath, inWorkTree ? listing : null, inRepository, RepositoryContent.CreateFileBufferPool());
             listing = inWorkTree ? null : listing;
             return reader;
         }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
@@ -164,7 +165,7 @@ public sealed class GitRepositoryReaderTests
         string commit = repository.Commit("a large file");
         string blob = repository.Git("rev-parse", $"{commit}:large.txt");
         CancellationToken cancellation = TestContext.Current.CancellationToken;
-        GitObjectReader objects = new(repository.Folder);
+        GitObjectReader objects = new(repository.Folder, ArrayPool<byte>.Shared);
         using Process git = Process.GetProcessById(objects.ProcessId);
         using CancellationTokenSource cancelling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
@@ -189,7 +190,7 @@ public sealed class GitRepositoryReaderTests
         repository.Write("large.txt", new string('x', 32 * 1024 * 1024));
         string commit = repository.Commit("a large file");
         string blob = repository.Git("rev-parse", $"{commit}:large.txt");
-        GitObjectReader objects = new(repository.Folder);
+        GitObjectReader objects = new(repository.Folder, ArrayPool<byte>.Shared);
         using Process git = Process.GetProcessById(objects.ProcessId);
 
         // The read holds its turn from its start, and returns at its first wait on git's answer.

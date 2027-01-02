@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
@@ -16,7 +17,11 @@ namespace AlonSoft.DevWorkflows.Git;
 /// <param name="realRootPath">The root's real place, as <see cref="ReadRealRootPath"/> reads it.</param>
 /// <param name="listing">Where a working tree holds the root, and its repository doesn't ignore it, git's listing of its files.</param>
 /// <param name="inRepository">Whether a repository holds the root.</param>
-internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository) : IRepositoryReader
+/// <param name="fileBuffers">
+/// The pool of the buffers of the files the reader reads, from the working tree and the history, which
+/// <see cref="RepositoryContent.CreateFileBufferPool"/> made for the reader's run alone.
+/// </param>
+internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository, ArrayPool<byte> fileBuffers) : IRepositoryReader
 {
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
@@ -28,7 +33,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
 
     // The reader of the history, started on a thread of its own, as its process takes a while to start.
     private readonly Lazy<Task<GitObjectReader>>? objects = inRepository
-        ? new(() => Task.Run(() => new GitObjectReader(rootPath), CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication)
+        ? new(() => Task.Run(() => new GitObjectReader(rootPath, fileBuffers), CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication)
         : null;
 
     /// <inheritdoc />
@@ -118,7 +123,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         };
     }
 
-    private static async Task<RepositoryContent> ReadAllAsync(string full, CancellationToken cancellationToken)
+    private async Task<RepositoryContent> ReadAllAsync(string full, CancellationToken cancellationToken)
     {
         using SafeFileHandle handle = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous);
         long length = RandomAccess.GetLength(handle);
@@ -128,7 +133,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
             throw new IOException($"{full} holds {length} bytes, more than a file the engine reads can.");
         }
 
-        byte[] rented = RepositoryContent.Pool.Rent(Math.Max((int)length, 1));
+        byte[] rented = fileBuffers.Rent(Math.Max((int)length, 1));
         int read = 0;
 
         try
@@ -147,11 +152,11 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         }
         catch
         {
-            RepositoryContent.Pool.Return(rented);
+            fileBuffers.Return(rented);
             throw;
         }
 
-        return new RepositoryContent(rented, read);
+        return new RepositoryContent(rented, read, fileBuffers);
     }
 
     /// <inheritdoc />

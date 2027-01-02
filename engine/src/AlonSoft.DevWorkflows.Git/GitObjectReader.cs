@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Text;
 using System.Diagnostics;
 using System.Text;
@@ -23,13 +24,18 @@ internal sealed class GitObjectReader : IAsyncDisposable
     private readonly Task<string> error;
     private readonly SemaphoreSlim turn = new(1, 1);
     private readonly byte[] buffer = new byte[64 * 1024];
+    private readonly ArrayPool<byte> contentBuffers;
     private int buffered;
     private int consumed;
     private string? stopped;
 
-    public GitObjectReader(string rootPath)
+    /// <summary>Starts git in the root's folder.</summary>
+    /// <param name="rootPath">The root's full path.</param>
+    /// <param name="contentBuffers">The pool each content's buffer is rented from, and returned to as it's disposed.</param>
+    public GitObjectReader(string rootPath, ArrayPool<byte> contentBuffers)
     {
         this.rootPath = rootPath;
+        this.contentBuffers = contentBuffers;
         process = GitProcess.Start(rootPath, ["cat-file", "--batch-command"], redirectInput: true);
         input = process.StandardInput.BaseStream;
         output = process.StandardOutput.BaseStream;
@@ -62,7 +68,7 @@ internal sealed class GitObjectReader : IAsyncDisposable
                 throw new RepositoryReadException($"git cat-file in {rootPath} gave no content of {info.Size} bytes for {objectId}, which it listed.");
             }
 
-            byte[] rented = RepositoryContent.Pool.Rent(Math.Max((int)info.Size, 1));
+            byte[] rented = contentBuffers.Rent(Math.Max((int)info.Size, 1));
 
             try
             {
@@ -77,11 +83,11 @@ internal sealed class GitObjectReader : IAsyncDisposable
             }
             catch
             {
-                RepositoryContent.Pool.Return(rented);
+                contentBuffers.Return(rented);
                 throw;
             }
 
-            return new RepositoryContent(rented, (int)info.Size);
+            return new RepositoryContent(rented, (int)info.Size, contentBuffers);
         }, cancellationToken);
 
     /// <inheritdoc />

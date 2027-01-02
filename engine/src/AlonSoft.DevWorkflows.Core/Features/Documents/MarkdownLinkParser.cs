@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Net;
-using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 
 namespace AlonSoft.DevWorkflows.Core.Features.Documents;
 
@@ -35,20 +34,21 @@ internal static class MarkdownLinkParser
     /// <param name="lines">The document's lines.</param>
     /// <param name="code">Whether each line is in a code block.</param>
     /// <returns>Each link, in the order its kind and position give: the Markdown links, then the HTML links.</returns>
-    public static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code) => Parse(text, lines, code, out _);
+    public static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code) => Parse(text, lines, code, ArrayPool<byte>.Shared, out _);
 
     /// <summary>Finds the links of a document's prose, and counts the work the search for HTML links does.</summary>
     /// <param name="text">The document's bytes.</param>
     /// <param name="lines">The document's lines.</param>
     /// <param name="code">Whether each line is in a code block.</param>
+    /// <param name="proseBuffers">The pool the prose's buffer is rented from.</param>
     /// <param name="htmlSteps">How many times the search for HTML links examined a place of the prose.</param>
     /// <returns>Each link, in the order its kind and position give: the Markdown links, then the HTML links.</returns>
-    internal static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code, out long htmlSteps)
+    internal static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code, ArrayPool<byte> proseBuffers, out long htmlSteps)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(code);
 
-        byte[] rented = RepositoryContent.Pool.Rent(Math.Max(text.Length + lines.Count, 1));
+        byte[] rented = proseBuffers.Rent(Math.Max(text.Length + lines.Count, 1));
         int[] proseStarts = ArrayPool<int>.Shared.Rent(Math.Max(lines.Count, 1));
         int[] proseLines = ArrayPool<int>.Shared.Rent(Math.Max(lines.Count, 1));
 
@@ -85,7 +85,7 @@ internal static class MarkdownLinkParser
         }
         finally
         {
-            RepositoryContent.Pool.Return(rented);
+            proseBuffers.Return(rented);
             ArrayPool<int>.Shared.Return(proseStarts);
             ArrayPool<int>.Shared.Return(proseLines);
         }
