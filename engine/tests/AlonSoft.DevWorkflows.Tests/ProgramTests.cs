@@ -256,6 +256,38 @@ public sealed class ProgramTests
             $"From {elsewhere}, the check exited with {exitCode}, writing {output} and {error}, where {inside} links to {new FileInfo(inside).LinkTarget}.");
     }
 
+    [Fact]
+    public async Task DocumentsCheckFindsALinkClimbingThroughALinkToTheRootMissingOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The climb through a link on the other systems is another test's.");
+
+        // A file in the folder above the root, which t names through s\.. where s is the root itself, and one of the
+        // same name in the root, which t names where s\.. is collapsed as text, as Windows collapses it.
+        string name = "outside-" + Guid.NewGuid().ToString("N") + ".txt";
+        string parent = Path.Combine(GitTestRepository.RepositoriesFolder, name);
+        Directory.CreateDirectory(GitTestRepository.RepositoriesFolder);
+        File.WriteAllText(parent, "the parent's\n");
+
+        try
+        {
+            using GitTestRepository repository = GitTestRepository.Create();
+            repository.Write("README.md", $"# Sample\n\n[climb](t/{name})\n").Write(name, "the root's\n");
+            repository.Commit("documents");
+            MakeSymbolicLinkOrSkip(Path.Combine(repository.Folder, "s"), ".", folder: true);
+            MakeSymbolicLinkOrSkip(Path.Combine(repository.Folder, "t"), "s\\..", folder: true);
+
+            (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+            Assert.Equal(
+                (1, $"README.md:3 links to t/{name}, and t/{name} doesn't exist\n1 documents, 1 links, 1 problems\n", ""),
+                (exitCode, output, error));
+        }
+        finally
+        {
+            File.Delete(parent);
+        }
+    }
+
     // Runs a program in the folder given, to its end, and gives its exit code and its output.
     private static async Task<(int ExitCode, string Output, string Error)> RunFromAsync(string folder, string program, params string[] arguments)
     {
