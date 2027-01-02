@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    montaflow-probe, the C# part of the combined executable, set up for a Native AOT publish as the probe's
+    Directory.Build.props on probe/language-yaml sets its workloads up. IsAotCompatible turns the trim, AOT and
+    single-file analyzers on, so a JIT build reports what the AOT publish would warn of.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>montaflow-probe</AssemblyName>
+    <RootNamespace>Probe</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <!-- The repository's VERSION, built in as the informational version that the version mode prints. -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../../VERSION').Trim())</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
+    <PackageReference Include="SharpYaml" Version="3.19.1" />
+  </ItemGroup>
+
+  <!-- The Lua shim Lua/build-shim.ps1 built for the target's runtime, or the machine's where the build names none. -->
+  <PropertyGroup>
+    <ShimRuntime>$(RuntimeIdentifier)</ShimRuntime>
+    <ShimRuntime Condition="'$(ShimRuntime)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</ShimRuntime>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="bin/native/$(ShimRuntime)/*luashim*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

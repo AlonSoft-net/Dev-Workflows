@@ -1,0 +1,43 @@
+using System.Runtime.InteropServices;
+
+namespace AlonSoft.DevWorkflows.Machine.Native;
+
+// The structure's fields are written by the system, never by the engine.
+#pragma warning disable CS0649
+
+/// <summary>The C library's calls the machine adapter makes on Linux and macOS, through source-generated marshalling.</summary>
+internal static partial class LibC
+{
+    /// <summary><c>_SC_CLK_TCK</c> on Linux: the clock ticks a second that <c>/proc</c> counts processor time in.</summary>
+    public const int ClockTicksName = 2;
+
+    [LibraryImport("libc", EntryPoint = "sysconf", SetLastError = true)]
+    public static partial long ReadSystemConfiguration(int name);
+
+    /// <summary>
+    /// <c>struct rusage</c> on a 64-bit system: two <c>timeval</c>s of 16 bytes, whose microseconds are the low half of
+    /// their second word on macOS, then fourteen longs, the first the largest resident set.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ResourceUsage
+    {
+        public long UserSeconds;
+        public long UserMicroseconds;
+        public long SystemSeconds;
+        public long SystemMicroseconds;
+        public long MaximumResidentSet;
+        public long IntegralSharedMemory;
+        public long IntegralUnsharedData;
+        public long IntegralUnsharedStack;
+        public long MinorFaults;
+        public long MajorFaults;
+        public long Swaps;
+        public long BlockInputs;
+        public long BlockOutputs;
+        public long MessagesSent;
+        public long MessagesReceived;
+        public long SignalsReceived;
+        public long VoluntaryContextSwitches;
+        public long InvoluntaryContextSwitches;
+    }
+}
