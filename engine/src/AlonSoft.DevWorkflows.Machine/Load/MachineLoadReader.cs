@@ -7,11 +7,17 @@ using AlonSoft.DevWorkflows.Machine.Native;
 namespace AlonSoft.DevWorkflows.Machine.Load;
 
 /// <summary>
-/// Reads the machine's load on Windows and Linux: the processors' idle and whole time since it started, and its physical
-/// memory available and in all.
+/// Reads the machine's load on Windows, Linux and macOS: the processors' idle and whole time since it started, and its
+/// physical memory available and in all.
 /// </summary>
 internal sealed class MachineLoadReader : IMachineLoadReader
 {
+    // Each mach_host_self adds a reference to the host's port, so the process takes it once.
+    private static readonly Lazy<uint> MacOSHost = new(Mach.HostSelf);
+
+    private readonly Lock macOSTicks = new();
+    private readonly WrappingCounter[] macOSCounters = [new(), new(), new(), new()];
+
     /// <inheritdoc />
     public MachineLoadSnapshot Read()
     {
@@ -25,8 +31,13 @@ internal sealed class MachineLoadReader : IMachineLoadReader
             return ReadLinux();
         }
 
+        if (OperatingSystem.IsMacOS())
+        {
+            return ReadMacOS();
+        }
+
         throw new PlatformNotSupportedException(
-            $"The engine reads the machine's load on Windows and Linux alone, and this system is {RuntimeInformation.OSDescription}.");
+            $"The engine reads the machine's load on Windows, Linux and macOS alone, and this system is {RuntimeInformation.OSDescription}.");
     }
 
     // The kernel's time holds the idle time.
@@ -78,6 +89,49 @@ internal sealed class MachineLoadReader : IMachineLoadReader
         }
 
         return new MachineLoadSnapshot(times[3] + times[4], times.Sum(), available.Value, total.Value, Environment.ProcessorCount);
+    }
+
+    // The processors' ticks are 32-bit and wrap, so each is carried into 64 bits across this reader's readings, read and
+    // carried under one lock so no two readings cross. The memory available is the free and inactive pages, which the
+    // system reclaims without writing them out.
+    private MachineLoadSnapshot ReadMacOS()
+    {
+        uint host = MacOSHost.Value;
+        long idle;
+        long whole;
+        lock (macOSTicks)
+        {
+            Mach.HostProcessorLoad load = default;
+            uint loadCount = Mach.CountOf<Mach.HostProcessorLoad>();
+            int loadResult = Mach.HostStatistics(host, Mach.HostProcessorLoadFlavor, ref load, ref loadCount);
+            if (loadResult != Mach.KernelSuccess)
+            {
+                throw new InvalidOperationException($"host_statistics for the processors' load failed with {loadResult}.");
+            }
+
+            long user = macOSCounters[0].Extend(load.User);
+            long system = macOSCounters[1].Extend(load.System);
+            idle = macOSCounters[2].Extend(load.Idle);
+            long nice = macOSCounters[3].Extend(load.Nice);
+            whole = user + system + idle + nice;
+        }
+
+        Mach.VirtualMemoryStatistics memory = default;
+        uint memoryCount = Mach.CountOf<Mach.VirtualMemoryStatistics>();
+        int memoryResult = Mach.HostStatistics64(host, Mach.HostVirtualMemoryFlavor, ref memory, ref memoryCount);
+        if (memoryResult != Mach.KernelSuccess)
+        {
+            throw new InvalidOperationException($"host_statistics64 for the virtual memory failed with {memoryResult}.");
+        }
+
+        nuint size = sizeof(ulong);
+        if (Mach.SystemControlByName("hw.memsize", out ulong total, ref size, 0, 0) != 0)
+        {
+            throw new InvalidOperationException($"sysctl hw.memsize failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+        }
+
+        long available = ((long)memory.FreePages + memory.InactivePages) * Environment.SystemPageSize;
+        return new MachineLoadSnapshot(idle, whole, available, (long)total, Environment.ProcessorCount);
     }
 
     private static long ReadKilobytes(string line) =>
