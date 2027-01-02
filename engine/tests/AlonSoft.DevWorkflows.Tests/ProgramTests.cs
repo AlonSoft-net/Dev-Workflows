@@ -150,6 +150,49 @@ public sealed class ProgramTests
     }
 
     [Fact]
+    public async Task DocumentsCheckWithAGitTooOldForItsHistoryReadsRefusesNamingTheVersionItNeeds()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A script stands in for git where a program started by name can be a script.");
+            return;
+        }
+
+        string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        string git = path.Split(Path.PathSeparator).Select(folder => Path.Combine(folder, "git")).First(File.Exists);
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[old](https://github.com/sample-org/sample/blob/v1.0.0/README.md)\n");
+        repository.Commit("documents");
+        repository.Git("tag", "v1.0.0");
+
+        // Git before 2.36 ends with its usage where cat-file is given --batch-command, and runs every other command.
+        string tools = Directory.CreateDirectory(Path.Combine(repository.Folder, "old-git")).FullName;
+        string script = Path.Combine(tools, "git");
+        File.WriteAllText(script, string.Join('\n',
+            "#!/bin/sh",
+            "for argument in \"$@\"; do",
+            "  if [ \"$argument\" = --batch-command ]; then",
+            "    echo \"error: unknown option \\`batch-command'\" >&2",
+            "    exit 129",
+            "  fi",
+            "done",
+            $"exec '{git}' \"$@\"",
+            string.Empty));
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        (int exitCode, string output, string error) = await RunProgramAsync(
+            ["documents", "check", "--root", repository.Folder, "--repository", "sample-org/sample", "--json"],
+            new() { ["PATH"] = tools + Path.PathSeparator + path });
+
+        Assert.Equal((2, ""), (exitCode, error));
+        using JsonDocument contract = JsonDocument.Parse(output);
+        JsonElement refusal = contract.RootElement.GetProperty("error");
+        Assert.Equal(
+            ("repository-unreadable", $"git cat-file in {repository.Folder} can't read refs/remotes/origin/v1.0.0^{{commit}}: git doesn't take cat-file --batch-command, which the check needs git 2.36 or later for."),
+            (refusal.GetProperty("kind").GetString(), refusal.GetProperty("message").GetString()));
+    }
+
+    [Fact]
     public async Task DocumentsCheckOfAFolderInNoRepositoryRefusesAHistoryLinkNamingTheRepository()
     {
         string folder = GitTestRepository.CreatePlainFolder();

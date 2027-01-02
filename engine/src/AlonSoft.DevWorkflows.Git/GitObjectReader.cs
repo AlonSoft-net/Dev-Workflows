@@ -14,6 +14,9 @@ namespace AlonSoft.DevWorkflows.Git;
 /// </summary>
 internal sealed class GitObjectReader : IAsyncDisposable
 {
+    // The first version of git whose cat-file takes --batch-command.
+    private const string BatchCommandVersion = "2.36";
+
     private readonly string rootPath;
     private readonly Process process;
     private readonly Stream input;
@@ -138,6 +141,16 @@ internal sealed class GitObjectReader : IAsyncDisposable
                 }
 
                 await StopAsync().ConfigureAwait(false);
+
+                // Git before 2.36 doesn't take --batch-command, and ends at once with its usage, which names the option.
+                string message = await error.ConfigureAwait(false);
+
+                if (message.Contains("unknown option", StringComparison.Ordinal) && message.Contains("batch-command", StringComparison.Ordinal))
+                {
+                    string unsupported = $"git doesn't take cat-file --batch-command, which the check needs git {BatchCommandVersion} or later for";
+                    Volatile.Write(ref stopped, $"the read of {name} failed: {unsupported}");
+                    throw new RepositoryReadException($"git cat-file in {rootPath} can't read {name}: {unsupported}.", exception);
+                }
 
                 if (exception is IOException)
                 {
