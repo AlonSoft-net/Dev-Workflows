@@ -3,7 +3,9 @@
 Each language's executable runs each mode once cold, then through warmups and repeated runs interleaved across the
 languages, in an order shuffled each round with a fixed seed. Each run's output is checked before the run counts. Each
 run records its wall time, its processor time and its peak memory: the peak working set and the peak commit on Windows,
-and the largest resident set on Linux and macOS. Each language's shipped files are the executable and every other file in
+and the largest resident set on Linux and macOS. On Linux each run starts through launcher.c, built static and named by
+MEASURE_LAUNCHER, since a child's peak there counts the process it started as: without it every peak would be the
+harness's own. The launcher's figures stand for the run's there. Each language's shipped files are the executable and every other file in
 its folder but debug symbols, so each executable is given in a folder of its own.
 
 Usage: python measure.py <out-folder> <repeats> <language>=<executable> [<language>=<executable>...]
@@ -25,6 +27,7 @@ PROBE = COMBINED.parent
 FIXTURES = PROBE / "fixtures"
 VERSION = (PROBE.parent / "VERSION").read_text(encoding="utf-8").strip()
 WARMUPS = 3
+LAUNCHER = os.environ.get("MEASURE_LAUNCHER") if platform.system() == "Linux" else None
 TIMEOUT_SECONDS = 120
 MODES = ("version", "store", "mcp", "yaml", "lua")
 EXPECTED = {
@@ -117,9 +120,17 @@ def drive_mcp(process):
 
 def run_once(command, mode, stderr_path):
     """Runs one process to its end, and gives its sample and output, or no sample and the harness's error."""
+    report_read, report_write = os.pipe() if LAUNCHER else (None, None)
+    if LAUNCHER:
+        command = [LAUNCHER, str(report_write)] + command
     with open(stderr_path, "wb") as stderr:
         started = time.perf_counter()
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
+        try:
+            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
+                                       pass_fds=(report_write,) if LAUNCHER else ())
+        finally:
+            if LAUNCHER:
+                os.close(report_write)
         timer = threading.Timer(TIMEOUT_SECONDS, process.kill)
         timer.start()
         try:
@@ -132,18 +143,27 @@ def run_once(command, mode, stderr_path):
                 process.wait()
                 wall = time.perf_counter() - started
                 processor, peak, commit = windows_usage(int(process._handle))
+            elif LAUNCHER:
+                process.wait()
+                with os.fdopen(report_read, "rb") as report:
+                    report_read, fields = None, report.read().decode().split()
+                if len(fields) != 3:
+                    raise RuntimeError(f"the launcher gave no report, but {fields!r}")
+                peak, processor, wall, commit = int(fields[0]) * 1024, float(fields[1]), float(fields[2]), None
             else:
                 _, status, usage = os.wait4(process.pid, 0)
                 wall = time.perf_counter() - started
                 process.returncode = os.waitstatus_to_exitcode(status)
                 processor = usage.ru_utime + usage.ru_stime
-                peak, commit = usage.ru_maxrss * (1 if platform.system() == "Darwin" else 1024), None
+                peak, commit = usage.ru_maxrss, None  # macOS gives the peak in bytes.
         except Exception as exception:
             process.kill()
             process.wait()
             return None, process.returncode, f"harness: {exception}"
         finally:
             timer.cancel()
+            if report_read is not None:
+                os.close(report_read)
     sample = {"wall": wall, "processor": processor, "peak": peak, "commit": commit}
     return sample, process.returncode, output.replace("\r\n", "\n").strip()
 
@@ -193,6 +213,8 @@ def main():
     executables = dict(argument.split("=", 1) for argument in sys.argv[3:])
     if not executables:
         raise SystemExit("Name at least one <language>=<executable>.")
+    if platform.system() == "Linux" and not (LAUNCHER and os.access(LAUNCHER, os.X_OK)):
+        raise SystemExit("On Linux, MEASURE_LAUNCHER must name launcher.c built static: a child's peak through wait4 counts the harness.")
     (out / "stores").mkdir(parents=True, exist_ok=True)
     for path in (out / "stores").iterdir():
         path.unlink()

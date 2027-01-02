@@ -112,6 +112,15 @@ jobs:
         shell: pwsh
         run: ./probe/combined/csharp/check.ps1 -Executable $env:CSHARP_PROBE
 
+      # A child's peak on Linux counts the process it started as, so measure.py starts each run through this launcher.
+      - name: Build the Linux measuring launcher
+        if: runner.os == 'Linux'
+        run: |
+          musl-gcc -static -Os -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" probe/combined/launcher.c
+          echo "MEASURE_LAUNCHER=$RUNNER_TEMP/launcher" >> "$GITHUB_ENV"
+          echo "The launcher's floor, its report for /bin/true:"
+          "$RUNNER_TEMP/launcher" 3 /bin/true 3>&1
+
       - name: Measure every probe
         shell: pwsh
         run: |
