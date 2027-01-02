@@ -199,7 +199,7 @@ function Measure-MostAtOnce($Checks, $LoadRun) {
     ($instants | ForEach-Object { $at = $_; @($Checks | Where-Object { $_.Started -le $at -and $at -lt $_.Ended }).Count } | Measure-Object -Maximum).Maximum
 }
 
-foreach ($pair in 1..$BatchPairs) {
+foreach ($pair in ($BatchPairs -gt 0 ? 1..$BatchPairs : @())) {
     $modes = $pair % 2 -eq 1 ? @('admission', 'heavy') : @('heavy', 'admission')
     foreach ($mode in $modes) {
         $name = "batch-$pair-$mode"
