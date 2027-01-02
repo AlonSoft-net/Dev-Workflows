@@ -749,10 +749,42 @@ before the shared database is built, by these rules:
 
 ## The distribution and the install
 
-Native AOT is the preferred distribution, subject to the measurements that
-[the plan's first step](workflow-engine-implementation-plan.md#1-the-foundation-and-the-distribution) takes, and to
-its dependencies' compatibility. A Native AOT binary needs no .NET SDK or runtime where it runs, and a binary is its
-digest, so a valid install is reused with nothing to invalidate: a pushed tag never moves.
+The program is distributed as a Native AOT binary. `dev-workflows --version` runs four to eighteen times faster in it
+than in the other builds, in a fraction of their memory, and SQLite, the MCP SDK and each YAML library considered
+compile for it with no trimming or AOT warning. A Native AOT binary needs no .NET SDK or runtime where it runs, and a
+binary is its digest, so a valid install is reused with nothing to invalidate: a pushed tag never moves.
+
+### What the measurements show
+
+Each build of each workload was measured on the platforms' CI runners: Windows Server 2025 on an AMD EPYC 9V74,
+Ubuntu 24.04 on an AMD EPYC 7763, and macOS 15 on a virtual Apple M1. Each figure is the median wall time of a
+process's whole run, over 30 runs after 3 warm-ups, in milliseconds, for Windows, Linux and macOS.
+
+| Workload | Native AOT | ReadyToRun | JIT | Self-contained single file |
+| --- | --- | --- | --- | --- |
+| `dev-workflows --version` | 11.2, 4.2, 8.8 | 64.0, 52.0, 57.5 | 78.5, 77.0, 77.9 | 63.2, 44.4, 41.5 |
+| The repository's Markdown documents, their anchors and relative links read and checked | 30.6, 22.9, 22.9 | 76.9, 57.3, 61.0 | 117.5, 103.0, 112.3 | 79.7, 56.7, 58.4 |
+| SQLite in WAL mode: two tables, 100 inserts in one transaction and a query | 14.9, 8.2, 13.3 | 71.7, 56.0, 73.7 | 79.4, 75.4, 91.9 | 72.3, 51.6, 56.5 |
+| An MCP session over standard input and output: start, initialize, list the tools and call one | 14.5, 10.5, 11.8 | 133.2, 137.9, 128.6 | 179.1, 208.0, 187.5 | 92.7, 76.4, 74.2 |
+| The same MCP session with the .NET Generic Host | 22.7, 23.8, 23.6 | 178.8, 192.1, 175.5 | 253.3, 310.0, 261.6 | 117.9, 106.9, 112.1 |
+
+- **Size:** the `--version` program's Native AOT binary is 3.5 to 3.6 MiB, and 1.5 to 1.7 MiB compressed. The
+  self-contained single file is about 20 MiB. The ReadyToRun and JIT builds are 0.5 to 1 MiB, and need the .NET
+  runtime on the machine.
+- **Memory:** the Native AOT binary's peak is 6 to 9 MiB on Windows and macOS, against 24 to 43 MiB for the JIT
+  build.
+- **A first run,** after the file cache is dropped, takes 0.3 to 0.5 s for Native AOT on macOS, against 0.7 to 1.1 s
+  for the JIT build, and 12 to 52 ms on Windows and Linux.
+- **Publishing** takes 10 to 20 seconds for each platform on its runner, with no trimming or AOT warning for any
+  workload.
+- **Native dependencies:**
+  - On Linux, the C library, its math library and its loader, with glibc 2.34 or later for a binary built on Ubuntu
+    24.04.
+  - On macOS, the system's frameworks and libraries, under `/System` and `/usr/lib`.
+  - On Windows, the system's libraries and the Universal C Runtime.
+  - SQLite's native library, `e_sqlite3`, ships beside the binary as a second file on every platform.
+- **macOS signing:** the linker signs the binary ad hoc. Gatekeeper's assessment rejects it, since it carries no
+  Developer ID signature and no notarization, though a downloaded copy started from a terminal runs.
 
 ### The release's binaries
 
@@ -907,8 +939,10 @@ holds a business or workflow rule of its own: each maps its input to an operatio
   person.
 - **The MCP server, `dev-workflows mcp`,** comes once the record commands exist. It runs over standard input and
   output, started by Claude Code with each session from the project's `.mcp.json`, which the engine renders. It stays
-  running for the session, so its calls pay no start. Claude Code's permissions govern each tool. A step the rules
-  reserve for the maintainer's word, a release or a ruleset's change, is a command, never a tool.
+  running for the session, so its calls pay no start. It runs without the .NET Generic Host, which adds 8 to 13 ms to
+  each start and about 2 MiB to the binary, as [the measurements](#what-the-measurements-show) show. Claude Code's
+  permissions govern each tool. A step the rules reserve for the maintainer's word, a release or a ruleset's change,
+  is a command, never a tool.
 - **Each host's workflows are generated** from the engine's definitions, minimal, each step a call to the program.
 - **The workflow commands** validate, plan, explain and run a workflow, and render its diagrams, as
   [Planning](configuration-and-workflows-design.md#planning) sets out.
@@ -1083,8 +1117,13 @@ A command's contract, as `dev-workflows documents check --json` might answer:
   [the configuration and workflows design](configuration-and-workflows-design.md#the-yaml-implementation) sets out.
 - **Whether a Native AOT build is reproducible bit for bit** on the same platform. Where it isn't, a build from source
   is verified by its provenance, the tag and the toolchain it was built from, rather than by the release's digest.
-- **Native AOT,** the preferred distribution, subject to the measurements on each platform and to SQLite's and the MCP
-  SDK's compatibility. Where they rule it out, the distribution goes back to the maintainer with what they showed.
+- **SQLite's native library,** which ships beside the binary: the release attaches each platform's program and the
+  library as one archive with its digest, or links SQLite into the binary statically, which the measurements don't
+  cover.
+- **The Linux baseline:** a binary built on Ubuntu 24.04 needs glibc 2.34, and an older baseline needs an older build
+  image.
+- **Signing the binaries for their operating systems:** macOS's Developer ID signature and notarization, and
+  Windows' Authenticode signature, each with its cost.
 - **Dependency management,** designed again as a whole for the maintainer's approval, with resolution for each
   platform investigated, as [Dependencies](#dependencies) sets out. The lock files and the locked restores hold until
   a replacement shows equal or stronger guarantees.
@@ -1096,7 +1135,8 @@ A command's contract, as `dev-workflows documents check --json` might answer:
 - **Wrappers that keep the `1.x` commands' names and parameters** while their areas move, with each stage's results
   held equal to the PowerShell's before it replaces them, which would carry `1.x`'s design into `2.0.0`.
 - **An install built from the release's tag, framework-dependent and ReadyToRun,** which makes the .NET SDK a
-  prerequisite on every machine and runner. It comes back only where Native AOT fails its measurements.
+  prerequisite on every machine and runner, and starts six to twelve times slower than Native AOT.
+- **A self-contained single file,** which starts five to eleven times slower than Native AOT, at five times its size.
 - **Exact versions, a mapped package source and required signatures in place of the lock files,** which don't on
   their own give every guarantee a locked restore gives.
 - **Speeding up the PowerShell,** which keeps each command's start and leaves the records parsed back from Markdown.

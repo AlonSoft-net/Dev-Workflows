@@ -74,6 +74,12 @@ its change makes false in the same commit.
   output.
 - **Landed** — Increment 2: CI runs the Engine check on Linux, Windows and macOS with the SDK `global.json` pins, and
   fails where a restore that evaluates every package afresh moves a lock file.
+- **Landed** — Increment 3: the program's Native AOT, ReadyToRun, JIT and self-contained single-file builds were
+  measured on each platform's runner, for `--version`, the documents, SQLite, and an MCP session with and without the
+  Generic Host, in CI run 53237040052, and the figures are in
+  [the design](workflow-engine-design.md#what-the-measurements-show). Native AOT is the distribution, and SQLite, the
+  MCP SDK and the YAML libraries compile for it with no warning. The YAML libraries were compared for the
+  maintainer's choice.
 
 ### 2. The documents check
 
@@ -250,7 +256,9 @@ This step goes on beside the others.
 - **The release's package step attaches nothing to an alpha,** and the `1.0.0` release command holds an alpha to no
   release manifest. Increment 5 changes that step, and shows the `1.0.0` command releasing an alpha with its binaries
   attached.
-- **The YAML library** waits for increment 3's comparison and the maintainer's choice, and increment 6 for it.
+- **The YAML library** waits for the maintainer's choice from increment 3's comparison, and increment 6 for it.
+- **SQLite's native library** ships beside the binary, and increment 5 attaches it as the design's open question
+  decides.
 - **The trust model** is step 9's, and the install's part of it holds increment 7's distribution to projects.
 - **A project on a `1.x` release** runs `1.x`'s `Invoke-HeavyRun`, which sees the engine's runs only through the
   machine's load, and holds no reservation. Admission's guarantees hold in full once every project on the machine has
