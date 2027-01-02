@@ -9,7 +9,8 @@ namespace AlonSoft.DevWorkflows.Git;
 /// <summary>
 /// Reads objects from a repository's history through one <c>git cat-file --batch-command</c> process: what a name
 /// resolves to, and an object's content. One read runs at a time. A read that doesn't complete, cancelled or failed,
-/// leaves git's answer unread, so it stops git, and every later read refuses.
+/// leaves git's answer unread, so it stops git, and every later read refuses. Disposing the reader while a read runs
+/// stops git too, and that read refuses.
 /// </summary>
 internal sealed class GitObjectReader : IAsyncDisposable
 {
@@ -84,9 +85,17 @@ internal sealed class GitObjectReader : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        // A read that runs still is stopped, and its reader waits for it to refuse.
+        if (!await turn.WaitAsync(0).ConfigureAwait(false))
+        {
+            _ = Interlocked.CompareExchange(ref stopped, "its reader was disposed", null);
+            await StopAsync().ConfigureAwait(false);
+            await turn.WaitAsync().ConfigureAwait(false);
+        }
+
         try
         {
-            if (stopped is null && turn.CurrentCount == 1)
+            if (Volatile.Read(ref stopped) is null)
             {
                 // Every answer was read, so git waits on its input alone, and ends once it closes.
                 await input.DisposeAsync().ConfigureAwait(false);
@@ -109,29 +118,45 @@ internal sealed class GitObjectReader : IAsyncDisposable
 
         try
         {
-            if (stopped is not null)
+            if (Volatile.Read(ref stopped) is { } earlier)
             {
-                throw new RepositoryReadException($"git cat-file in {rootPath} can't read {name}, since it stopped when {stopped}.");
+                throw Stopped(name, earlier, null);
             }
 
-            return await read(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (stopped is null)
-        {
-            stopped = exception is OperationCanceledException ? $"the read of {name} was cancelled" : $"the read of {name} failed: {exception.Message}";
-            await StopAsync().ConfigureAwait(false);
-
-            if (exception is IOException)
+            try
             {
-                throw new RepositoryReadException($"git cat-file in {rootPath} couldn't read {name}: {exception.Message}", exception);
+                return await read(cancellationToken).ConfigureAwait(false);
             }
+            catch (Exception exception)
+            {
+                string own = exception is OperationCanceledException ? $"the read of {name} was cancelled" : $"the read of {name} failed: {exception.Message}";
 
-            throw;
+                // Git was stopped while this read ran, as its reader was disposed, so the read fails for that.
+                if (Interlocked.CompareExchange(ref stopped, own, null) is { } reason)
+                {
+                    throw Stopped(name, reason, exception);
+                }
+
+                await StopAsync().ConfigureAwait(false);
+
+                if (exception is IOException)
+                {
+                    throw new RepositoryReadException($"git cat-file in {rootPath} couldn't read {name}: {exception.Message}", exception);
+                }
+
+                throw;
+            }
         }
         finally
         {
             turn.Release();
         }
+    }
+
+    private RepositoryReadException Stopped(string name, string reason, Exception? cause)
+    {
+        string message = $"git cat-file in {rootPath} can't read {name}, since it stopped when {reason}.";
+        return cause is null ? new RepositoryReadException(message) : new RepositoryReadException(message, cause);
     }
 
     // Stops git where it still runs, and waits for it to end.

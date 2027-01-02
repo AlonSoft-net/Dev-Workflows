@@ -181,6 +181,28 @@ public sealed class GitRepositoryReaderTests
     }
 
     [Fact]
+    public async Task AReadRunningAsItsReaderIsDisposedIsARefusalNamingTheStop()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+
+        // Far more than the reader's buffer holds, so the read has its answer to read still as its reader is disposed.
+        repository.Write("large.txt", new string('x', 32 * 1024 * 1024));
+        string commit = repository.Commit("a large file");
+        string blob = repository.Git("rev-parse", $"{commit}:large.txt");
+        GitObjectReader objects = new(repository.Folder);
+        using Process git = Process.GetProcessById(objects.ProcessId);
+
+        // The read holds its turn from its start, and returns at its first wait on git's answer.
+        Task<RepositoryContent> read = objects.ReadContentAsync(blob, TestContext.Current.CancellationToken);
+        Assert.False(read.IsCompleted, "The read completed before its reader was disposed.");
+        await objects.DisposeAsync();
+
+        RepositoryReadException refusal = await Assert.ThrowsAsync<RepositoryReadException>(async () => (await read).Dispose());
+        Assert.True(git.HasExited, "git cat-file still runs after its reader was disposed.");
+        Assert.Equal($"git cat-file in {repository.Folder} can't read {blob}, since it stopped when its reader was disposed.", refusal.Message);
+    }
+
+    [Fact]
     public async Task APathWithANullCharacterNamesNothing()
     {
         using GitTestRepository repository = GitTestRepository.Create();
