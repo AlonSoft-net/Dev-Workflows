@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Machine;
@@ -71,17 +70,17 @@ internal sealed class MachineLoadReader : IMachineLoadReader
     // guests' time is already in user and nice. A processor waiting on input or output is idle.
     private static MachineLoadSnapshot ReadLinux()
     {
-        string first = File.ReadLines("/proc/stat").First();
+        string first = SystemFiles.ReadLines("/proc/stat").FirstOrDefault() ?? "";
         string[] processor = first.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (processor.Length < 9 || processor[0] != "cpu")
         {
             throw new EngineFailureException($"/proc/stat's first line, '{first}', gives no processors' time.");
         }
 
-        long[] times = [.. processor[1..9].Select(value => long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture))];
+        long[] times = [.. processor[1..9].Select(value => SystemFiles.ParseCount(value, "/proc/stat", first))];
         long? total = null;
         long? available = null;
-        foreach (string line in File.ReadLines("/proc/meminfo"))
+        foreach (string line in SystemFiles.ReadLines("/proc/meminfo"))
         {
             if (line.StartsWith("MemTotal:", StringComparison.Ordinal))
             {
@@ -145,5 +144,7 @@ internal sealed class MachineLoadReader : IMachineLoadReader
     }
 
     private static long ReadKilobytes(string line) =>
-        long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1], NumberStyles.None, CultureInfo.InvariantCulture) * 1024;
+        line.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, string kilobytes, ..]
+            ? SystemFiles.ParseCount(kilobytes, "/proc/meminfo", line) * 1024
+            : throw new EngineFailureException($"/proc/meminfo gives no kilobytes in '{line}'.");
 }

@@ -33,7 +33,7 @@ internal static class ProcessGroupUsageReader
         long ticks = 0;
         long pages = 0;
         string? leftOutName = leftOut?.ToString(CultureInfo.InvariantCulture);
-        foreach (string folder in Directory.EnumerateDirectories("/proc"))
+        foreach (string folder in SystemFiles.ListFolders("/proc"))
         {
             string name = Path.GetFileName(folder);
             if (name.Length == 0 || !char.IsAsciiDigit(name[0]) || name == leftOutName || ReadProcFile($"{folder}/stat") is not { } status)
@@ -54,14 +54,18 @@ internal static class ProcessGroupUsageReader
 
             for (int field = 11; field <= 14; field++)
             {
-                ticks += long.Parse(fields[field], NumberStyles.None, CultureInfo.InvariantCulture);
+                ticks += SystemFiles.ParseCount(fields[field], $"{folder}/stat", status);
             }
 
             if (ReadProcFile($"{folder}/statm") is { } memory)
             {
                 string[] counts = memory.Split(' ');
-                pages += Math.Max(0, long.Parse(counts[1], NumberStyles.None, CultureInfo.InvariantCulture)
-                    - long.Parse(counts[2], NumberStyles.None, CultureInfo.InvariantCulture));
+                if (counts.Length < 3)
+                {
+                    throw new EngineFailureException($"{folder}/statm gives no resident and shared pages: {memory}");
+                }
+
+                pages += Math.Max(0, SystemFiles.ParseCount(counts[1], $"{folder}/statm", memory) - SystemFiles.ParseCount(counts[2], $"{folder}/statm", memory));
             }
         }
 
