@@ -55,7 +55,14 @@ DocumentsCheckInput input;
 
 if (root is null)
 {
-    string own = FindOwnRepository();
+    string? own = FindOwnRepository();
+
+    if (own is null)
+    {
+        await Console.Error.WriteLineAsync($"No folder above {AppContext.BaseDirectory} holds a VERSION file and the engine, so give --root.");
+        return 2;
+    }
+
     string version = (await File.ReadAllTextAsync(Path.Combine(own, "VERSION"))).Trim();
     input = new DocumentsCheckInput(
         own,
@@ -83,8 +90,9 @@ bool held = DocumentsBenchmarks.MeasureScanner(input.Root, paths, runs);
 held &= await DocumentsBenchmarks.MeasureCheckAsync(input, paths, runs, first);
 return held ? 0 : 1;
 
-// The repository that holds the benchmarks: the first folder above them with a VERSION file and the engine.
-static string FindOwnRepository()
+// The repository that holds the benchmarks: the first folder above them with a VERSION file and the engine, or null where
+// none is.
+static string? FindOwnRepository()
 {
     for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
     {
@@ -94,5 +102,5 @@ static string FindOwnRepository()
         }
     }
 
-    throw new InvalidOperationException($"No folder above {AppContext.BaseDirectory} holds a VERSION file and the engine, so give --root.");
+    return null;
 }
