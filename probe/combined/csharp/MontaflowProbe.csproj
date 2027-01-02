@@ -28,12 +28,12 @@
     <PackageReference Include="SharpYaml" Version="3.19.1" />
   </ItemGroup>
 
-  <!-- The Lua shim Lua/build-shim.ps1 built for the target's runtime, or the machine's where the build names none. -->
+  <!-- The Lua shim Lua/build-shim.ps1 built for the target's runtime, or the machine's where the build names none, without the import library Windows' linker writes beside it. -->
   <PropertyGroup>
     <ShimRuntime>$(RuntimeIdentifier)</ShimRuntime>
     <ShimRuntime Condition="'$(ShimRuntime)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</ShimRuntime>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="bin/native/$(ShimRuntime)/*luashim*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="bin/native/$(ShimRuntime)/*luashim*" Exclude="bin/native/$(ShimRuntime)/*.lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
