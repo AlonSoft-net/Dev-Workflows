@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Storage.MachineStore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,6 +27,7 @@ public static class StorageServiceCollectionExtensions
 
         services.AddSingleton(options);
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IDemandStore, SqliteDemandStore>();
         services.AddSingleton(provider => new MachineStoreDatabase(
             options.MachineStorePath, MachineStoreMigrations.All, provider.GetRequiredService<Core.Features.Versions.IEngineVersionReader>(),
             provider.GetRequiredService<TimeProvider>()));

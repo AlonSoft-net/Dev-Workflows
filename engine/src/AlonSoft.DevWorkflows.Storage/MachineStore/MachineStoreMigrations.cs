@@ -21,5 +21,20 @@ internal static class MachineStoreMigrations
                 written_by TEXT NOT NULL);
             INSERT INTO machine_store (id, schema_version, readable_from, written_by) VALUES (1, 0, 1, '');
             """),
+
+        // Each operation's latest runs and what their process trees took, by project, operation and configuration.
+        new(new MachineStoreMigrationStep(2, 1), """
+            CREATE TABLE operation_demand (
+                id INTEGER PRIMARY KEY,
+                project TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                configuration TEXT NOT NULL,
+                started_at INTEGER NOT NULL,
+                wall_time_ticks INTEGER NOT NULL,
+                processor_time_ticks INTEGER NOT NULL,
+                peak_memory_bytes INTEGER NOT NULL,
+                accounting TEXT NOT NULL);
+            CREATE INDEX operation_demand_by_operation ON operation_demand (project, operation, configuration, id);
+            """),
     ];
 }

@@ -1,0 +1,65 @@
+using System.Diagnostics;
+using System.Globalization;
+
+// Each mode writes what it did to the file it's given first, since its standard output is its caller's.
+string report = args[1];
+
+switch (args[0])
+{
+    // Keeps a processor busy for the processor time given, holding the megabytes given, then writes the processor time
+    // it took, its peak committed memory and its peak working set, and exits with 7.
+    case "work":
+    {
+        TimeSpan processorTime = TimeSpan.FromMilliseconds(int.Parse(args[2], CultureInfo.InvariantCulture));
+        byte[][] held = new byte[int.Parse(args[3], CultureInfo.InvariantCulture)][];
+        for (int index = 0; index < held.Length; index++)
+        {
+            held[index] = new byte[1024 * 1024];
+            for (int page = 0; page < held[index].Length; page += 4096)
+            {
+                held[index][page] = 1;
+            }
+        }
+
+        using Process self = Process.GetCurrentProcess();
+        while (self.TotalProcessorTime < processorTime)
+        {
+            self.Refresh();
+        }
+
+        self.Refresh();
+        File.WriteAllText(report, string.Create(
+            CultureInfo.InvariantCulture, $"{self.TotalProcessorTime.Ticks} {self.PeakPagedMemorySize64} {self.PeakWorkingSet64} {held.Length}"));
+        return 7;
+    }
+
+    // Starts the work given as a child of its own, waits for it, and exits with its exit code, so the work is a
+    // grandchild of the process that started the tree.
+    case "tree":
+    {
+        using Process child = Process.Start(Environment.ProcessPath!, ["work", .. args[1..]])!;
+        child.WaitForExit();
+        return child.ExitCode;
+    }
+
+    // Starts a child that runs on, writes its process ID and exits, leaving the child behind.
+    case "linger":
+    {
+        Process child = Process.Start(Environment.ProcessPath!, ["sleep", report + ".child"])!;
+        File.WriteAllText(report, child.Id.ToString(CultureInfo.InvariantCulture));
+        return 0;
+    }
+
+    case "sleep":
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
+
+    // Writes each argument after the report's path on a line of its own.
+    case "echo":
+        File.WriteAllLines(report, args[2..]);
+        return 0;
+
+    default:
+        Console.Error.WriteLine($"The probe has no mode {args[0]}.");
+        return 2;
+}

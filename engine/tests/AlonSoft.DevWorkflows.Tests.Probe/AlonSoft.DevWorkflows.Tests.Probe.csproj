@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The processes the tests start, whose work they know, so what the engine measures of them can be checked. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProbe>true</IsTestProbe>
+  </PropertyGroup>
+
+</Project>

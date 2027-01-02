@@ -1,0 +1,29 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
+
+namespace AlonSoft.DevWorkflows.Machine.Processes;
+
+/// <summary>
+/// Runs a process and accounts for its whole tree: through a job object on Windows, and through the children's
+/// resource usage on Linux and macOS.
+/// </summary>
+internal sealed class ProcessRunner : IProcessRunner
+{
+    /// <inheritdoc />
+    public Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(launch);
+
+        if (OperatingSystem.IsWindows())
+        {
+            return WindowsJobRunner.RunAsync(launch, cancellation);
+        }
+
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            return ChildrenUsageRunner.RunAsync(launch, cancellation);
+        }
+
+        throw new PlatformNotSupportedException(
+            $"The engine accounts for a run's processes on Windows, Linux and macOS, and this system is {System.Runtime.InteropServices.RuntimeInformation.OSDescription}.");
+    }
+}

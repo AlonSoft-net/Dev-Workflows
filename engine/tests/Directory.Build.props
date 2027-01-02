@@ -5,8 +5,9 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
-  <!-- A test assembly is an executable on Microsoft.Testing.Platform, and takes xUnit. -->
-  <ItemGroup Condition="'$(OutputType)' == 'Exe'">
+  <!-- A test assembly is an executable on Microsoft.Testing.Platform, and takes xUnit. A probe the tests run is an
+       executable of its own, and takes none. -->
+  <ItemGroup Condition="'$(OutputType)' == 'Exe' and '$(IsTestProbe)' != 'true'">
     <PackageReference Include="xunit.v3.mtp-v2" />
     <Using Include="Xunit" />
   </ItemGroup>

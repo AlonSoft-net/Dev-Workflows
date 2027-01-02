@@ -3,6 +3,7 @@
     <Project Path="src/AlonSoft.DevWorkflows.Contracts/AlonSoft.DevWorkflows.Contracts.csproj" />
     <Project Path="src/AlonSoft.DevWorkflows.Core/AlonSoft.DevWorkflows.Core.csproj" />
     <Project Path="src/AlonSoft.DevWorkflows.Git/AlonSoft.DevWorkflows.Git.csproj" />
+    <Project Path="src/AlonSoft.DevWorkflows.Machine/AlonSoft.DevWorkflows.Machine.csproj" />
     <Project Path="src/AlonSoft.DevWorkflows.Storage/AlonSoft.DevWorkflows.Storage.csproj" />
     <Project Path="src/AlonSoft.DevWorkflows.CommandLine/AlonSoft.DevWorkflows.CommandLine.csproj" />
     <Project Path="src/AlonSoft.DevWorkflows/AlonSoft.DevWorkflows.csproj" />
@@ -15,6 +16,8 @@
     <Project Path="tests/AlonSoft.DevWorkflows.Contracts.Tests/AlonSoft.DevWorkflows.Contracts.Tests.csproj" />
     <Project Path="tests/AlonSoft.DevWorkflows.Core.Tests/AlonSoft.DevWorkflows.Core.Tests.csproj" />
     <Project Path="tests/AlonSoft.DevWorkflows.Git.Tests/AlonSoft.DevWorkflows.Git.Tests.csproj" />
+    <Project Path="tests/AlonSoft.DevWorkflows.Tests.Probe/AlonSoft.DevWorkflows.Tests.Probe.csproj" />
+    <Project Path="tests/AlonSoft.DevWorkflows.Machine.Tests/AlonSoft.DevWorkflows.Machine.Tests.csproj" />
     <Project Path="tests/AlonSoft.DevWorkflows.Storage.Tests/AlonSoft.DevWorkflows.Storage.Tests.csproj" />
     <Project Path="tests/AlonSoft.DevWorkflows.CommandLine.Tests/AlonSoft.DevWorkflows.CommandLine.Tests.csproj" />
     <Project Path="tests/AlonSoft.DevWorkflows.Tests/AlonSoft.DevWorkflows.Tests.csproj" />
