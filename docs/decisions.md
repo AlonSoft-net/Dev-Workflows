@@ -25,6 +25,69 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The engine's language-specific work waits for the language decision, and its first MVPs go on
+
+*January 2, 2027 · Decided by the session, under the maintainer's direction · Accepted · In force*
+
+- **Decision:** while [the language is compared](#montaflows-implementation-language-is-compared-with-go-and-rust-with-lua-embedded-before-any-migration):
+  - **This waits for the decision:** step 1's increments 4 to 7, dependency management, the Native AOT distribution,
+    the YAML reader and the install with its launcher; step 3, whose configuration is read through that YAML reader;
+    MontaFlow's name in the engine's code; the documents check's allocation work and its diagram and standard checks;
+    admission's increments after its MVP; and the roadmap's questions whose answer depends on the language: the YAML
+    library, the Linux baseline, SQLite's static link, the plain runtime pack and each platform's native toolchain.
+  - **This goes on:** the documents check to its MVP, where the gate runs it in place of `Test-DocumentLink`, and
+    admission to its MVP, where `Invoke-HeavyRun`'s callers call the engine, each through its review loop; fixes to
+    what has landed; the trust model; and the comparison itself.
+- **Why:** the waiting work is written for .NET's ecosystem or tunes C# code, so another language would redo it or
+  drop it. The two MVPs lead the operational priorities, each shortens every landing once the gate uses it, and their
+  tests' scenarios state what a port would have to keep.
+- **Alternatives:**
+  - building step 1's increments beside the comparison, which invests in infrastructure the decision may make
+    unnecessary;
+  - holding every change to the C# code until the decision, which holds the documents check and admission back for as
+    long as the comparison takes.
+- **Applies to:** [The workflow engine implementation plan](proposals/workflow-engine-implementation-plan.md)
+
+## MontaFlow's implementation language is compared with Go and Rust, with Lua embedded, before any migration
+
+*January 2, 2027 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** the engine's implementation language is open for reconsideration. C# with Native AOT, the approved
+  implementation, is the baseline. Go and Rust are compared with it, each with Lua embedded as the preferred language
+  for a project's programmable extensions, R12 of the maintainer's proposal.
+  - **The comparison is bounded,** in small independent increments that reuse the measurements, fixtures and probes
+    already made. It builds only the representative parts that show a meaningful difference between the candidates,
+    never MontaFlow three times. Its phases are technical feasibility; a representative implementation measured on
+    equivalent workloads, one combined executable among them; development and maintenance; and the decision.
+  - **Each candidate is judged** by how well it serves MontaFlow's responsibilities through the product's life, by its
+    own strengths and conventions. Familiarity with C# counts, and never decides apart from the product's
+    requirements. The existing implementation sets no constraint on the choice, and a marginal performance gain with
+    no meaningful effect on development is no reason to change.
+  - **The architecture stays independent of the language:** R1 to R11, the configuration's semantics, the operations'
+    contracts, the hooks, the policies, admission, the verification guarantees, result reuse, the records, trust, the
+    distribution's integrity, the visualization and the front ends hold whichever language is chosen. Another
+    language doesn't reproduce the current stack's complexity where its own ecosystem doesn't need it.
+  - **Lua is optional for a project,** and a project that uses the built-in operations and the declarative
+    configuration needs no scripting. R12's requirements are reviewed with the comparison before the design takes
+    them.
+  - **Nothing is authorized yet:** no language migration, no rewrite, no permanent adoption of a scripting runtime and
+    no new production dependency. The findings come back with a recommendation first: the language, the Lua runtime,
+    the SQLite and YAML implementations, the distribution model, the dependency management, the consequences for R1
+    to R12, the plan's changes, the cost of changing now, the benefits, and what stays uncertain, with measurements
+    told apart from judgments and assumptions.
+  - **Meanwhile,** no substantial investment goes into implementation-specific infrastructure the decision may make
+    unnecessary, and useful development doesn't wait on results it doesn't need. The .NET-specific dependency
+    management holds while .NET is the implementation. No competing architectural proposal or parallel production
+    implementation is kept.
+- **Why:** MontaFlow is effectively a new product, with a new architecture and no compatibility to keep, so its
+  language costs least to change now, and its responsibilities, scripting among them, should decide it.
+- **Alternatives:**
+  - implementing MontaFlow in each language to compare them;
+  - changing the language for a marginal performance gain.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md),
+  [the configuration and workflows design](proposals/configuration-and-workflows-design.md) and
+  [their implementation plan](proposals/workflow-engine-implementation-plan.md)
+
 ## The dependency design, the configuration design and the MontaFlow identity are approved, with amendments
 
 *January 2, 2027 · Decided by the maintainer, on the session's proposals · Accepted · In force*
@@ -6836,6 +6899,8 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The engine's language-specific work waits for the language decision, and its first MVPs go on](#the-engines-language-specific-work-waits-for-the-language-decision-and-its-first-mvps-go-on)
+- [MontaFlow's implementation language is compared with Go and Rust, with Lua embedded, before any migration](#montaflows-implementation-language-is-compared-with-go-and-rust-with-lua-embedded-before-any-migration)
 - [The dependency design, the configuration design and the MontaFlow identity are approved, with amendments](#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
 - [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
 - [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)

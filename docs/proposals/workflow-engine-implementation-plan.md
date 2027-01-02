@@ -29,11 +29,12 @@ the cycle the tooling has by then, and each changes the records its change makes
   step 1 distributes a binary for a project to install. Step 13 goes on beside every step.
 - **No step waits on another's investigation** where it doesn't need its result, and neither the trust model nor the
   product's identity holds back independent work.
-- **The product's identity, MontaFlow,** moves into the engine in one change of its own, once the documents check's
-  and admission's first increments have landed: the assemblies under `AlonSoft.MontaFlow`, the command `montaflow`,
-  the configuration `montaflow.yaml`, and the machine's home and environment variables. The repository takes the name
-  MontaFlow once the release no longer depends on the `1.0.0` release tooling, which names it, on the maintainer's
-  word for the repository's setting. The naming's formal clearance comes before any public distribution.
+- **The product's identity, MontaFlow,** moves into the engine in one change of its own, once the language is decided
+  and the documents check's and admission's first increments have landed: the assemblies under `AlonSoft.MontaFlow`, the
+  command `montaflow`, the configuration `montaflow.yaml`, and the machine's home and environment variables. The
+  repository takes the name MontaFlow once the release no longer depends on the `1.0.0` release tooling, which names it,
+  on the maintainer's word for the repository's setting. The naming's formal clearance comes before any public
+  distribution.
 - **Each step replaces its area outright:** the `1.x` PowerShell it replaces is deleted in the step, with its tests
   and its instructions' text, once the replacement gives the coverage required. What MontaFlow's own landing and
   release need goes once a pinned release carries its replacement, as
@@ -289,6 +290,11 @@ This step goes on beside the others.
 
 ## Open issues
 
+- **The implementation language is compared** with Go and Rust, with Lua, as
+  [the decision](../decisions.md#montaflows-implementation-language-is-compared-with-go-and-rust-with-lua-embedded-before-any-migration) sets out.
+  [What waits for it](../decisions.md#the-engines-language-specific-work-waits-for-the-language-decision-and-its-first-mvps-go-on):
+  step 1's increments 4 to 7, step 3, MontaFlow's name in the engine's code, and the increments after steps 2's and
+  4's MVPs.
 - **A Native AOT publish restores for one platform,** which the engine's lock files don't record, so a locked restore
   refuses it. The release's binaries wait for increment 4, which gives each platform its lock file.
 - **The release's package step attaches nothing to an alpha,** and the `1.0.0` release command holds an alpha to no
