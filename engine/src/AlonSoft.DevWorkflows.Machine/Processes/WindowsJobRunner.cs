@@ -1,3 +1,4 @@
+using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -10,14 +11,24 @@ using Microsoft.Win32.SafeHandles;
 namespace AlonSoft.DevWorkflows.Machine.Processes;
 
 /// <summary>
-/// Runs a process on Windows in a job object of its own. The process starts suspended and joins the job before it runs,
-/// so every process it starts is in the job, and the job ends them all once it's closed, however the engine ends.
+/// Runs a process on Windows in a job object of its own. The process is created in the job, so every process it starts
+/// is in the job from its first instruction, and the job ends them all once it's closed, however the engine ends.
 /// </summary>
+/// <remarks>
+/// A program is found on the <c>PATH</c> alone, and started by its full path. A batch file runs through <c>cmd.exe</c>,
+/// which reads <c>&amp;</c>, <c>|</c>, <c>%</c> and their kind in an argument as its own syntax, so an argument that holds
+/// one is refused rather than passed.
+/// </remarks>
 [SupportedOSPlatform("windows")]
 internal static class WindowsJobRunner
 {
+    // The characters cmd.exe reads as its own syntax in a batch file's command line, even within quotes.
+    private static readonly char[] BatchSyntax = ['&', '|', '<', '>', '^', '%', '!', '"', '(', ')', '\r', '\n'];
+
     public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
     {
+        (string application, string commandLine) = ReadCommandLine(launch);
+
         nint job = Kernel32.CreateJobObject(0, 0);
         if (job == 0)
         {
@@ -35,19 +46,8 @@ internal static class WindowsJobRunner
                 throw Failure("The run's job object couldn't be set to end its processes once it's closed", launch);
             }
 
-            process = Start(launch);
-            if (!Kernel32.AssignProcessToJobObject(job, process.Process))
-            {
-                _ = Kernel32.TerminateJobObject(job, 1);
-                throw Failure("The run's process couldn't join its job object", launch);
-            }
-
             long started = Stopwatch.GetTimestamp();
-            if (Kernel32.ResumeThread(process.Thread) == uint.MaxValue)
-            {
-                throw Failure("The run's process couldn't be resumed", launch);
-            }
-
+            process = StartInJob(job, application, commandLine, launch);
             await WaitForExitAsync(process.Process, cancellation).ConfigureAwait(false);
             TimeSpan wallTime = Stopwatch.GetElapsedTime(started);
 
@@ -90,25 +90,122 @@ internal static class WindowsJobRunner
         }
     }
 
-    // Starts the command line's process suspended, with the engine's standard handles and environment, as .NET's own
-    // Process.Start does where it redirects nothing.
-    private static unsafe Kernel32.ProcessInformation Start(ProcessLaunch launch)
+    // The program to start and its command line: the program itself, or cmd.exe for a batch file.
+    private static (string Application, string CommandLine) ReadCommandLine(ProcessLaunch launch)
     {
-        string commandLine = WindowsCommandLine.Join(launch.FileName, launch.Arguments);
-        char[] buffer = new char[commandLine.Length + 1];
-        commandLine.CopyTo(buffer);
-        Kernel32.StartupInfo startup = new() { Size = Marshal.SizeOf<Kernel32.StartupInfo>() };
+        string program = ProgramResolver.Resolve(launch.FileName);
+        string extension = Path.GetExtension(program);
 
-        fixed (char* writable = buffer)
+        if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".com", StringComparison.OrdinalIgnoreCase))
         {
-            if (!Kernel32.CreateProcess(
-                null, writable, 0, 0, inheritHandles: true, Kernel32.CreateSuspended, 0, null, ref startup, out Kernel32.ProcessInformation process))
+            return (program, WindowsCommandLine.Join(program, launch.Arguments));
+        }
+
+        if (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))
+        {
+            if (program.IndexOfAny(['%', '"']) >= 0)
             {
-                throw Failure($"The run's process couldn't start from the command line {commandLine}", launch);
+                throw new InvalidOperationException(
+                    $"The run's program, {program}, is a batch file, which cmd.exe runs, and its path holds a character cmd.exe reads as its own syntax, so it isn't run.");
             }
 
-            return process;
+            string? unsafeArgument = launch.Arguments.FirstOrDefault(argument => argument.IndexOfAny(BatchSyntax) >= 0);
+            if (unsafeArgument is not null)
+            {
+                throw new InvalidOperationException(
+                    $"The run's program, {program}, is a batch file, which cmd.exe runs, and its argument '{unsafeArgument}' holds " +
+                    "a character cmd.exe reads as its own syntax, so it isn't run.");
+            }
+
+            string shell = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            StringBuilder line = new($"\"{shell}\" /d /v:off /s /c \"\"{program}\"");
+            foreach (string argument in launch.Arguments)
+            {
+                line.Append(' ');
+                line.Append(argument.Length == 0 || argument.AsSpan().IndexOfAny(" \t,;=") >= 0 ? $"\"{argument}\"" : argument);
+            }
+
+            return (shell, line.Append('"').ToString());
         }
+
+        throw new InvalidOperationException(
+            $"The run's program, {program}, is neither a program nor a batch file, so Windows can't start it as a process.");
+    }
+
+    // Creates the process in the job, through the process's attribute list, with the engine's standard handles and its
+    // environment with the launch's variables set, as .NET's own Process.Start does where it redirects nothing.
+    private static unsafe Kernel32.ProcessInformation StartInJob(nint job, string application, string commandLine, ProcessLaunch launch)
+    {
+        nint size = 0;
+        _ = Kernel32.InitializeProcThreadAttributeList(0, 1, 0, ref size);
+        nint attributes = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (!Kernel32.InitializeProcThreadAttributeList(attributes, 1, 0, ref size))
+            {
+                throw Failure("The run's process attributes couldn't be made", launch);
+            }
+
+            try
+            {
+                nint jobs = job;
+                if (!Kernel32.UpdateProcThreadAttribute(attributes, 0, Kernel32.ProcThreadAttributeJobList, &jobs, sizeof(nint), 0, 0))
+                {
+                    throw Failure("The run's process couldn't be given its job object", launch);
+                }
+
+                char[] line = new char[commandLine.Length + 1];
+                commandLine.CopyTo(line);
+                char[] environment = ReadEnvironmentBlock(launch.Environment);
+                Kernel32.StartupInfoEx startup = new() { AttributeList = attributes };
+                startup.StartupInfo.Size = Marshal.SizeOf<Kernel32.StartupInfoEx>();
+
+                fixed (char* writable = line)
+                fixed (char* block = environment)
+                {
+                    if (!Kernel32.CreateProcess(
+                        application, writable, 0, 0, inheritHandles: true,
+                        Kernel32.ExtendedStartupInfoPresent | Kernel32.CreateUnicodeEnvironment, block, null, ref startup,
+                        out Kernel32.ProcessInformation process))
+                    {
+                        throw Failure($"The run's process couldn't start from the command line {commandLine}", launch);
+                    }
+
+                    return process;
+                }
+            }
+            finally
+            {
+                Kernel32.DeleteProcThreadAttributeList(attributes);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(attributes);
+        }
+    }
+
+    // The engine's environment with the variables given set, as Windows' sorted block of name=value strings.
+    private static char[] ReadEnvironmentBlock(IReadOnlyDictionary<string, string> set)
+    {
+        SortedDictionary<string, string> variables = new(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            variables[(string)entry.Key] = (string?)entry.Value ?? "";
+        }
+
+        foreach ((string name, string value) in set)
+        {
+            variables[name] = value;
+        }
+
+        StringBuilder block = new();
+        foreach ((string name, string value) in variables)
+        {
+            block.Append(name).Append('=').Append(value).Append('\0');
+        }
+
+        return [.. block.Append('\0').ToString()];
     }
 
     private static async Task WaitForExitAsync(nint process, CancellationToken cancellation)
@@ -127,8 +224,12 @@ internal static class WindowsJobRunner
         }
     }
 
-    private static InvalidOperationException Failure(string what, ProcessLaunch launch) =>
-        new($"{what}, running {launch.FileName}: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+    // The failure, with the error the call that failed left, read before any other call can replace it.
+    private static InvalidOperationException Failure(string what, ProcessLaunch launch)
+    {
+        int error = Marshal.GetLastPInvokeError();
+        return new InvalidOperationException($"{what}, running {launch.FileName}: {new Win32Exception(error).Message}");
+    }
 
     // The process's handle as a wait handle, which the process's own handle still owns.
     private sealed class ProcessWaitHandle : WaitHandle

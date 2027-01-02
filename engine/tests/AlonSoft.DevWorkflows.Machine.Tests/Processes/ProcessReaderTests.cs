@@ -5,7 +5,6 @@ using AlonSoft.DevWorkflows.Tests.Support;
 
 namespace AlonSoft.DevWorkflows.Machine.Tests.Processes;
 
-[Collection(nameof(ProcessRunnerTests))]
 public sealed class ProcessReaderTests : IDisposable
 {
     private readonly TestFolder folder = new();
@@ -41,5 +40,19 @@ public sealed class ProcessReaderTests : IDisposable
         // Its ID no longer names a running process, whatever start time it's given.
         Assert.False(reader.IsRunning(new ProcessIdentity(probe.Id, 0)));
         Assert.False(reader.IsRunning(new ProcessIdentity(probe.Id, reader.ReadCurrent().StartTime)));
+    }
+
+    // 259 is the code Windows reads for a process still running, where its exit code alone is asked for.
+    [Fact]
+    public async Task AProcessThatExitedWithTheCodeOfAProcessStillRunningRunsNoMore()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows reads an exit code, 259, as a process still running.");
+        ProcessReader reader = new();
+        using Process probe = Process.Start(TestProbe.Program, ["exit", folder.Combine("exit.txt"), "259"]);
+        ProcessIdentity identity = new(probe.Id, probe.StartTime.ToUniversalTime().Ticks);
+        await probe.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(259, probe.ExitCode);
+        Assert.False(reader.IsRunning(identity));
     }
 }

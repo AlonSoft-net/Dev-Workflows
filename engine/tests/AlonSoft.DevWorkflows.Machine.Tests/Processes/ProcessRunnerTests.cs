@@ -6,9 +6,6 @@ using AlonSoft.DevWorkflows.Tests.Support;
 
 namespace AlonSoft.DevWorkflows.Machine.Tests.Processes;
 
-// The children's usage a run reads on Linux and macOS is the test process's, so no other test here runs a process beside
-// these, which run one at a time.
-[Collection(nameof(ProcessRunnerTests))]
 public sealed class ProcessRunnerTests : IDisposable
 {
     private const long Megabyte = 1024 * 1024;
@@ -39,41 +36,85 @@ public sealed class ProcessRunnerTests : IDisposable
     [Fact]
     public async Task AProcessTheRunLeavesBehindEndsWithIt()
     {
-        // Only a job object holds the processes a run leaves behind: on Linux and macOS they outlive it.
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "A run ends the processes it leaves behind through a job object, on Windows alone.");
         string report = folder.Combine("linger.txt");
 
         ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
             new ProcessLaunch(TestProbe.Program, ["linger", report]), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, run.ExitCode);
-        Process left;
-        try
+        long[] child = ReadNumbers(report);
+        await AssertEndedAsync(new ProcessIdentity((int)child[0], child[1]));
+    }
+
+    [Fact]
+    public async Task ACancelledRunEndsItsWholeTree()
+    {
+        string report = folder.Combine("hang.txt");
+        using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        Task<ProcessRunSnapshot> running = new ProcessRunner().RunAsync(new ProcessLaunch(TestProbe.Program, ["hang", report]), cancellation.Token);
+        while (!File.Exists(report))
         {
-            left = Process.GetProcessById(int.Parse(File.ReadAllText(report), CultureInfo.InvariantCulture));
-        }
-        catch (ArgumentException)
-        {
-            // It ended with the run.
-            return;
+            Assert.False(running.IsCompleted, "The run ended before its tree started.");
+            await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
         }
 
-        using (left)
-        {
-            try
-            {
-                using CancellationTokenSource ended = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-                ended.CancelAfter(TimeSpan.FromSeconds(10));
-                await left.WaitForExitAsync(ended.Token);
-            }
-            finally
-            {
-                if (!left.HasExited)
-                {
-                    left.Kill();
-                }
-            }
-        }
+        await cancellation.CancelAsync();
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+
+        long[] tree = ReadNumbers(report);
+        await AssertEndedAsync(new ProcessIdentity((int)tree[0], tree[1]));
+        await AssertEndedAsync(new ProcessIdentity((int)tree[2], tree[3]));
+    }
+
+    [Fact]
+    public async Task TheLaunchsVariablesReachTheProcessBesideTheEnginesOwn()
+    {
+        string report = folder.Combine("env.txt");
+        string path = folder.Combine("path.txt");
+        Dictionary<string, string> variables = new() { ["DEV_WORKFLOWS_EXAMPLE"] = "example value" };
+
+        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+            new ProcessLaunch(TestProbe.Program, ["env", report, "DEV_WORKFLOWS_EXAMPLE"]) { Environment = variables },
+            TestContext.Current.CancellationToken);
+        _ = await new ProcessRunner().RunAsync(new ProcessLaunch(TestProbe.Program, ["env", path, "PATH"]), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal("example value", File.ReadAllText(report));
+        Assert.Equal(Environment.GetEnvironmentVariable("PATH"), File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task ABatchFileRunsWithEachArgumentAsItWas()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Batch files run on Windows alone.");
+        string batch = folder.Combine("example.cmd");
+        string report = folder.Combine("batch.txt");
+        File.WriteAllText(batch, "@echo off\r\n(echo %~1)>\"%~2\"\r\nexit /b 4\r\n");
+
+        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+            new ProcessLaunch(batch, ["with space", report]), TestContext.Current.CancellationToken);
+
+        Assert.Equal(4, run.ExitCode);
+        Assert.Equal("with space", File.ReadAllText(report).TrimEnd());
+    }
+
+    [Theory]
+    [InlineData("example&echo injected>injected.txt")]
+    [InlineData("%PATH%")]
+    [InlineData("example\"&\"echo")]
+    public async Task ABatchFileArgumentThatCmdWouldReadAsItsOwnSyntaxIsRefusedAndNothingRuns(string argument)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Batch files run on Windows alone.");
+        string batch = folder.Combine("example.cmd");
+        string report = folder.Combine("batch.txt");
+        File.WriteAllText(batch, "@echo off\r\n(echo ran)>\"" + report + "\"\r\n");
+
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => new ProcessRunner().RunAsync(new ProcessLaunch(batch, [argument]), TestContext.Current.CancellationToken));
+
+        Assert.Contains("a character cmd.exe reads as its own syntax", refusal.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(report), "The batch file ran.");
     }
 
     [Fact]
@@ -88,6 +129,54 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.Equal(0, run.ExitCode);
         Assert.Equal(arguments, File.ReadAllLines(report));
     }
+
+    // Ends the process where it still runs after a while, so the test leaves nothing behind, and fails then. A process
+    // whose ID now names another, started since, ended.
+    private static async Task AssertEndedAsync(ProcessIdentity expected)
+    {
+        Process found;
+        try
+        {
+            found = Process.GetProcessById(expected.ProcessId);
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        using (found)
+        {
+            bool same;
+            try
+            {
+                same = found.StartTime.ToUniversalTime().Ticks == expected.StartTime;
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+
+            if (!same)
+            {
+                return;
+            }
+
+            using CancellationTokenSource ended = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            ended.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                await found.WaitForExitAsync(ended.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                found.Kill();
+                Assert.Fail($"The run's process {expected} still ran 10 s after the run ended.");
+            }
+        }
+    }
+
+    private static long[] ReadNumbers(string report) =>
+        [.. File.ReadAllText(report).Split(' ').Select(value => long.Parse(value, CultureInfo.InvariantCulture))];
 
     [Fact]
     public async Task AProgramThatCannotStartIsNamed()

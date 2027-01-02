@@ -7,6 +7,11 @@ public interface IProcessRunner
     /// Runs the command line given until its process ends, and ends every process of its tree still running then, as an
     /// execution's resources end with it.
     /// </summary>
+    /// <remarks>
+    /// On Windows a job object ends the tree however the engine ends. On Linux and macOS the tree is the process group
+    /// the run starts in: a process that leaves the group, as a daemon does, outlives the run, and so does the group
+    /// where the engine is killed before it ends it.
+    /// </remarks>
     /// <param name="launch">The command line.</param>
     /// <param name="cancellation">Ends the process tree and the wait.</param>
     /// <returns>The run, with what its tree took.</returns>

@@ -1,0 +1,71 @@
+namespace AlonSoft.DevWorkflows.Machine.Processes;
+
+/// <summary>
+/// Finds the program a run starts: a name with no folder on the <c>PATH</c> alone, never in the current folder or the
+/// engine's, each of the <c>PATH</c>'s folders that isn't a full path left out, and on Windows with each extension
+/// <c>PATHEXT</c> gives where the name has none of them.
+/// </summary>
+internal static class ProgramResolver
+{
+    /// <summary>Finds the program the name given names, from the machine's <c>PATH</c> and <c>PATHEXT</c>.</summary>
+    /// <exception cref="InvalidOperationException">No program is found, as the exception names.</exception>
+    public static string Resolve(string fileName) =>
+        Resolve(fileName, Environment.GetEnvironmentVariable("PATH"), Environment.GetEnvironmentVariable("PATHEXT"), OperatingSystem.IsWindows());
+
+    /// <summary>Finds the program the name given names, from the <c>PATH</c> and <c>PATHEXT</c> given.</summary>
+    /// <exception cref="InvalidOperationException">No program is found, as the exception names.</exception>
+    public static string Resolve(string fileName, string? path, string? pathExtensions, bool windows)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fileName);
+        string[] extensions = windows
+            ? [.. (string.IsNullOrEmpty(pathExtensions) ? ".COM;.EXE;.BAT;.CMD" : pathExtensions)
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
+            : [];
+
+        if (fileName.Contains('/', StringComparison.Ordinal) || (windows && (fileName.Contains('\\', StringComparison.Ordinal) || fileName.Contains(':', StringComparison.Ordinal))))
+        {
+            string given = Path.GetFullPath(fileName);
+            return FindIn(given, extensions, windows)
+                ?? throw new InvalidOperationException($"The run's program, {fileName}, isn't at {given}.");
+        }
+
+        char separator = windows ? ';' : ':';
+        foreach (string folder in (path ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Path.IsPathFullyQualified(folder))
+            {
+                continue;
+            }
+
+            string? found = FindIn(Path.Combine(folder, fileName), extensions, windows);
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"The run's program, {fileName}, is on none of the PATH's full folders{(windows ? $", with the extensions {string.Join(", ", extensions)}" : "")}.");
+    }
+
+    // The program at the path given, or at it with one of the extensions where it has none of them.
+    private static string? FindIn(string candidate, string[] extensions, bool windows)
+    {
+        if (!windows)
+        {
+            return File.Exists(candidate) && IsExecutable(candidate) ? candidate : null;
+        }
+
+        string extension = Path.GetExtension(candidate);
+        if (extension.Length > 0 && extensions.Contains(extension, StringComparer.OrdinalIgnoreCase) && File.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        return extensions.Select(each => candidate + each).FirstOrDefault(File.Exists);
+    }
+
+    private static bool IsExecutable(string file) =>
+        OperatingSystem.IsWindows()
+        || (File.GetUnixFileMode(file) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+}

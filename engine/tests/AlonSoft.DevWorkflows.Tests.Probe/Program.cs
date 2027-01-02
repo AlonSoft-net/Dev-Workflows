@@ -42,11 +42,31 @@ switch (args[0])
         return child.ExitCode;
     }
 
-    // Starts a child that runs on, writes its process ID and exits, leaving the child behind.
+    // Starts a child that runs on, writes its process ID and its start time's ticks, in UTC, and exits, leaving the
+    // child behind.
     case "linger":
     {
         Process child = Process.Start(Environment.ProcessPath!, ["sleep", report + ".child"])!;
-        File.WriteAllText(report, child.Id.ToString(CultureInfo.InvariantCulture));
+        File.WriteAllText(report, string.Create(
+            CultureInfo.InvariantCulture, $"{child.Id} {child.StartTime.ToUniversalTime().Ticks}"));
+        return 0;
+    }
+
+    // Writes the value of the environment variable given, or nothing where it isn't set.
+    case "env":
+        File.WriteAllText(report, Environment.GetEnvironmentVariable(args[2]) ?? "");
+        return 0;
+
+    // Starts a child that runs on, writes its own process ID and start time and the child's, and runs on itself.
+    case "hang":
+    {
+        Process child = Process.Start(Environment.ProcessPath!, ["sleep", report + ".child"])!;
+        using Process self = Process.GetCurrentProcess();
+        File.WriteAllText(report + ".part", string.Create(
+            CultureInfo.InvariantCulture,
+            $"{self.Id} {self.StartTime.ToUniversalTime().Ticks} {child.Id} {child.StartTime.ToUniversalTime().Ticks}"));
+        File.Move(report + ".part", report);
+        Thread.Sleep(Timeout.Infinite);
         return 0;
     }
 
@@ -57,6 +77,10 @@ switch (args[0])
     // Admits a run against the machine store given, for the project and operation given.
     case "admit":
         return await AlonSoft.DevWorkflows.Tests.Probe.Admission.RunAsync(args[1], new AlonSoft.DevWorkflows.Core.Features.Admission.OperationKey(args[2], args[3], ""));
+
+    // Exits with the exit code given.
+    case "exit":
+        return int.Parse(args[2], CultureInfo.InvariantCulture);
 
     // Writes each argument after the report's path on a line of its own.
     case "echo":

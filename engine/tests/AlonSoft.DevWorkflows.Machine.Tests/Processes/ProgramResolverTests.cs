@@ -1,0 +1,86 @@
+using AlonSoft.DevWorkflows.Machine.Processes;
+using AlonSoft.DevWorkflows.Tests.Support;
+
+namespace AlonSoft.DevWorkflows.Machine.Tests.Processes;
+
+public sealed class ProgramResolverTests : IDisposable
+{
+    private static readonly bool Windows = OperatingSystem.IsWindows();
+    private static readonly char PathSeparator = Windows ? ';' : ':';
+
+    // Windows' file names ignore case, and a name found with an extension PATHEXT gives takes that extension's case.
+    private static readonly StringComparer FileNames = Windows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private readonly TestFolder folder = new();
+
+    public void Dispose() => folder.Dispose();
+
+    [Fact]
+    public void ABareNameIsFoundOnThePathAloneNeverInTheCurrentFolder()
+    {
+        string name = $"example-{Guid.NewGuid():N}";
+        string planted = Path.Combine(Environment.CurrentDirectory, name + (Windows ? ".exe" : ""));
+        string onPath = Directory.CreateDirectory(folder.Combine("bin")).FullName;
+        string path = string.Join(PathSeparator, ".", onPath);
+
+        try
+        {
+            WriteProgram(planted);
+
+            InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => ProgramResolver.Resolve(name, path, null, Windows));
+            Assert.StartsWith($"The run's program, {name}, is on none of the PATH's full folders", refusal.Message, StringComparison.Ordinal);
+
+            string expected = Path.Combine(onPath, name + (Windows ? ".exe" : ""));
+            WriteProgram(expected);
+            Assert.Equal(expected, ProgramResolver.Resolve(name, path, null, Windows), FileNames);
+        }
+        finally
+        {
+            File.Delete(planted);
+        }
+    }
+
+    [Fact]
+    public void ANameWithAFolderIsTakenAsItsPath()
+    {
+        string program = folder.Combine(Windows ? "example.exe" : "example");
+        WriteProgram(program);
+
+        Assert.Equal(program, ProgramResolver.Resolve(program, "", null, Windows));
+        Assert.Throws<InvalidOperationException>(() => ProgramResolver.Resolve(folder.Combine("missing"), "", null, Windows));
+    }
+
+    [Fact]
+    public void EachPathExtensionIsTriedInItsOrderWhereTheNameHasNone()
+    {
+        Assert.SkipUnless(Windows, "PATHEXT is Windows' alone.");
+        WriteProgram(folder.Combine("example.cmd"));
+        WriteProgram(folder.Combine("example.exe"));
+
+        Assert.Equal(folder.Combine("example.exe"), ProgramResolver.Resolve("example", folder.Path, ".EXE;.CMD", Windows), FileNames);
+        Assert.Equal(folder.Combine("example.cmd"), ProgramResolver.Resolve("example", folder.Path, ".CMD;.EXE", Windows), FileNames);
+        Assert.Equal(folder.Combine("example.cmd"), ProgramResolver.Resolve("example.cmd", folder.Path, ".EXE;.CMD", Windows), FileNames);
+        Assert.Equal(folder.Combine("example.cmd"), ProgramResolver.Resolve("example", folder.Path, ".CMD", Windows), FileNames);
+    }
+
+    [Fact]
+    public void AFileNoOneMayRunIsNoProgram()
+    {
+        Assert.SkipWhen(Windows, "Windows has no execute bit.");
+        string first = Directory.CreateDirectory(folder.Combine("first")).FullName;
+        string second = Directory.CreateDirectory(folder.Combine("second")).FullName;
+        File.WriteAllText(Path.Combine(first, "example"), "");
+        WriteProgram(Path.Combine(second, "example"));
+
+        Assert.Equal(Path.Combine(second, "example"), ProgramResolver.Resolve("example", string.Join(PathSeparator, first, second), null, Windows));
+    }
+
+    private static void WriteProgram(string path)
+    {
+        File.WriteAllText(path, "");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+}

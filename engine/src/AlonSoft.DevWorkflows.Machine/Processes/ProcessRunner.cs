@@ -4,7 +4,7 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 
 /// <summary>
 /// Runs a process and accounts for its whole tree: through a job object on Windows, and through the children's
-/// resource usage on Linux and macOS.
+/// resource usage of a process group of its own on Linux and macOS.
 /// </summary>
 internal sealed class ProcessRunner : IProcessRunner
 {
@@ -20,7 +20,7 @@ internal sealed class ProcessRunner : IProcessRunner
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            return ChildrenUsageRunner.RunAsync(launch, cancellation);
+            return ProcessGroupRunner.RunAsync(launch, cancellation);
         }
 
         throw new PlatformNotSupportedException(
