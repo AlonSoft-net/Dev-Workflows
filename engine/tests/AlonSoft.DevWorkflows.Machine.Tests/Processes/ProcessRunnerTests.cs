@@ -114,8 +114,8 @@ public sealed class ProcessRunnerTests : IDisposable
 
     // A run in a terminal's foreground job reads the terminal as the job does, whether it reads it on its standard input
     // or, with its standard input elsewhere, as /dev/tty. script gives the run a terminal whose foreground the engine
-    // holds, and passes what it reads to it: util-linux's on Linux, and BSD's on macOS. The line is sent once the run
-    // says it's reading, since what reaches the terminal before may not reach the run.
+    // holds, and passes it the line a shell pipes to it once the run says it's reading: util-linux's on Linux, and BSD's
+    // on macOS, which loses what .NET's redirected standard input gives it.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -129,11 +129,12 @@ public sealed class ProcessRunnerTests : IDisposable
         string reading = inputElsewhere ? "read line < /dev/tty" : "read line";
         string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c ': > \"$2\"; {reading}; echo \"$line\" > \"$1\"' sh '{read}' '{ready}'"
             + (inputElsewhere ? " < /dev/null" : "");
-        ProcessStartInfo start = OperatingSystem.IsMacOS()
-            ? new("/usr/bin/script", ["-q", "/dev/null", "/bin/sh", "-c", command])
-            : new("/usr/bin/script", ["-qec", command, "/dev/null"]);
-        start.RedirectStandardInput = true;
-        start.RedirectStandardOutput = true;
+        string scripted = OperatingSystem.IsMacOS() ? "/usr/bin/script -q /dev/null /bin/sh -c \"$1\"" : "/usr/bin/script -qec \"$1\" /dev/null";
+        ProcessStartInfo start = new(
+            "/bin/sh", ["-c", $"{{ while [ ! -f \"$2\" ]; do sleep 0.05; done; echo 'example line'; }} | {scripted}", "sh", command, ready])
+        {
+            RedirectStandardOutput = true,
+        };
         using Process terminal = Process.Start(start)!;
         Task<string> output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
 
@@ -141,13 +142,6 @@ public sealed class ProcessRunnerTests : IDisposable
         bounded.CancelAfter(TimeSpan.FromSeconds(30));
         try
         {
-            while (!File.Exists(ready) && !terminal.HasExited)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(20), bounded.Token);
-            }
-
-            await terminal.StandardInput.WriteLineAsync("example line");
-            terminal.StandardInput.Close();
             await terminal.WaitForExitAsync(bounded.Token);
         }
         catch (OperationCanceledException)
