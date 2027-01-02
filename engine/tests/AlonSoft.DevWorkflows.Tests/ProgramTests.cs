@@ -126,27 +126,15 @@ public sealed class ProgramTests
         {
             using GitTestRepository repository = GitTestRepository.Create();
             repository.Write("README.md", $"# Sample\n\n[line](t/{name}.txt#L99) [anchor](t/{name}.md#outside)\n");
-            string self = Path.Combine(repository.Folder, "s");
-            string above = Path.Combine(repository.Folder, "t");
-            File.CreateSymbolicLink(self, ".");
-            File.CreateSymbolicLink(above, "s/..");
+            File.CreateSymbolicLink(Path.Combine(repository.Folder, "s"), ".");
+            File.CreateSymbolicLink(Path.Combine(repository.Folder, "t"), "s/..");
+            repository.Commit("documents");
 
-            try
-            {
-                repository.Commit("documents");
+            (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
 
-                (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
-
-                Assert.Equal(
-                    (1, $"README.md:3 links to t/{name}.txt#L99, and t/{name}.txt doesn't exist\nREADME.md:3 links to t/{name}.md#outside, and t/{name}.md doesn't exist\n1 documents, 2 links, 2 problems\n", ""),
-                    (exitCode, output, error));
-            }
-            finally
-            {
-                // The links lead around a loop, which the repository's removal would follow.
-                File.Delete(self);
-                File.Delete(above);
-            }
+            Assert.Equal(
+                (1, $"README.md:3 links to t/{name}.txt#L99, and t/{name}.txt doesn't exist\nREADME.md:3 links to t/{name}.md#outside, and t/{name}.md doesn't exist\n1 documents, 2 links, 2 problems\n", ""),
+                (exitCode, output, error));
         }
         finally
         {

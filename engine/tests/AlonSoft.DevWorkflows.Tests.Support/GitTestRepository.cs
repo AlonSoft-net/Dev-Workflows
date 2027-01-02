@@ -103,7 +103,10 @@ public sealed class GitTestRepository : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        foreach (string file in Directory.EnumerateFiles(Folder, "*", SearchOption.AllDirectories))
+        // A link is removed as itself, and never followed, since links can lead around a loop.
+        EnumerationOptions withinFolders = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+
+        foreach (string file in Directory.EnumerateFiles(Folder, "*", withinFolders))
         {
             File.SetAttributes(file, FileAttributes.Normal);
         }
