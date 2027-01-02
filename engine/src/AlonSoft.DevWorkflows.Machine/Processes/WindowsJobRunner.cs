@@ -26,7 +26,8 @@ internal static class WindowsJobRunner
     // The characters cmd.exe reads as its own syntax in a batch file's command line, even within quotes.
     private static readonly char[] BatchSyntax = ['&', '|', '<', '>', '^', '%', '!', '"', '(', ')', '\r', '\n'];
 
-    public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, ProcessUsageWatch? watch, CancellationToken cancellation)
+    public static async Task<ProcessRunSnapshot> RunAsync(
+        ProcessLaunch launch, ProcessUsageWatch? watch, ForegroundRunSignals foreground, CancellationToken cancellation)
     {
         (_, string application, string commandLine) = ReadCommandLine(launch);
 
@@ -54,7 +55,12 @@ internal static class WindowsJobRunner
                 Task watched = ProcessTreeUsageWatcher.WatchAsync(watch, () => ReadUsage(job), started, watching.Token);
                 try
                 {
-                    await WaitForExitAsync(process.Process, cancellation).ConfigureAwait(false);
+                    // The run's processes share the engine's console, which gives them its interrupt itself, so the engine
+                    // waits for them on the first request it receives, and ends the job on a later one.
+                    using (foreground.Route(_ => { }, () => _ = Kernel32.TerminateJobObject(job, Kernel32.ControlCExit)))
+                    {
+                        await WaitForExitAsync(process.Process, cancellation).ConfigureAwait(false);
+                    }
                 }
                 finally
                 {

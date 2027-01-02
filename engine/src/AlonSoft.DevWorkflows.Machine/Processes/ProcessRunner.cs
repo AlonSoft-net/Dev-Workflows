@@ -5,9 +5,11 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 
 /// <summary>
 /// Runs a process and accounts for its whole tree: through a job object on Windows, and through the children's
-/// resource usage of a process group of its own on Linux and macOS.
+/// resource usage of a process group of its own on Linux and macOS. The signals the engine routes to a run while it runs
+/// reach its processes.
 /// </summary>
-internal sealed class ProcessRunner : IProcessRunner
+/// <param name="foreground">The routes of the signals the engine receives to its runs.</param>
+internal sealed class ProcessRunner(ForegroundRunSignals foreground) : IProcessRunner
 {
     /// <inheritdoc />
     public string FindProgram(ProcessLaunch launch)
@@ -26,12 +28,12 @@ internal sealed class ProcessRunner : IProcessRunner
 
         if (OperatingSystem.IsWindows())
         {
-            return WindowsJobRunner.RunAsync(launch, watch, cancellation);
+            return WindowsJobRunner.RunAsync(launch, watch, foreground, cancellation);
         }
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            return ProcessGroupRunner.RunAsync(launch, watch, cancellation);
+            return ProcessGroupRunner.RunAsync(launch, watch, foreground, cancellation);
         }
 
         throw new EngineFailureException(

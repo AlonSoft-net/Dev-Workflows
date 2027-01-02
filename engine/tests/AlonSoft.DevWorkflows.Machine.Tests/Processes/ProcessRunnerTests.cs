@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Processes;
@@ -14,6 +15,8 @@ public sealed class ProcessRunnerTests : IDisposable
 
     private readonly TestFolder folder = new();
 
+    private readonly ForegroundRunSignals signals = new();
+
     public void Dispose() => folder.Dispose();
 
     [Fact]
@@ -21,7 +24,7 @@ public sealed class ProcessRunnerTests : IDisposable
     {
         string report = folder.Combine("work.txt");
 
-        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
             new ProcessLaunch(TestProbe.Program, ["tree", report, "600", "200"]), TestContext.Current.CancellationToken);
 
         long[] work = [.. File.ReadAllText(report).Split(' ').Select(value => long.Parse(value, CultureInfo.InvariantCulture))];
@@ -54,7 +57,7 @@ public sealed class ProcessRunnerTests : IDisposable
             },
             failures.Add);
 
-        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
             new ProcessLaunch(TestProbe.Program, ["tree", report, "3000", "200"]), watch, TestContext.Current.CancellationToken);
         int readWhileRunning = readings.Count;
         await Task.Delay(TimeSpan.FromMilliseconds(600), TestContext.Current.CancellationToken);
@@ -79,7 +82,7 @@ public sealed class ProcessRunnerTests : IDisposable
     {
         string report = folder.Combine("linger.txt");
 
-        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
             new ProcessLaunch(TestProbe.Program, ["linger", report]), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, run.ExitCode);
@@ -93,7 +96,7 @@ public sealed class ProcessRunnerTests : IDisposable
         string report = folder.Combine("hang.txt");
         using CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        Task<ProcessRunSnapshot> running = new ProcessRunner().RunAsync(new ProcessLaunch(TestProbe.Program, ["hang", report]), cancellation.Token);
+        Task<ProcessRunSnapshot> running = new ProcessRunner(signals).RunAsync(new ProcessLaunch(TestProbe.Program, ["hang", report]), cancellation.Token);
         while (!File.Exists(report))
         {
             Assert.False(running.IsCompleted, "The run ended before its tree started.");
@@ -108,6 +111,52 @@ public sealed class ProcessRunnerTests : IDisposable
         await AssertEndedAsync(new ProcessIdentity((int)tree[2], tree[3]));
     }
 
+    // The run's shell answers a termination as a trap does, after the command it runs ends.
+    [Fact]
+    public async Task ARunGetsTheFirstRequestToEndAndEndsAsItAnswersIt()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The console gives a run's processes its interrupt itself on Windows.");
+        string answered = folder.Combine("answered.txt");
+        string ready = folder.Combine("ready.txt");
+        using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(30));
+
+        Task<ProcessRunSnapshot> running = new ProcessRunner(signals).RunAsync(
+            new ProcessLaunch("sh", ["-c", "trap 'echo answered > \"$1\"; exit 7' TERM; : > \"$2\"; while :; do sleep 0.1; done", "sh", answered, ready]),
+            bounded.Token);
+        await DeliverOnceReadyAsync(PosixSignal.SIGTERM, ready, running);
+        ProcessRunSnapshot run = await running;
+
+        Assert.Equal(7, run.ExitCode);
+        Assert.Equal("answered", File.ReadAllText(answered).TrimEnd());
+    }
+
+    // The run outlives the first request: on Linux and macOS its shell and the commands it runs ignore an interrupt, and
+    // on Windows the test's requests come from no console, so no process of the run receives them.
+    [Fact]
+    public async Task ASecondRequestToEndEndsARunThatOutlivesTheFirst()
+    {
+        string ready = folder.Combine("ready.txt");
+        using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(30));
+        ProcessLaunch launch = OperatingSystem.IsWindows()
+            ? new(TestProbe.Program, ["hang", ready])
+            : new("sh", ["-c", "trap '' INT; : > \"$1\"; while :; do sleep 0.1; done", "sh", ready]);
+
+        Task<ProcessRunSnapshot> running = new ProcessRunner(signals).RunAsync(launch, bounded.Token);
+        await DeliverOnceReadyAsync(PosixSignal.SIGINT, ready, running);
+        Assert.True(signals.TryDeliver(PosixSignal.SIGINT), "No run took the second request.");
+        ProcessRunSnapshot run = await running;
+
+        Assert.Equal(OperatingSystem.IsWindows() ? unchecked((int)0xC000013A) : 128 + 9, run.ExitCode);
+        if (OperatingSystem.IsWindows())
+        {
+            long[] tree = ReadNumbers(ready);
+            await AssertEndedAsync(new ProcessIdentity((int)tree[0], tree[1]));
+            await AssertEndedAsync(new ProcessIdentity((int)tree[2], tree[3]));
+        }
+    }
+
     [Fact]
     public async Task TheLaunchsVariablesReachTheProcessBesideTheEnginesOwn()
     {
@@ -115,10 +164,10 @@ public sealed class ProcessRunnerTests : IDisposable
         string path = folder.Combine("path.txt");
         Dictionary<string, string> variables = new() { ["DEV_WORKFLOWS_EXAMPLE"] = "example value" };
 
-        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
             new ProcessLaunch(TestProbe.Program, ["env", report, "DEV_WORKFLOWS_EXAMPLE"]) { Environment = variables },
             TestContext.Current.CancellationToken);
-        _ = await new ProcessRunner().RunAsync(new ProcessLaunch(TestProbe.Program, ["env", path, "PATH"]), TestContext.Current.CancellationToken);
+        _ = await new ProcessRunner(signals).RunAsync(new ProcessLaunch(TestProbe.Program, ["env", path, "PATH"]), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, run.ExitCode);
         Assert.Equal("example value", File.ReadAllText(report));
@@ -134,7 +183,7 @@ public sealed class ProcessRunnerTests : IDisposable
         bounded.CancelAfter(TimeSpan.FromSeconds(30));
 
         EngineFailureException failure = await Assert.ThrowsAsync<EngineFailureException>(
-            () => new ProcessRunner().RunAsync(new ProcessLaunch("sh", ["-c", "kill -STOP $$"]), bounded.Token));
+            () => new ProcessRunner(signals).RunAsync(new ProcessLaunch("sh", ["-c", "kill -STOP $$"]), bounded.Token));
 
         Assert.Contains("stopped on signal", failure.Message, StringComparison.Ordinal);
     }
@@ -216,7 +265,7 @@ public sealed class ProcessRunnerTests : IDisposable
         }
 
         _ = await Assert.ThrowsAsync<ProgramNotRunnableException>(
-            () => new ProcessRunner().RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
+            () => new ProcessRunner(signals).RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
     }
 
     // A process a console starts has Windows' default error mode, under which a file Windows can't run raises a dialog
@@ -254,7 +303,7 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.SkipUnless(TestFileMode.TrySet(program, UnixFileMode.UserRead | UnixFileMode.UserWrite), "The file system keeps no mode bits.");
 
         _ = await Assert.ThrowsAsync<ProgramNotRunnableException>(
-            () => new ProcessRunner().RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
+            () => new ProcessRunner(signals).RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -265,7 +314,7 @@ public sealed class ProcessRunnerTests : IDisposable
         string report = folder.Combine("batch.txt");
         File.WriteAllText(batch, "@echo off\r\n(echo %~1)>\"%~2\"\r\nexit /b 4\r\n");
 
-        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
             new ProcessLaunch(batch, ["with space", report]), TestContext.Current.CancellationToken);
 
         Assert.Equal(4, run.ExitCode);
@@ -284,7 +333,7 @@ public sealed class ProcessRunnerTests : IDisposable
         File.WriteAllText(batch, "@echo off\r\n(echo ran)>\"" + report + "\"\r\n");
 
         ProgramNotRunnableException refusal = await Assert.ThrowsAsync<ProgramNotRunnableException>(
-            () => new ProcessRunner().RunAsync(new ProcessLaunch(batch, [argument]), TestContext.Current.CancellationToken));
+            () => new ProcessRunner(signals).RunAsync(new ProcessLaunch(batch, [argument]), TestContext.Current.CancellationToken));
 
         Assert.Contains("a character cmd.exe reads as its own syntax", refusal.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(report), "The batch file ran.");
@@ -302,7 +351,7 @@ public sealed class ProcessRunnerTests : IDisposable
         File.WriteAllText(folder.Combine(name), "@echo off\r\n(echo ran)>\"" + report + "\"\r\n");
         ProcessLaunch launch = new("example", [argument]) { Environment = new Dictionary<string, string> { ["PATH"] = folder.Path, ["PATHEXT"] = Path.GetExtension(name) } };
 
-        _ = Assert.Throws<ProgramNotRunnableException>(() => new ProcessRunner().FindProgram(launch));
+        _ = Assert.Throws<ProgramNotRunnableException>(() => new ProcessRunner(signals).FindProgram(launch));
 
         Assert.False(File.Exists(report), "The program ran.");
     }
@@ -313,7 +362,7 @@ public sealed class ProcessRunnerTests : IDisposable
         string report = folder.Combine("echo.txt");
         string[] arguments = ["plain", "with space", "with \"quotes\"", @"trailing\", @"trailing space\ ", @"\\server\share", "", "tab\there"];
 
-        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
             new ProcessLaunch(TestProbe.Program, ["echo", report, .. arguments]), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, run.ExitCode);
@@ -366,6 +415,21 @@ public sealed class ProcessRunnerTests : IDisposable
         }
     }
 
+    // Gives the run the signal once it says it's ready and its route takes the signal.
+    private async Task DeliverOnceReadyAsync(PosixSignal signal, string ready, Task<ProcessRunSnapshot> running)
+    {
+        while (!File.Exists(ready) || !signals.TryDeliver(signal))
+        {
+            if (running.IsCompleted)
+            {
+                ProcessRunSnapshot early = await running;
+                Assert.Fail($"The run ended with {early.ExitCode} before it took the request to end.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
+        }
+    }
+
     private static long[] ReadNumbers(string report) =>
         [.. File.ReadAllText(report).Split(' ').Select(value => long.Parse(value, CultureInfo.InvariantCulture))];
 
@@ -375,10 +439,10 @@ public sealed class ProcessRunnerTests : IDisposable
         string missing = folder.Combine("missing-program");
 
         ProgramNotFoundException refusal = await Assert.ThrowsAsync<ProgramNotFoundException>(
-            () => new ProcessRunner().RunAsync(new ProcessLaunch(missing, []), TestContext.Current.CancellationToken));
+            () => new ProcessRunner(signals).RunAsync(new ProcessLaunch(missing, []), TestContext.Current.CancellationToken));
 
         Assert.Contains(missing, refusal.Message, StringComparison.Ordinal);
         _ = await Assert.ThrowsAsync<ProgramNotFoundException>(
-            () => new ProcessRunner().RunAsync(new ProcessLaunch($"example-{Guid.NewGuid():N}", []), TestContext.Current.CancellationToken));
+            () => new ProcessRunner(signals).RunAsync(new ProcessLaunch($"example-{Guid.NewGuid():N}", []), TestContext.Current.CancellationToken));
     }
 }

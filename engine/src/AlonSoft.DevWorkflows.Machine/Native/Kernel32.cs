@@ -41,6 +41,9 @@ internal static unsafe partial class Kernel32
     /// <summary><c>SEM_FAILCRITICALERRORS</c>: Windows gives the caller an error rather than show a dialog for it.</summary>
     public const uint FailCriticalErrors = 0x0001;
 
+    /// <summary><c>STATUS_CONTROL_C_EXIT</c>: the exit code of a process an interrupt ended.</summary>
+    public const uint ControlCExit = 0xC000013A;
+
     [LibraryImport("kernel32.dll")]
     public static partial uint GetThreadErrorMode();
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using AlonSoft.DevWorkflows.Tests.Support;
 
 namespace AlonSoft.DevWorkflows.Tests;
@@ -140,6 +141,89 @@ public sealed class AdmissionRunTests : IDisposable
         }
     }
 
+    // The engine gives the run in its foreground a termination it receives, as a shell gives it to its job, and exits
+    // with the code the run ends with once the run's shell has answered it. The shell's own errors go nowhere, since it
+    // says that its command ended on the signal.
+    [Fact]
+    public async Task ARequestToEndTheEngineWhileItsRunRunsGoesToTheRunWhoseCodeItExitsWith()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "kill asks the engine to end on Linux and macOS.");
+        string answered = folder.Combine("answered.txt");
+        string ready = folder.Combine("ready.txt");
+
+        (int exitCode, string error) = await TerminateProgramAsync(
+            "1",
+            [
+                "admission", "run", "--project", "example", "--operation", "example.answering", "--",
+                "sh", "-c", "exec 2> /dev/null; trap 'echo answered > \"$1\"; exit 7' TERM; : > \"$2\"; while :; do sleep 0.1; done", "sh", answered, ready,
+            ],
+            async (program, limit) =>
+            {
+                while (!File.Exists(ready))
+                {
+                    if (program.HasExited)
+                    {
+                        Assert.Fail($"The engine exited with {program.ExitCode} before its run started: {await program.StandardError.ReadToEndAsync(limit)}");
+                    }
+
+                    await Task.Delay(20, limit);
+                }
+
+                return "";
+            });
+
+        Assert.Equal((7, ""), (exitCode, error));
+        Assert.Equal("answered", File.ReadAllText(answered).TrimEnd());
+    }
+
+    // No run is in the foreground while the engine waits for room, so a termination cancels the command.
+    [Fact]
+    public async Task ARequestToEndTheEngineWhileItsRunWaitsForRoomCancelsIt()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "kill asks the engine to end on Linux and macOS.");
+        string ran = folder.Combine("ran.txt");
+        using Process holder = Process.Start(new ProcessStartInfo(
+            TestProbe.Program,
+            ["hold", DatabasePath, "example", "example.outer", (2 * Environment.ProcessorCount).ToString(CultureInfo.InvariantCulture)])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+        })!;
+
+        try
+        {
+            Assert.Equal("held", await holder.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+            (int exitCode, string error) = await TerminateProgramAsync(
+                null,
+                ["admission", "run", "--project", "example", "--operation", "example.waiting", "--", "sh", "-c", ": > \"$1\"", "sh", ran],
+                async (program, limit) =>
+                {
+                    StringBuilder said = new();
+                    while (await program.StandardError.ReadLineAsync(limit) is { } line)
+                    {
+                        _ = said.Append(line).Append('\n');
+                        if (line.StartsWith("The machine is short, so this run waits for room", StringComparison.Ordinal))
+                        {
+                            return said.ToString();
+                        }
+                    }
+
+                    Assert.Fail($"The engine exited with {program.ExitCode} before its run waited for room: {said}");
+                    return "";
+                });
+
+            Assert.Equal(130, exitCode);
+            Assert.EndsWith("\nThe run was cancelled.\n", error, StringComparison.Ordinal);
+            Assert.False(File.Exists(ran), "The run's program ran.");
+        }
+        finally
+        {
+            holder.StandardInput.Close();
+            await holder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
     private Task<(int ExitCode, string Error)> RunProgramAsync(string nestingMark, params string[] arguments) =>
         RunProgramAsync(nestingMark, arguments, DatabasePath);
 
@@ -147,19 +231,8 @@ public sealed class AdmissionRunTests : IDisposable
     // waiting on its ancestor's room would.
     private static async Task<(int ExitCode, string Error)> RunProgramAsync(string? nestingMark, string[] arguments, string machineStore)
     {
-        string program = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "dev-workflows.exe" : "dev-workflows");
-        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.Environment["DEV_WORKFLOWS_MACHINE_STORE"] = machineStore;
-        if (nestingMark is null)
-        {
-            _ = start.Environment.Remove(NestingMark);
-        }
-        else
-        {
-            start.Environment[NestingMark] = nestingMark;
-        }
-
-        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
+        ProcessStartInfo start = CreateStart(nestingMark, arguments, machineStore);
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} didn't start.");
         Task<string> output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         Task<string> error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
 
@@ -177,5 +250,58 @@ public sealed class AdmissionRunTests : IDisposable
 
         _ = await output;
         return (process.ExitCode, (await error).ReplaceLineEndings("\n"));
+    }
+
+    // Runs the built program as RunProgramAsync does until the wait given says it's ready, with what it wrote to its
+    // standard error meanwhile, then asks it to end with a termination, and fails where it runs on for a minute.
+    private async Task<(int ExitCode, string Error)> TerminateProgramAsync(
+        string? nestingMark, string[] arguments, Func<Process, CancellationToken, Task<string>> ready)
+    {
+        ProcessStartInfo start = CreateStart(nestingMark, arguments, DatabasePath);
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} didn't start.");
+        Task<string> output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(1));
+        try
+        {
+            string before = await ready(process, limit.Token);
+            using Process terminate = Process.Start("kill", ["-TERM", process.Id.ToString(CultureInfo.InvariantCulture)]);
+            await terminate.WaitForExitAsync(limit.Token);
+            string after = await process.StandardError.ReadToEndAsync(limit.Token);
+            await process.WaitForExitAsync(limit.Token);
+            _ = await output;
+            return (process.ExitCode, (before + after).ReplaceLineEndings("\n"));
+        }
+        catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            Assert.Fail("The run still ran after a minute.");
+            throw;
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    // The built program's start, with the machine store given and the nesting mark given, or none.
+    private static ProcessStartInfo CreateStart(string? nestingMark, string[] arguments, string machineStore)
+    {
+        string program = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "dev-workflows.exe" : "dev-workflows");
+        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment["DEV_WORKFLOWS_MACHINE_STORE"] = machineStore;
+        if (nestingMark is null)
+        {
+            _ = start.Environment.Remove(NestingMark);
+        }
+        else
+        {
+            start.Environment[NestingMark] = nestingMark;
+        }
+
+        return start;
     }
 }

@@ -27,7 +27,7 @@ internal static partial class Runner
 
         try
         {
-            ProcessRunSnapshot run = await new ProcessRunner().RunAsync(new ProcessLaunch(program, arguments), CancellationToken.None);
+            ProcessRunSnapshot run = await new ProcessRunner(new ForegroundRunSignals()).RunAsync(new ProcessLaunch(program, arguments), CancellationToken.None);
             File.WriteAllText(report, $"exit {run.ExitCode}");
         }
         catch (EngineFailureException failure)

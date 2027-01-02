@@ -18,8 +18,9 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 /// <remarks>
 /// <para>
 /// Where the engine holds the foreground of its controlling terminal, whichever of its descriptors the terminal is, or
-/// none of them, the group takes the foreground for the run, and the engine takes it back after, as a shell does. The engine forwards an interrupt or a termination it
-/// receives to the group.
+/// none of them, the group takes the foreground for the run, and the engine takes it back after, as a shell does. The
+/// signals the engine routes to the run, from before its process starts until it ends, reach the group once it's started:
+/// the first interrupt or termination as it came, and a later one as a kill.
 /// </para>
 /// <para>
 /// A run's process that stops, on a stop signal or on the terminal of a group it isn't in, fails the run, and its group
@@ -31,46 +32,52 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 [UnsupportedOSPlatform("windows")]
 internal static class ProcessGroupRunner
 {
-    public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, ProcessUsageWatch? watch, CancellationToken cancellation)
+    public static async Task<ProcessRunSnapshot> RunAsync(
+        ProcessLaunch launch, ProcessUsageWatch? watch, ForegroundRunSignals foreground, CancellationToken cancellation)
     {
         string program = ProgramResolver.Resolve(launch);
         int terminal = OpenForegroundTerminal();
         bool holdsTerminal = terminal >= 0;
+        RoutedSignals signals = new();
         ProcessGroup group;
         long started;
         Ending ending;
         try
         {
-            group = new(Spawn(program, launch), launch);
-            started = Stopwatch.GetTimestamp();
-            if (holdsTerminal)
+            using (foreground.Route(signals.Forward, signals.End))
             {
-                group.TakeTerminal(terminal);
-            }
+                group = new(Spawn(program, launch), launch);
+                signals.Start(group);
+                started = Stopwatch.GetTimestamp();
+                if (holdsTerminal)
+                {
+                    group.TakeTerminal(terminal);
+                }
 
-            try
-            {
-                using CancellationTokenSource watching = new();
-                Task watched = ProcessTreeUsageWatcher.WatchAsync(watch, group.ReadUsage, started, watching.Token);
                 try
                 {
-                    ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
+                    using CancellationTokenSource watching = new();
+                    Task watched = ProcessTreeUsageWatcher.WatchAsync(watch, group.ReadUsage, started, watching.Token);
+                    try
+                    {
+                        ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        await watching.CancelAsync().ConfigureAwait(false);
+                        await watched.ConfigureAwait(false);
+                    }
                 }
-                finally
+                catch (Exception failure) when (holdsTerminal)
                 {
-                    await watching.CancelAsync().ConfigureAwait(false);
-                    await watched.ConfigureAwait(false);
-                }
-            }
-            catch (Exception failure) when (holdsTerminal)
-            {
-                string? unreturned = ReturnTerminal(terminal);
-                if (unreturned is not null)
-                {
-                    throw new EngineFailureException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
-                }
+                    string? unreturned = ReturnTerminal(terminal);
+                    if (unreturned is not null)
+                    {
+                        throw new EngineFailureException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
+                    }
 
-                throw;
+                    throw;
+                }
             }
 
             if (holdsTerminal && ReturnTerminal(terminal) is { } error)
@@ -100,8 +107,6 @@ internal static class ProcessGroupRunner
 
     private static async Task<Ending> WaitForAsync(ProcessGroup group, bool terminalTaken, CancellationToken cancellation)
     {
-        using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Forward(context, group, LibC.SignalInterrupt));
-        using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Forward(context, group, LibC.SignalTerminate));
         Task<Ending> waiting = Task.Factory.StartNew(
             () => WaitFor(group, terminalTaken), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
@@ -269,12 +274,6 @@ internal static class ProcessGroupRunner
         return variables.Select(variable => $"{variable.Key}={variable.Value}");
     }
 
-    private static void Forward(PosixSignalContext context, ProcessGroup group, int signal)
-    {
-        context.Cancel = true;
-        group.Signal(signal);
-    }
-
     // The exit code, or 128 and the signal for a process a signal ended, as a shell gives it.
     private static int ExitCode(int status) => (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f);
 
@@ -292,6 +291,45 @@ internal static class ProcessGroupRunner
         + TimeSpan.FromMicroseconds((int)usage.UserMicroseconds + (int)usage.SystemMicroseconds);
 
     private readonly record struct Ending(int Status, LibC.ResourceUsage Usage, int? StopSignal);
+
+    // The signals routed to the run, which reach its group once it's started; one routed before holds until then.
+    private sealed class RoutedSignals
+    {
+        private readonly Lock gate = new();
+        private ProcessGroup? group;
+        private int? held;
+
+        public void Forward(PosixSignal signal) => Send(signal == PosixSignal.SIGINT ? LibC.SignalInterrupt : LibC.SignalTerminate);
+
+        public void End() => Send(LibC.SignalKill);
+
+        public void Start(ProcessGroup started)
+        {
+            lock (gate)
+            {
+                group = started;
+                if (held is { } signal)
+                {
+                    group.Signal(signal);
+                }
+            }
+        }
+
+        private void Send(int signal)
+        {
+            lock (gate)
+            {
+                if (group is null)
+                {
+                    held = signal;
+                }
+                else
+                {
+                    group.Signal(signal);
+                }
+            }
+        }
+    }
 
     // The run's process group, named by its leader's ID, which is signalled only while the leader is unreaped, since
     // once it's reaped the ID may be another group's.
