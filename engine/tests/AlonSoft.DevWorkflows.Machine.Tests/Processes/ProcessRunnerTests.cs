@@ -32,10 +32,27 @@ public sealed class ProcessRunnerTests : IDisposable
         long workPeakMemory = OperatingSystem.IsWindows() ? work[1] : work[2];
 
         Assert.Equal(7, run.ExitCode);
-        Assert.Equal(OperatingSystem.IsWindows() ? ProcessTreeAccounting.JobObject : ProcessTreeAccounting.ChildrenUsage, run.Accounting);
+        Assert.Equal(OperatingSystem.IsWindows() ? ProcessTreeAccounting.JobObject : ProcessTreeAccounting.ProcessGroup, run.Accounting);
         Assert.True(run.ProcessorTime >= workProcessorTime, $"The run took {run.ProcessorTime} of processor time, where its grandchild alone took {workProcessorTime}.");
         Assert.True(run.PeakMemory >= workPeakMemory && run.PeakMemory >= 200 * Megabyte, $"The run's peak memory read {run.PeakMemory}, where its grandchild's was {workPeakMemory}.");
         Assert.True(run.WallTime >= workProcessorTime, $"The run's wall time read {run.WallTime}, under its grandchild's processor time, {workProcessorTime}.");
+    }
+
+    // A process the run's process leaves running, as a build leaves its servers, counts in the run's usage: it keeps a
+    // processor busy for a second of processor time and holds 200 MB, and runs on, unwaited for, until the run's tree
+    // is ended.
+    [Fact]
+    public async Task ARunAccountsForAProcessItLeftRunningUnwaitedFor()
+    {
+        string report = folder.Combine("work.txt");
+
+        ProcessRunSnapshot run = await new ProcessRunner(signals).RunAsync(
+            new ProcessLaunch(TestProbe.Program, ["leave", report, "1000", "200"]), TestContext.Current.CancellationToken);
+
+        TimeSpan workProcessorTime = TimeSpan.FromTicks(long.Parse(File.ReadAllText(report).Split(' ')[0], CultureInfo.InvariantCulture));
+        Assert.Equal(0, run.ExitCode);
+        Assert.True(run.ProcessorTime >= workProcessorTime, $"The run took {run.ProcessorTime} of processor time, where the process it left alone took {workProcessorTime}.");
+        Assert.True(run.PeakMemory >= 200 * Megabyte, $"The run's peak memory read {run.PeakMemory}, where the process it left held 200 MB.");
     }
 
     // The run's grandchild holds 200 MB of its own and keeps a processor busy for 3 seconds of processor time.

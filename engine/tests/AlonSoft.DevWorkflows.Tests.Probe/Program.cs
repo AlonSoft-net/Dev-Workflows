@@ -7,7 +7,8 @@ string report = args[1];
 switch (args[0])
 {
     // Keeps a processor busy for the processor time given, holding the megabytes given, then writes the processor time
-    // it took, its peak committed memory and its peak working set, and exits with 7.
+    // it took, its peak committed memory and its peak working set, and exits with 7, or, where "stay" follows, says
+    // "done" on its standard output and runs on, holding its memory.
     case "work":
     {
         TimeSpan processorTime = TimeSpan.FromMilliseconds(int.Parse(args[2], CultureInfo.InvariantCulture));
@@ -30,7 +31,23 @@ switch (args[0])
         self.Refresh();
         File.WriteAllText(report, string.Create(
             CultureInfo.InvariantCulture, $"{self.TotalProcessorTime.Ticks} {self.PeakPagedMemorySize64} {self.PeakWorkingSet64} {held.Length}"));
+        if (args is [.., "stay"])
+        {
+            Console.WriteLine("done");
+            Thread.Sleep(Timeout.Infinite);
+            GC.KeepAlive(held);
+        }
+
         return 7;
+    }
+
+    // Starts the work given as a child of its own that runs on once it's done, and exits once it's done, leaving it
+    // running unwaited for, as a build leaves its servers.
+    case "leave":
+    {
+        using Process child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["work", .. args[1..], "stay"]) { RedirectStandardOutput = true })!;
+        _ = child.StandardOutput.ReadLine();
+        return 0;
     }
 
     // Starts the work given as a child of its own, waits for it, and exits with its exit code, so the work is a

@@ -98,7 +98,7 @@ internal sealed class SqliteDemandStore(MachineStoreDatabase database) : IDemand
     {
         ProcessTreeAccounting.JobObject => "job-object",
         ProcessTreeAccounting.ControlGroup => "control-group",
-        ProcessTreeAccounting.ChildrenUsage => "children-usage",
+        ProcessTreeAccounting.ProcessGroup => "process-group",
         _ => throw new ArgumentOutOfRangeException(nameof(accounting), accounting, "The accounting has no name in the machine store."),
     };
 
@@ -106,7 +106,7 @@ internal sealed class SqliteDemandStore(MachineStoreDatabase database) : IDemand
     {
         "job-object" => ProcessTreeAccounting.JobObject,
         "control-group" => ProcessTreeAccounting.ControlGroup,
-        "children-usage" => ProcessTreeAccounting.ChildrenUsage,
+        "process-group" => ProcessTreeAccounting.ProcessGroup,
         _ => throw new EngineFailureException($"The machine store {path} holds a run accounted for as '{name}', which this engine doesn't read."),
     };
 }

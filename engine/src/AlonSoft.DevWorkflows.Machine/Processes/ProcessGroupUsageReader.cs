@@ -18,23 +18,25 @@ internal static class ProcessGroupUsageReader
     private static readonly Lazy<long> LinuxClockTicks = new(ReadLinuxClockTicks);
     private static readonly Lazy<Mach.Timebase> MacTimebase = new(ReadMacTimebase);
 
-    /// <summary>The group's processor time and memory.</summary>
+    /// <summary>The group's processor time and memory, less the usage of the process left out, where one is.</summary>
     /// <param name="processGroup">The group's ID.</param>
+    /// <param name="leftOut">A process of the group whose usage isn't read, or null.</param>
     /// <exception cref="EngineFailureException">The group's processes can't be read, as the exception names.</exception>
-    public static (TimeSpan ProcessorTime, long Memory) Read(int processGroup) =>
-        OperatingSystem.IsMacOS() ? ReadMac(processGroup) : ReadLinux(processGroup);
+    public static (TimeSpan ProcessorTime, long Memory) Read(int processGroup, int? leftOut = null) =>
+        OperatingSystem.IsMacOS() ? ReadMac(processGroup, leftOut) : ReadLinux(processGroup, leftOut);
 
     // Each process's /proc/<id>/stat, whose fields after the command's name, which ends at the line's last parenthesis,
     // give its group third and its times, its children's after its own, in clock ticks twelfth to fifteenth. Its
     // /proc/<id>/statm gives its resident pages second and those shared with files third.
-    private static (TimeSpan ProcessorTime, long Memory) ReadLinux(int processGroup)
+    private static (TimeSpan ProcessorTime, long Memory) ReadLinux(int processGroup, int? leftOut)
     {
         long ticks = 0;
         long pages = 0;
+        string? leftOutName = leftOut?.ToString(CultureInfo.InvariantCulture);
         foreach (string folder in Directory.EnumerateDirectories("/proc"))
         {
             string name = Path.GetFileName(folder);
-            if (name.Length == 0 || !char.IsAsciiDigit(name[0]) || ReadProcFile($"{folder}/stat") is not { } status)
+            if (name.Length == 0 || !char.IsAsciiDigit(name[0]) || name == leftOutName || ReadProcFile($"{folder}/stat") is not { } status)
             {
                 continue;
             }
@@ -94,7 +96,7 @@ internal static class ProcessGroupUsageReader
 
     // The group's processes from the kernel, each one's usage with its waited-for children's, in ticks of the machine's
     // absolute time, and its physical footprint. A process that ends before its usage is read counts none.
-    private static unsafe (TimeSpan ProcessorTime, long Memory) ReadMac(int processGroup)
+    private static unsafe (TimeSpan ProcessorTime, long Memory) ReadMac(int processGroup, int? leftOut)
     {
         for (int capacity = 256; ; capacity *= 2)
         {
@@ -121,7 +123,7 @@ internal static class ProcessGroupUsageReader
             long memory = 0;
             foreach (int processId in buffer.AsSpan(0, listed))
             {
-                if (processId == 0)
+                if (processId == 0 || processId == leftOut)
                 {
                     continue;
                 }

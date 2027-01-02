@@ -1,6 +1,7 @@
 using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using AlonSoft.DevWorkflows.Core.Infrastructure;
@@ -12,8 +13,10 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 /// <summary>
 /// Runs a process on Linux or macOS in a process group of its own, started through <c>posix_spawn</c> by the full path
 /// the <c>PATH</c> gives, and ends the group once the process ends, or once the run is cancelled, so no process of the
-/// tree outlives the run. Its tree is accounted for through the resource usage <c>wait4</c> gives for it: the processor
-/// time of every process of the tree its parent waited for, and the largest resident set of any one of them.
+/// tree outlives the run. Its tree is accounted for through its process group: the processor time <c>wait4</c> gives for
+/// every process of the tree its parent waited for, with that of the group's other processes as the run's process ends,
+/// or the most a reading of the group gave while the run ran, where that's more; and the most memory the group's
+/// processes held together at a reading, or the largest resident set of any one of them, where that's more.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -105,8 +108,15 @@ internal static class ProcessGroupRunner
         }
 
         TimeSpan wallTime = Stopwatch.GetElapsedTime(started);
-        long peakMemory = OperatingSystem.IsMacOS() ? ending.Usage.MaximumResidentSet : ending.Usage.MaximumResidentSet * 1024;
-        return new ProcessRunSnapshot(ExitCode(ending.Status), wallTime, ProcessorTime(ending.Usage), peakMemory, ProcessTreeAccounting.ChildrenUsage);
+        long largestProcess = OperatingSystem.IsMacOS() ? ending.Usage.MaximumResidentSet : ending.Usage.MaximumResidentSet * 1024;
+        TimeSpan processorTime = ProcessorTime(ending.Usage) + ending.Others.ProcessorTime;
+        (TimeSpan ProcessorTime, long Memory) largest = group.ReadLargestUsage();
+        return new ProcessRunSnapshot(
+            ExitCode(ending.Status),
+            wallTime,
+            processorTime > largest.ProcessorTime ? processorTime : largest.ProcessorTime,
+            Math.Max(largestProcess, largest.Memory),
+            ProcessTreeAccounting.ProcessGroup);
     }
 
     private static async Task<Ending> WaitForAsync(ProcessGroup group, bool terminalTaken, CancellationToken cancellation)
@@ -193,8 +203,9 @@ internal static class ProcessGroupRunner
     }
 
     // Waits for the run's process to end, leaving it unreaped until its group is ended, so the group's ID, its own, is
-    // still no other's. A stop of the process is consumed, and ends the group, except the one stop on the terminal that
-    // its group can meet before it takes the foreground, after which it's continued.
+    // still no other's, and the group's other processes are read before it's ended. A stop of the process is consumed,
+    // and ends the group, except the one stop on the terminal that its group can meet before it takes the foreground,
+    // after which it's continued.
     private static unsafe Ending WaitFor(ProcessGroup group, bool terminalTaken)
     {
         byte* information = stackalloc byte[LibC.SignalInformationSize];
@@ -206,8 +217,20 @@ internal static class ProcessGroupRunner
             group.WaitFor(information, LibC.WaitExited | LibC.WaitStopped | LibC.WaitNoWait);
             if (*(int*)(information + LibC.SignalCodeOffset) != LibC.ChildStopped)
             {
+                ExceptionDispatchInfo? unread = null;
+                (TimeSpan ProcessorTime, long Memory) others = default;
+                try
+                {
+                    others = group.ReadOthers();
+                }
+                catch (EngineFailureException failure)
+                {
+                    unread = ExceptionDispatchInfo.Capture(failure);
+                }
+
                 (int status, LibC.ResourceUsage usage) = group.EndAndReap();
-                return new Ending(status, usage, stopSignal);
+                unread?.Throw();
+                return new Ending(status, usage, others, stopSignal);
             }
 
             int signal = *(int*)(information + LibC.SignalStatusOffset);
@@ -324,7 +347,7 @@ internal static class ProcessGroupRunner
         TimeSpan.FromSeconds(usage.UserSeconds + usage.SystemSeconds)
         + TimeSpan.FromMicroseconds((int)usage.UserMicroseconds + (int)usage.SystemMicroseconds);
 
-    private readonly record struct Ending(int Status, LibC.ResourceUsage Usage, int? StopSignal);
+    private readonly record struct Ending(int Status, LibC.ResourceUsage Usage, (TimeSpan ProcessorTime, long Memory) Others, int? StopSignal);
 
     // The signals routed to the run, which reach its group once it's started; one routed before holds until then.
     private sealed class RoutedSignals
@@ -365,22 +388,62 @@ internal static class ProcessGroupRunner
         }
     }
 
-    // The run's process group, named by its leader's ID, which is signalled only while the leader is unreaped, since
-    // once it's reaped the ID may be another group's.
+    // The run's process group, named by its leader's ID, which is signalled and read only while the leader is unreaped,
+    // since once it's reaped the ID may be another group's. It keeps the most processor time and memory its readings gave.
     private sealed class ProcessGroup(int processId, ProcessLaunch launch)
     {
         private readonly Lock gate = new();
         private bool reaped;
+        private TimeSpan largestProcessorTime;
+        private long largestMemory;
 
         public int ProcessId => processId;
 
-        // What the group's processes took and hold, read while its leader is unreaped, so the group's ID is still its
-        // own, or null once it's reaped.
+        // What the group's processes took and hold, or null once its leader is reaped.
         public (TimeSpan ProcessorTime, long Memory)? ReadUsage()
         {
             lock (gate)
             {
-                return reaped ? null : ProcessGroupUsageReader.Read(processId);
+                if (reaped)
+                {
+                    return null;
+                }
+
+                (TimeSpan ProcessorTime, long Memory) reading = ProcessGroupUsageReader.Read(processId);
+                largestProcessorTime = reading.ProcessorTime > largestProcessorTime ? reading.ProcessorTime : largestProcessorTime;
+                largestMemory = Math.Max(largestMemory, reading.Memory);
+                return reading;
+            }
+        }
+
+        // What the group's processes other than its leader took and hold, read once the leader has ended and before the
+        // group is, so a process no one waits for, as a build server, counts.
+        public (TimeSpan ProcessorTime, long Memory) ReadOthers()
+        {
+            lock (gate)
+            {
+                (TimeSpan ProcessorTime, long Memory) others;
+                try
+                {
+                    others = ProcessGroupUsageReader.Read(processId, leftOut: processId);
+                }
+                catch (EngineFailureException failure)
+                {
+                    throw new EngineFailureException(
+                        $"The run's process group couldn't be read as its process ended, running {launch.FileName}: {failure.Message}", failure);
+                }
+
+                largestMemory = Math.Max(largestMemory, others.Memory);
+                return others;
+            }
+        }
+
+        // The most processor time and memory a reading of the group gave.
+        public (TimeSpan ProcessorTime, long Memory) ReadLargestUsage()
+        {
+            lock (gate)
+            {
+                return (largestProcessorTime, largestMemory);
             }
         }
 

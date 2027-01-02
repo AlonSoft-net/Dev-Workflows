@@ -44,5 +44,5 @@ public sealed class SqliteDemandStoreTests : IDisposable
         TimeSpan.FromMilliseconds(1000 + index),
         TimeSpan.FromMilliseconds(500 * index),
         index * 1024L * 1024,
-        index % 2 == 0 ? ProcessTreeAccounting.JobObject : ProcessTreeAccounting.ChildrenUsage);
+        index % 2 == 0 ? ProcessTreeAccounting.JobObject : ProcessTreeAccounting.ProcessGroup);
 }
