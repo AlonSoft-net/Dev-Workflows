@@ -6,8 +6,10 @@ It's written for whoever builds the engine and for every session that works by i
 amendments, as [the decision](../decisions.md#the-workflow-engine-design-is-approved-with-amendments) records, and
 approved its revision for `2.0.0`, as
 [the revision's decision](../decisions.md#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)
-records, and its restructuring around configurable workflows, as
+records, its restructuring around configurable workflows, as
 [that decision](../decisions.md#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
+records, and its dependency management, trust model direction and identity, as
+[the latest decision](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
 records. [Its implementation plan](workflow-engine-implementation-plan.md) lists the steps.
 
 It describes one .NET program, `dev-workflows`, that replaces the `1.x` PowerShell tooling area by area, as one
@@ -436,39 +438,68 @@ The direction is approved, and the replacement for today's release verification 
 
 ### The trust model
 
-The trust model is a proposal of its own, developed beside the stages, with a recommendation for each choice it
-makes. The maintainer approves it before the replacement for today's release verification is built, and its part the
-install's integrity needs comes before stage 1 distributes a binary for a project to install. It covers:
+The trust model's architectural direction is approved, as
+[the decision](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
+records. Its final approval waits for a revised proposal, which develops beside the other stages. The install's
+integrity is built and demonstrated before any executable artifact is distributed for consumption, and ordinary
+development takes no approval ceremony the model doesn't need.
 
-- how trust is first established, independently of what it trusts;
-- the policies' trusted source and its change, as
-  [the configuration and workflows design](configuration-and-workflows-design.md#the-trusted-source) sets out;
-- identities and their authority: the logical roles a project maps to identities through its providers, and a change
-  of either;
-- signing keys: who owns each, how it's isolated, and how it's rotated and revoked;
-- the install's five trusts, as [The pin and trust](#the-pin-and-trust) sets out;
-- a host's own attestations against signing that no host provides, for a release's authenticity;
-- local verification kept apart from release authorization;
-- the runners, platforms and checks a project requires for a release;
-- the identities an attestation binds: the repository, the commit, the workflow, the configuration, the run's purpose
-  and the artifacts;
-- several attestations for one commit;
-- preserving git notes and synchronizing them between clones and hosts;
-- replacing or revoking a trusted source, a key, an identity or a release, and recovering where one is lost or
-  compromised;
-- a project with no host;
-- recovery where an attestation is unavailable;
-- verification against expectations established independently of the candidate.
+- **Root authority:** root keys are kept offline, independent of development and release-signing keys, and a root
+  operation is exceptional.
+  - A two-of-three threshold for a root change is investigated, with the keys stored independently and recovery from
+    a key's loss or compromise. Several keys needn't mean several people.
+  - A root's rotation is verified under both the previous root and its replacement.
+  - Established TUF infrastructure is weighed before the engine builds an equivalent mechanism.
+- **Release signing:** a separately authorized release key signs ordinary releases, kept apart from Git commit and tag
+  signing. A host-independent release signature is the preferred authority, and a host's provenance and attestations
+  are additional evidence wherever they exist.
+- **What a signature establishes:** a valid signature counts only where its signer is authorized for the operation and
+  the signed statement meets the operation's requirements. The evidence is verified against expectations established
+  independently of the candidate:
+  - the repository's identity and the exact source commit;
+  - the authorized build workflow and its revision;
+  - the build's inputs and configuration, its platform and its toolchain;
+  - the verification the release requires;
+  - the artifacts' digests;
+  - the release's identity and purpose.
+- **Initial trust:** a clean machine and a project's first adoption take a bootstrap established independently of the
+  release they trust. A fingerprint in a release's own README doesn't establish that release's authority. A project
+  pin trusted earlier may establish trust where it applies. The model documents the authority behind each initial
+  trust and the assumptions it needs.
+- **Trust over time:** the model accounts for trust's first establishment, a key's replacement, its loss and
+  compromise, revocation, expiration, rollback, stale trust information, recovery after a long period offline, and a
+  machine that skipped several root revisions.
+- **Offline operation:** these operations are distinct, each with its own freshness, expiration and revocation
+  requirements:
+  - running an installation already trusted, which contacts no remote service;
+  - installing an artifact against an established pin;
+  - adopting a new release;
+  - updating the trusted authorities;
+  - a protected release or publishing operation.
+- **What else it covers:**
+  - the policies' trusted source and its change, as
+    [the configuration and workflows design](configuration-and-workflows-design.md#the-trusted-source) sets out;
+  - identities and their authority: the logical roles a project maps to identities through its providers, and a
+    change of either;
+  - the install's five trusts, as [The pin and trust](#the-pin-and-trust) sets out;
+  - local verification kept apart from release authorization;
+  - the runners, platforms and checks a project requires for a release;
+  - several attestations for one commit;
+  - preserving git notes and synchronizing them between clones and hosts;
+  - a project with no host, and recovery where an attestation is unavailable.
 
 These rules hold whatever it decides:
 
 - **A candidate never establishes its own trust,** and never reduces what its release is required to verify. The
   expectations a release is verified against never come from the candidate's own files.
-- **The candidate never controls the enforcement,** its credentials or its authorization context.
+- **The candidate never controls the enforcement,** its credentials or its authorization context, and a release's
+  authorization stays independent of the candidate and the environment it runs in.
 - **Approval evidence names its exact subject:** the commit, the artifacts, the policy's revision and the destination.
   The engine verifies the approval and the artifacts' integrity again before the protected operation runs.
 - **The trust architecture depends on no host.** A project may require independent CI verification, a host's runner
   beside the machine, though the engine itself runs without a host.
+- **Release integrity's cost stays out of ordinary development.** Ordinary development, integration, protected
+  verification and release each keep their own requirements.
 
 ## Admission
 
@@ -792,8 +823,12 @@ process's whole run, over 30 runs after 3 warm-ups, in milliseconds, for Windows
 - **A release builds the program as a Native AOT binary for each supported platform,** on that platform's CI runner,
   from the release's tag. Windows on x64, Linux on x64 and macOS on Arm64 come first, and another platform comes when
   a project needs it. The build fails on any trimming or AOT warning.
-- **Each binary is attached to the release with its SHA-256 digest.** An alpha attaches its binaries too, and no
-  release publishes them to a package registry.
+- **A platform's distribution is every file the program runs:** its binary, and SQLite's native library beside it
+  until a static link, [investigated](#open-questions), makes the binary self-contained. One self-contained executable
+  is preferred where it's technically and operationally justified.
+- **Each file is attached to the release with its SHA-256 digest,** and the pin, the signed manifest, the install,
+  the cache's verification and recovery cover every one. An alpha attaches its distribution too, and no release
+  publishes it to a package registry.
 - **The release states each platform's runtime requirements:** the lowest Windows and macOS versions, and for Linux
   its C library and that library's lowest version.
 
@@ -806,29 +841,29 @@ Five trusts are established apart, each on its own evidence:
 | The bootstrap | A clean machine's first binary, verified against a digest established independently of its download |
 | The existing pin | The project's configuration, read from its trusted source |
 | An artifact against the pin | The install, comparing the artifact's SHA-256 digest with the pin's before anything runs it |
-| A new release's authenticity | The take, verifying that the release's CI built each binary from the release's tag |
+| A new release's authenticity | The take, verifying the release's signature by an authorized release key, and the host's attestations where they exist, against expectations established independently |
 | A change of pin | The project's policy for a change to its configuration, authorized under the policy in force before it |
 
-- **A project's pin identifies the exact release and the artifacts it accepts:** the release's version and each
-  platform binary's digest, in the project's configuration. The command that takes a release writes them.
-- **The take establishes the digests independently of the release's own files.** It verifies that the release's CI
-  built each binary from the release's tag, as [the trust model](#the-trust-model) sets out.
-- **No binary is distributed for a project to install before that verification exists.** The full release
-  attestation may follow separately.
-- **A host's own attestations and signing that no host provides are investigated** for a release's authenticity, and
-  the trust model recommends between them, or both.
+- **A project's pin identifies the exact release and the artifacts it accepts:** the release's version and the digest
+  of each file of each platform's distribution, in the project's configuration. The command that takes a release
+  writes them.
+- **The take establishes the digests independently of the release's own files.** It verifies the release's
+  signature and the evidence beside it, as [the trust model](#the-trust-model) sets out.
+- **No executable artifact is distributed for a project to install** before the install's integrity is built and
+  demonstrated.
 
 ### Installing
 
-- **The install verifies a binary before anything runs it.** It downloads the binary for its platform from the
-  release, from a mirror the project authorizes, or from a local distribution, and checks its digest against the pin.
-  It keeps the binary read-only in the machine's Dev-Workflows home, filed by version and platform. A mirror or a local
-  distribution is verified by the same digests.
-- **A cached binary is verified against the pin** before the launcher first runs it for a project, and again whenever
-  its file changes.
-- **Installs run concurrently and survive an interruption.** Each install writes into a temporary folder of the home
-  and renames it into place in one step, so two installs of one version end with one copy. An interrupted install
-  leaves only its temporary folder, which the next install removes once no running install holds it.
+- **The install verifies the whole distribution before any part of it runs.** It downloads its platform's files from
+  the release, from a mirror the project authorizes, or from a local distribution, and checks each file's digest
+  against the pin. It keeps the files read-only in the machine's Dev-Workflows home, filed by version and platform. A
+  mirror or a local distribution is verified by the same digests.
+- **A cached distribution is verified against the pin,** every file of it, before the launcher first runs it for a
+  project, and again whenever one of its files changes.
+- **Installing or replacing a distribution is atomic.** Each install writes into a temporary folder of the home and
+  renames it into place in one step, so two installs of one version end with one copy, and a run never sees a
+  distribution half written. An interrupted install leaves only its temporary folder, which the next install removes
+  once no running install holds it.
 - **The launcher identifies the platform** by its operating system and architecture, and on Linux by its C library
   and that library's version. Where the release has no binary for the platform, or the platform is below the
   release's runtime requirements, the launcher refuses, naming the platform and the platforms the release supports.
@@ -839,8 +874,8 @@ Five trusts are established apart, each on its own evidence:
   the pin names, and the earlier version stays while another project pins it or a process runs it.
 - **An install that fails leaves the home as it was.** The launcher refuses, naming the release, the platform and what
   failed, and never runs another version in the pin's place.
-- **Recovery:** a binary that fails its verification is moved aside and installed again, and a missing one is
-  installed from the pin.
+- **Recovery:** a distribution with a file that fails its verification is moved aside and installed again, and a
+  missing one is installed from the pin.
 - **A version leaves the home** once no registered project pins it and no process runs it. `dev-workflows uninstall`
   removes the home itself, naming what it keeps.
 
@@ -860,39 +895,90 @@ Five trusts are established apart, each on its own evidence:
 
 ## Dependencies
 
-The engine's dependencies restore reproducibly, and locked, on every supported platform.
+The engine's dependencies restore reproducibly and locked on every supported platform, and their integrity is
+established before anything a restore brought is used. The design is
+[the maintainer's approval](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
+of [the earlier decision](../decisions.md#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees)'s
+replacement.
 
-- **Each project's lock file records every package it resolves,** directly or not, and the build restores in locked
-  mode with exactly the SDK `global.json` pins.
-- **That mechanism stays until a replacement shows guarantees equal to it or stronger,** as
-  [the decision](../decisions.md#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees)
-  sets out. Its redesign is [an open question](#open-questions).
-- **The redesign keeps apart** what a project declares, what's resolved, what's verified, what's particular to a
-  platform, and what the toolchain needs.
-- **It verifies each layer of integrity on its own,** and tests a clean package cache and a populated one apart:
-  - the resolved graph: each package and version the restore chose;
-  - each archive: the package as it was downloaded;
-  - the extracted content: the files a build reads from the cache;
-  - the toolchain: the SDK, the runtime and compiler packs, and the native toolchain;
-  - a populated cache: content an earlier restore or another project left there.
-- **Resolution for each platform is investigated,** such as a lock file that records the runtime identifiers' packs,
-  against a lock file for each platform.
-- **An ordinary restore retrieves only what its targets need:** a build for one platform downloads no other platform's
-  packs.
-- **A project's dependency policies are configuration,** in `dev-workflows.yaml`, and the manifests the engine
-  generates from them are JSON.
-- **An update is a change of its own,** reviewed with the difference in what's resolved, and a release verifies its
-  dependencies as it verifies its artifacts.
-- **The redesign meets these requirements:**
-  - exact versions of direct dependencies, and a transitive resolution that's recorded;
-  - each package's content integrity;
-  - platform-specific dependencies, and the runtime, compiler and Native AOT packs;
-  - the SDK's and the native toolchains' requirements;
-  - reproducible restores on every supported platform, from a clean or a populated package cache;
-  - an unexpected dependency change detected;
-  - each platform's package verification;
-  - no unnecessary restore and no duplication.
-- **No other project takes a new dependency policy** until its design is approved.
+### What records them
+
+- **NuGet's lock files record each graph:** the portable graph, and each supported platform's. A lock file holds every
+  package its project resolves, directly or not, with its content hash.
+  - A build for a platform reads the lock file named for its runtime identifier, so its restore records and checks
+    that platform's packages, and downloads no other platform's packs.
+  - Native AOT is enabled only for a platform's build, so the portable restore takes no compiler. The portable build
+    keeps the trimming and AOT analysis, and a warning fails it.
+  - The program and every library it references take a platform's lock file. Tests restore the portable graph alone.
+  - Each platform's lock file repeats its portable graph, a duplication of generated files that's accepted.
+- **The engine's dependency manifest holds only what nothing else establishes reliably.** It's JSON, generated by the
+  engine, and holds:
+  - the SDK archive's SHA-512 for each platform, taken when the `global.json` pin changes, so the install verifies the
+    SDK against the repository rather than against the server it downloads from;
+  - each runtime, host and Native AOT pack's name, version and content hash for each platform, which no lock file
+    records;
+  - the native toolchain's versions for each platform: the C compiler, the linker and the platform SDK.
+- **The build restores locked with exactly the SDK `global.json` pins,** which fixes every pack's version. A
+  platform's build publishes with `dotnet publish -r <rid>`, which restores against that platform's lock file. The
+  build never runs `dotnet restore -r`, which replaces the declared runtime identifiers and fails against the lock
+  files.
+- **Engine operations generate, update, validate and inspect the dependency information:** the lock files and the
+  manifest together.
+  - An update is a change of its own. It shows every direct, transitive, platform, SDK, compiler and native
+    toolchain change for review, a transitive change the update didn't name included.
+  - Validation fails a lock file or a manifest that a fresh evaluation would change, as a locked restore fails a
+    declared version that moved.
+
+### Restoring and integrity
+
+- **A protected build restores into an isolated package folder that starts empty.** A gate's protected verification
+  and a release's build are protected builds. An empty folder is the state in which NuGet checks each archive against
+  the lock file's content hash and verifies its signature.
+- **Integrity is established before any build or publish uses what was restored:**
+  - the resolved graph, against the lock files;
+  - each archive, against its content hash;
+  - each pack, against the manifest;
+  - the SDK, against its SHA-512, before it's installed;
+  - the native toolchain, against its recorded versions, failing where the runner's differ.
+- **Restoring, verifying and compiling are separate steps** where a guarantee needs it. The build and the publish that
+  follow a verified restore run without restoring, so no implicit restore changes what was verified.
+- **Ordinary development uses a populated package cache.** Its trust boundary is the developer's own environment: an
+  archive or an extracted file changed in a populated cache, a build's `.props` or `.targets` among them, goes
+  undetected by NuGet. A verification obtained in a development environment never satisfies a requirement for a
+  protected build environment.
+- **Validating a populated cache is investigated** for its cost and necessity before it adds any work to ordinary
+  development.
+
+### Signatures
+
+- **NuGet verifies signatures in accept mode:** a signed package must verify, and an unsigned one is accepted.
+  Requiring signatures can't behave consistently today:
+  - macOS verifies no signature by default, and Microsoft doesn't support its verification there and recommends
+    leaving it disabled;
+  - with verification enabled, macOS refuses packages whose timestamps come from a certificate it distrusts;
+  - a list of trusted signers has to follow nuget.org's certificate rotations.
+- **The integrity guarantees come from the dependency information and content verification,** so no platform depends
+  on a signature requirement it doesn't support. Stronger signature requirements are investigated where a platform
+  supports them reliably.
+- **What each platform verifies,** for a protected build's restore into an empty folder:
+
+  | Platform | A package's content hash | A package's signature |
+  | --- | --- | --- |
+  | Windows | Against the lock file | Verified in accept mode |
+  | Linux | Against the lock file | Verified in accept mode |
+  | macOS | Against the lock file | Not verified |
+
+### What's still investigated
+
+- whether each runtime pack a restore downloads is needed;
+- each platform's exact restore requirements;
+- the native compiler's, the linker's and the platform SDK's requirements for a Native AOT publish;
+- provisioning the SDK and the native toolchains independently of a runner image's defaults;
+- how the lock files behave on each supported developer machine, such as Linux and Windows on Arm64 and macOS on x64;
+- telling a probe's expected negative result, such as a tampered package refused, from a failure of the probe
+  itself.
+
+No other project takes this dependency policy without a design of its own and its approval.
 
 ## Processing and performance
 
@@ -1112,22 +1198,21 @@ A command's contract, as `dev-workflows documents check --json` might answer:
 
 ## Open questions
 
-- **The trust model,** a proposal of its own for the maintainer's approval before stage 9 replaces today's release
-  verification, as [The trust model](#the-trust-model) sets out. Its part the install's integrity needs comes first.
+- **The trust model's revised proposal,** for the maintainer's final approval of [its direction](#the-trust-model),
+  before stage 9 replaces today's release verification. Its part the install's integrity needs comes first.
 - **The YAML library,** chosen from the measurements and comparison
   [the configuration and workflows design](configuration-and-workflows-design.md#the-yaml-implementation) sets out.
 - **Whether a Native AOT build is reproducible bit for bit** on the same platform. Where it isn't, a build from source
   is verified by its provenance, the tag and the toolchain it was built from, rather than by the release's digest.
-- **SQLite's native library,** which ships beside the binary: the release attaches each platform's program and the
-  library as one archive with its digest, or links SQLite into the binary statically, which the measurements don't
-  cover.
+- **Linking SQLite statically into the Native AOT binary,** investigated for each platform's support, the
+  distribution's size, start and execution, the build's complexity, dependency integrity, licensing and maintenance,
+  and the SQLite provider's compatibility.
 - **The Linux baseline:** a binary built on Ubuntu 24.04 needs glibc 2.34, and an older baseline needs an older build
   image.
 - **Signing the binaries for their operating systems:** macOS's Developer ID signature and notarization, and
   Windows' Authenticode signature, each with its cost.
-- **Dependency management,** designed again as a whole for the maintainer's approval, with resolution for each
-  platform investigated, as [Dependencies](#dependencies) sets out. The lock files and the locked restores hold until
-  a replacement shows equal or stronger guarantees.
+- **Dependency management's remaining investigations,** as [What's still investigated](#whats-still-investigated)
+  lists.
 
 ## Alternatives turned down
 
@@ -1140,6 +1225,10 @@ A command's contract, as `dev-workflows documents check --json` might answer:
 - **A self-contained single file,** which starts five to eleven times slower than Native AOT, at five times its size.
 - **Exact versions, a mapped package source and required signatures in place of the lock files,** which don't on
   their own give every guarantee a locked restore gives.
+- **One lock file holding every platform's runtime identifiers,** which makes every restore download each platform's
+  packs: 301 MB for a clean restore, against 43.5 MB with a lock file for each platform.
+- **NuGet's signature verification required on every platform,** which macOS doesn't support and which refuses
+  packages with a distrusted timestamp there.
 - **Speeding up the PowerShell,** which keeps each command's start and leaves the records parsed back from Markdown.
 - **A binary PowerShell module of the engine,** which would bind the engine to the .NET version PowerShell runs on,
   and keep each command's start.
@@ -1164,6 +1253,8 @@ A command's contract, as `dev-workflows documents check --json` might answer:
 
 ## Related decisions
 
+- [The dependency design, the configuration design and the MontaFlow identity are approved, with
+  amendments](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
 - [The engine is built around configurable workflows, and each project configures what it
   needs](../decisions.md#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
 - [The workflow engine design's revision for `2.0.0` is approved, with
