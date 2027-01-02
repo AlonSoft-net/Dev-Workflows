@@ -70,6 +70,16 @@ switch (args[0])
         return 0;
     }
 
+    // Writes that it started, then runs until a file named as its report with ".go" after it is made.
+    case "gate":
+        File.WriteAllText(report, "started");
+        while (!File.Exists(report + ".go"))
+        {
+            Thread.Sleep(50);
+        }
+
+        return 0;
+
     case "sleep":
         Thread.Sleep(Timeout.Infinite);
         return 0;
