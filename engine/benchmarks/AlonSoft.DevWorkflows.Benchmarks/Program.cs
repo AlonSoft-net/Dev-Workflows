@@ -31,7 +31,14 @@ for (int index = 0; index < args.Length; index += 2)
 
     switch (name)
     {
-        case "--runs": runs = int.Parse(value, CultureInfo.InvariantCulture); break;
+        case "--runs":
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out runs) || runs < 1)
+            {
+                await Console.Error.WriteLineAsync($"--runs takes a whole number of runs from 1, where {value} was given.");
+                return 2;
+            }
+
+            break;
         case "--root": root = Path.GetFullPath(value); break;
         case "--repository": repository = value; break;
         case "--release": release = value; break;
