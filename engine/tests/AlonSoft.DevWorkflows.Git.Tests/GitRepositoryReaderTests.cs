@@ -165,13 +165,12 @@ public sealed class GitRepositoryReaderTests
         string commit = repository.Commit("a large file");
         string blob = repository.Git("rev-parse", $"{commit}:large.txt");
         CancellationToken cancellation = TestContext.Current.CancellationToken;
-        GitObjectReader objects = new(repository.Folder, ArrayPool<byte>.Shared);
-        using Process git = Process.GetProcessById(objects.ProcessId);
         using CancellationTokenSource cancelling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
-        // The read returns at its first wait on git's answer, and the next part it reads finds it cancelled.
+        // The read is cancelled as it rents its content's buffer, after git's header, and its next part finds it cancelled.
+        GitObjectReader objects = new(repository.Folder, new PoolActingAtRent(cancelling.Cancel));
+        using Process git = Process.GetProcessById(objects.ProcessId);
         Task<RepositoryContent> read = objects.ReadContentAsync(blob, cancelling.Token);
-        await cancelling.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => (await read).Dispose());
         RepositoryReadException later = await Assert.ThrowsAsync<RepositoryReadException>(async () => await objects.ReadInfoAsync("dev", cancellation));
@@ -190,15 +189,15 @@ public sealed class GitRepositoryReaderTests
         repository.Write("large.txt", new string('x', 32 * 1024 * 1024));
         string commit = repository.Commit("a large file");
         string blob = repository.Git("rev-parse", $"{commit}:large.txt");
-        GitObjectReader objects = new(repository.Folder, ArrayPool<byte>.Shared);
+        // The reader is disposed as the read rents its content's buffer, after git's header, while the read holds its turn.
+        GitObjectReader objects = null!;
+        Task disposing = Task.CompletedTask;
+        objects = new(repository.Folder, new PoolActingAtRent(() => disposing = objects.DisposeAsync().AsTask()));
         using Process git = Process.GetProcessById(objects.ProcessId);
-
-        // The read holds its turn from its start, and returns at its first wait on git's answer.
         Task<RepositoryContent> read = objects.ReadContentAsync(blob, TestContext.Current.CancellationToken);
-        Assert.False(read.IsCompleted, "The read completed before its reader was disposed.");
-        await objects.DisposeAsync();
 
         RepositoryReadException refusal = await Assert.ThrowsAsync<RepositoryReadException>(async () => (await read).Dispose());
+        await disposing;
         Assert.True(git.HasExited, "git cat-file still runs after its reader was disposed.");
         Assert.Equal($"git cat-file in {repository.Folder} can't read {blob}, since it stopped when its reader was disposed.", refusal.Message);
     }
@@ -387,4 +386,16 @@ public sealed class GitRepositoryReaderTests
 
     private static async Task<IRepositoryReader> OpenAsync(string root) =>
         await new GitRepositorySource().OpenAsync(root, TestContext.Current.CancellationToken);
+
+    // A pool that runs an action each time a buffer is rented from it, then rents from the shared pool.
+    private sealed class PoolActingAtRent(Action atRent) : ArrayPool<byte>
+    {
+        public override byte[] Rent(int minimumLength)
+        {
+            atRent();
+            return Shared.Rent(minimumLength);
+        }
+
+        public override void Return(byte[] array, bool clearArray = false) => Shared.Return(array, clearArray);
+    }
 }
