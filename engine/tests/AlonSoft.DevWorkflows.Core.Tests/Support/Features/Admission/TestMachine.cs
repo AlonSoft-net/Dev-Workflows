@@ -35,10 +35,12 @@ internal sealed class TestMachine
     public void Measure(OperationKey key, double processors, long memory) => Demand.RecordDemand(new DemandMeasurement(
         key, Start, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10 * processors), memory, ProcessTreeAccounting.JobObject));
 
-    // Holds room for a run of the process given.
+    // Holds room for a run of the process given, reserved a minute before the clock's start, so before any reading of
+    // the load an admission takes.
     public ReservationSnapshot Hold(long id, ProcessIdentity holder, double processors, long memory)
     {
-        ReservationSnapshot reservation = new(id, holder, new OperationKey("example", "example.other", ""), new ResourceDemand(processors, memory), Start);
+        ReservationSnapshot reservation = new(
+            id, holder, new OperationKey("example", "example.other", ""), new ResourceDemand(processors, memory), Start - TimeSpan.FromMinutes(1));
         Reservations.Hold(reservation);
         return reservation;
     }

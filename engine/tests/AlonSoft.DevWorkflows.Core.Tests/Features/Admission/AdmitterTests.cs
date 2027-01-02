@@ -239,6 +239,31 @@ public sealed class AdmitterTests
         _ = Assert.Single(machine.Reservations.Held);
     }
 
+    // Four admissions read the load before any of them reserves, as runs started together do: the load has room for one,
+    // and none of their readings can show the runs the others admit.
+    [Fact]
+    public async Task AdmissionsSharingOneReadingOfTheLoadAdmitOnlyTheRunsItHasRoomFor()
+    {
+        const int admissions = 4;
+        TestMachine machine = new();
+        machine.Load.Busy = () => 0.5;
+        machine.Measure(Key, processors: 2.5, memory: Gigabyte);
+        Admitter admitter = machine.CreateAdmitter();
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        using CountdownEvent allRead = new(admissions);
+        machine.Reservations.WaitingToWrite = () =>
+        {
+            _ = allRead.Signal();
+            Assert.True(allRead.Wait(TimeSpan.FromSeconds(30), cancellation), "The admissions never all read the load.");
+        };
+
+        AdmissionDecision[] decisions = await Task.WhenAll(
+            Enumerable.Range(0, admissions).Select(_ => Task.Run(() => admitter.TryAdmitAsync(Key, cancellation), cancellation)));
+
+        Assert.Equal(1, decisions.Count(decision => decision.Admitted));
+        _ = Assert.Single(machine.Reservations.Held);
+    }
+
     [Theory]
     [InlineData(false, "the stand-in reading failed")]
     [InlineData(true, "gives no load")]

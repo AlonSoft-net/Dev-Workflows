@@ -6,14 +6,17 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// <summary>
 /// The machine's room for a run: its processors and memory, less the larger of what its load shows in use and what its
 /// reservations hold, for each on its own. The load shows the runs no reservation holds, as a <c>1.x</c> release's, and
-/// a reservation holds a run's room before its load shows.
+/// a reservation holds a run's room before its load shows. A reservation made since the load's reading began counts on
+/// top of the load, since the reading can't show its run.
 /// </summary>
 /// <param name="ProcessorCount">The processors.</param>
 /// <param name="ProcessorBusy">The share of the processors' time the load kept busy across its reading.</param>
 /// <param name="MemoryTotal">The physical memory, in bytes.</param>
 /// <param name="MemoryAvailable">The physical memory the load leaves available, in bytes.</param>
 /// <param name="Reserved">The room the reservations hold.</param>
-public sealed record MachineRoom(int ProcessorCount, double ProcessorBusy, long MemoryTotal, long MemoryAvailable, ResourceDemand Reserved)
+/// <param name="Unseen">The room the reservations made since the load's reading began hold, of <paramref name="Reserved"/>.</param>
+public sealed record MachineRoom(
+    int ProcessorCount, double ProcessorBusy, long MemoryTotal, long MemoryAvailable, ResourceDemand Reserved, ResourceDemand Unseen)
 {
     // The room a run never measured asks for, as a 1.x run does: its processors under three-quarters busy, and a quarter
     // of its memory available, or 4 GB where a quarter is more.
@@ -23,14 +26,17 @@ public sealed record MachineRoom(int ProcessorCount, double ProcessorBusy, long 
     private const double Gigabyte = 1024 * 1024 * 1024;
 
     /// <summary>The processors neither the load nor the reservations keep busy.</summary>
-    public double ProcessorsFree => ProcessorCount - Math.Max(ProcessorBusy * ProcessorCount, Reserved.Processors);
+    public double ProcessorsFree => ProcessorCount - Math.Max((ProcessorBusy * ProcessorCount) + Unseen.Processors, Reserved.Processors);
 
     /// <summary>The memory neither the load nor the reservations hold, in bytes.</summary>
-    public long MemoryFree => MemoryTotal - Math.Max(MemoryTotal - MemoryAvailable, Reserved.Memory);
+    public long MemoryFree => MemoryTotal - Math.Max(MemoryTotal - MemoryAvailable + Unseen.Memory, Reserved.Memory);
 
-    /// <summary>The machine's room between two readings of its load, with the room its reservations hold.</summary>
+    /// <summary>
+    /// The machine's room between two readings of its load, with the room its reservations hold, and of that the room
+    /// those made since the first reading hold.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The readings give no load, as the exception names.</exception>
-    public static MachineRoom Between(MachineLoadSnapshot earlier, MachineLoadSnapshot later, ResourceDemand reserved)
+    public static MachineRoom Between(MachineLoadSnapshot earlier, MachineLoadSnapshot later, ResourceDemand reserved, ResourceDemand unseen)
     {
         long total = later.ProcessorTotal - earlier.ProcessorTotal;
         long idle = later.ProcessorIdle - earlier.ProcessorIdle;
@@ -46,7 +52,7 @@ public sealed record MachineRoom(int ProcessorCount, double ProcessorBusy, long 
                 $"The memory read as {later.MemoryAvailable} available of {later.MemoryTotal}, on {later.ProcessorCount} processors, which gives no room.");
         }
 
-        return new MachineRoom(later.ProcessorCount, 1 - ((double)idle / total), later.MemoryTotal, later.MemoryAvailable, reserved);
+        return new MachineRoom(later.ProcessorCount, 1 - ((double)idle / total), later.MemoryTotal, later.MemoryAvailable, reserved, unseen);
     }
 
     /// <summary>The room a run never measured asks for on this machine.</summary>
