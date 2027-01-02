@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Features.Documents;
 
@@ -42,16 +41,23 @@ public sealed class MarkdownLinkParserTests
     [Theory]
     [InlineData("w <a x ")]
     [InlineData("w <img x ")]
-    public void ReadsTagsNoneOfWhichClosesInTimeLinearInTheProse(string repeated)
+    public void ReadsTagsNoneOfWhichClosesInWorkLinearInTheProse(string repeated)
     {
-        // 280 KB, which a search from each tag to the prose's end took 15 s over.
-        string markdown = string.Concat(Enumerable.Repeat(repeated, 280 * 1024 / repeated.Length));
-        Stopwatch clock = Stopwatch.StartNew();
+        // A search from each tag to the prose's end examines each place once for each tag before it: 280 KB took 15 s.
+        foreach (int kilobytes in (int[])[28, 280])
+        {
+            string markdown = string.Concat(Enumerable.Repeat(repeated, kilobytes * 1024 / repeated.Length));
+            byte[] text = Encoding.UTF8.GetBytes(markdown);
+            DocumentLines lines = DocumentLines.Read(text);
+            bool[] code = MarkdownCodeBlockParser.Parse(text, lines).MarkCodeLines(lines.Count);
 
-        string links = Links(markdown);
+            IReadOnlyList<MarkdownLink> links = MarkdownLinkParser.Parse(text, lines, code, out long steps);
 
-        Assert.Equal(string.Empty, links);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Reading 280 KB of unclosed tags took {clock.Elapsed}.");
+            Assert.Empty(links);
+
+            // Each tag's search ends where the last one found nothing, so each place is examined a few times at most.
+            Assert.True(steps <= 3L * text.Length, $"Reading {kilobytes} KB of unclosed tags examined {steps} places of {text.Length}.");
+        }
     }
 
     private static string Links(string markdown)

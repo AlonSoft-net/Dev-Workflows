@@ -34,7 +34,15 @@ internal static class MarkdownLinkParser
     /// <param name="lines">The document's lines.</param>
     /// <param name="code">Whether each line is in a code block.</param>
     /// <returns>Each link, in the order its kind and position give: the Markdown links, then the HTML links.</returns>
-    public static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code)
+    public static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code) => Parse(text, lines, code, out _);
+
+    /// <summary>Finds the links of a document's prose, and counts the work the search for HTML links does.</summary>
+    /// <param name="text">The document's bytes.</param>
+    /// <param name="lines">The document's lines.</param>
+    /// <param name="code">Whether each line is in a code block.</param>
+    /// <param name="htmlSteps">How many times the search for HTML links examined a place of the prose.</param>
+    /// <returns>Each link, in the order its kind and position give: the Markdown links, then the HTML links.</returns>
+    internal static IReadOnlyList<MarkdownLink> Parse(ReadOnlySpan<byte> text, DocumentLines lines, bool[] code, out long htmlSteps)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(code);
@@ -71,7 +79,7 @@ internal static class MarkdownLinkParser
             Dictionary<string, string> definitions = ReadDefinitions(prose, map);
             List<MarkdownLink> links = [];
             ReadMarkdownLinks(prose, map, definitions, links);
-            ReadHtmlLinks(prose, map, links);
+            htmlSteps = ReadHtmlLinks(prose, map, links);
             return links;
         }
         finally
@@ -444,9 +452,11 @@ internal static class MarkdownLinkParser
         return false;
     }
 
-    private static void ReadHtmlLinks(ReadOnlySpan<byte> prose, ProseLines map, List<MarkdownLink> links)
+    // Reads the HTML links, and gives how many times it examined a place of the prose.
+    private static long ReadHtmlLinks(ReadOnlySpan<byte> prose, ProseLines map, List<MarkdownLink> links)
     {
         int at = 0;
+        long steps = 0;
 
         // Where a search for each attribute found none, up to the end of the tag it searched. A later element of the
         // same kind that opens before there searches a part of the same tag, and finds none either, so each part of the
@@ -459,12 +469,13 @@ internal static class MarkdownLinkParser
 
             if (opening < 0)
             {
-                return;
+                return steps;
             }
 
             opening += at;
+            steps++;
 
-            if (TryMatchHtmlLink(prose, opening, ref searched, out int valueStart, out int valueEnd, out int end))
+            if (TryMatchHtmlLink(prose, opening, ref searched, ref steps, out int valueStart, out int valueEnd, out int end))
             {
                 links.Add(new MarkdownLink(WebUtility.HtmlDecode(MarkdownText.Decode(prose[valueStart..valueEnd])), map.LineOf(opening)));
                 at = end;
@@ -474,10 +485,12 @@ internal static class MarkdownLinkParser
                 at = opening + 1;
             }
         }
+
+        return steps;
     }
 
     // Matches an a element's href or an img element's src at the element's opening bracket.
-    private static bool TryMatchHtmlLink(ReadOnlySpan<byte> prose, int opening, ref HtmlSearch searched, out int valueStart, out int valueEnd, out int end)
+    private static bool TryMatchHtmlLink(ReadOnlySpan<byte> prose, int opening, ref HtmlSearch searched, ref long steps, out int valueStart, out int valueEnd, out int end)
     {
         valueStart = valueEnd = end = 0;
         int at = opening + 1;
@@ -518,6 +531,8 @@ internal static class MarkdownLinkParser
 
         while (true)
         {
+            steps++;
+
             if (TryMatchAttribute(prose, candidate, attribute, out valueStart, out valueEnd, out end))
             {
                 return true;
@@ -527,6 +542,7 @@ internal static class MarkdownLinkParser
             while (candidate < prose.Length && prose[candidate] != '>' && !MarkdownText.IsWhitespace(prose, candidate))
             {
                 candidate += MarkdownText.CharacterLength(prose, candidate);
+                steps++;
             }
 
             if (candidate >= prose.Length || prose[candidate] == '>')
