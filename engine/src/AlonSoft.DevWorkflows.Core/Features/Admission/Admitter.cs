@@ -13,9 +13,10 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// </summary>
 /// <remarks>
 /// A run nested in an admitted run, or in a <c>1.x</c> heavy run, starts at once and reserves nothing, since the room it
-/// would wait on is its ancestor's: both mark the processes they start through <see cref="NestingMark"/>. A run alone on
-/// the machine starts wherever a <c>1.x</c> run would, whatever its demand, so a demand above what the machine can give
-/// never keeps it waiting.
+/// would wait on is its ancestor's: both mark the processes they start through <see cref="NestingMark"/>. A run whose
+/// demand the machine can seldom fit beside its normal load starts where a <c>1.x</c> run would once no reservation is
+/// held, so a demand near or above what the machine can give never keeps it waiting. A smaller demand waits for its
+/// room, even where a <c>1.x</c> run would start.
 /// </remarks>
 internal sealed class Admitter(
     IMachineLoadReader loadReader,
@@ -146,8 +147,9 @@ internal sealed class Admitter(
             : new MachineRoom(capacity.ProcessorCount, 0, capacity.MemoryTotal, capacity.MemoryTotal, reserved, default);
         ResourceDemand demand = measured ?? room.UnmeasuredDemand;
 
-        // A run alone on the machine asks for no more than a 1.x run would, so a demand the machine can't give never waits.
-        if (!room.Fits(demand) && !(held.Count == 0 && room.Fits(room.UnmeasuredDemand)))
+        // A run with a demand the machine seldom fits asks, alone, for no more than a 1.x run would, so it never waits on
+        // room the machine can't give.
+        if (!room.Fits(demand) && !(room.SeldomFits(demand) && held.Count == 0 && room.Fits(room.UnmeasuredDemand)))
         {
             transaction.Commit();
             return new AdmissionDecision(false, null, room.Describe(demand), unread);

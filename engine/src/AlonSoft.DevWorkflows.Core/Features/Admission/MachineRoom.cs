@@ -65,6 +65,13 @@ public sealed record MachineRoom(
     /// </summary>
     public bool Fits(ResourceDemand demand) => demand.Processors < ProcessorsFree && demand.Memory <= MemoryFree;
 
+    /// <summary>
+    /// Whether the demand given is one the machine can seldom fit beside its normal load: three-quarters of its processors
+    /// or more, or more memory than a run never measured asks for.
+    /// </summary>
+    public bool SeldomFits(ResourceDemand demand) =>
+        demand.Processors >= ProcessorCount * (1 - UnmeasuredProcessorShare) || demand.Memory > UnmeasuredDemand.Memory;
+
     /// <summary>The room, and what a run of the demand given asks for, as a wait's line says them.</summary>
     public string Describe(ResourceDemand demand) => string.Create(
         CultureInfo.InvariantCulture,
