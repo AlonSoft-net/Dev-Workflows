@@ -56,6 +56,15 @@ public sealed class ProgramTests
     }
 
     [Fact]
+    public async Task ACommandLineItCantReadIsRefusedWithNothingOnItsOutput()
+    {
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--rot", "--json");
+
+        Assert.Equal((2, ""), (exitCode, output));
+        Assert.Contains("Unrecognized command or argument '--rot'.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DocumentsCheckReadsEachHistoryLinkPastOnesGitCantAnswer()
     {
         const string Address = "https://github.com/sample-org/sample";

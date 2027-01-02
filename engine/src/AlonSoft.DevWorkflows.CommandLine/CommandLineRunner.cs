@@ -5,19 +5,49 @@ using AlonSoft.DevWorkflows.Core.Features.Versions;
 
 namespace AlonSoft.DevWorkflows.CommandLine;
 
-/// <summary>Runs the command a command line gives, on the program's root command.</summary>
+/// <summary>
+/// Runs the command a command line gives, on the program's root command, and exits as <see cref="ExitCodes"/> sets out:
+/// a command line it can't read is refused, its errors and usage written to the error output, an exception the command
+/// didn't expect is the engine's failure, and a cancel is an interruption.
+/// </summary>
 internal sealed class CommandLineRunner(
     IEngineVersionReader versionReader,
     IOperation<DocumentsCheckInput, DocumentsCheckResult> documentsCheck) : ICommandLineRunner
 {
     /// <inheritdoc />
-    public Task<int> RunAsync(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    public async Task<int> RunAsync(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
         RootCommand root = ProgramCommand.Create(versionReader, documentsCheck);
-        return root.Parse(arguments).InvokeAsync(new InvocationConfiguration { Output = output, Error = error }, cancellationToken);
+        ParseResult parsed = root.Parse(arguments);
+
+        if (parsed.Errors.Count > 0)
+        {
+            // The errors and the usage both go to the error output, so the output holds a contract or nothing.
+            _ = await parsed.InvokeAsync(new InvocationConfiguration { Output = error, Error = error }, cancellationToken).ConfigureAwait(false);
+            return ExitCodes.Refused;
+        }
+
+        try
+        {
+            return await parsed.InvokeAsync(
+                new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await error.WriteLineAsync("The run was cancelled.").ConfigureAwait(false);
+            return ExitCodes.Cancelled;
+        }
+#pragma warning disable CA1031 // The program's last handler reports every exception a command didn't expect as the engine's failure.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            await error.WriteLineAsync($"The engine failed: {exception}").ConfigureAwait(false);
+            return ExitCodes.Failed;
+        }
     }
 }

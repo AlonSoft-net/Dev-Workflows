@@ -21,24 +21,24 @@ public sealed class VersionOptionTests
     }
 
     [Fact]
-    public void NoCommandShowsTheHelpAndFails()
+    public void NoCommandShowsTheHelpAsAnErrorAndRefuses()
     {
         CommandLineRun run = CommandLineRun.Run("9.8.7-alpha.6");
 
-        Assert.Equal((1, ""), (run.ExitCode, run.Error));
-        Assert.Contains("Usage:", run.Output, StringComparison.Ordinal);
-        Assert.Contains("--version", run.Output, StringComparison.Ordinal);
+        Assert.Equal((2, ""), (run.ExitCode, run.Output));
+        Assert.Contains("Usage:", run.Error, StringComparison.Ordinal);
+        Assert.Contains("--version", run.Error, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("'--jsn'", "--version", "--jsn")]
     [InlineData("'extra'", "--version", "extra")]
     [InlineData("'--jsn'", "--jsn")]
-    public void ATokenTheCommandLineDoesNotTakeFailsTheRun(string named, params string[] arguments)
+    public void ATokenTheCommandLineDoesNotTakeIsRefused(string named, params string[] arguments)
     {
         CommandLineRun run = CommandLineRun.Run("9.8.7-alpha.6", arguments);
 
-        Assert.Equal(1, run.ExitCode);
+        Assert.Equal(2, run.ExitCode);
         Assert.Contains($"Unrecognized command or argument {named}.", run.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("9.8.7-alpha.6", run.Output, StringComparison.Ordinal);
     }

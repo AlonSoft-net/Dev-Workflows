@@ -7,7 +7,7 @@ using AlonSoft.DevWorkflows.Core.Features.Versions;
 namespace AlonSoft.DevWorkflows.CommandLine;
 
 /// <summary>The program's root command, <c>dev-workflows</c>, with its options.</summary>
-/// <remarks>Given no command, it shows the help and fails, since it did nothing it was asked.</remarks>
+/// <remarks>Given no command, it shows the help on the error output and refuses, since it did nothing it was asked.</remarks>
 internal static class ProgramCommand
 {
     /// <summary>Creates the root command, its <c>--version</c> answered by the reader given, and its commands.</summary>
@@ -34,8 +34,20 @@ internal static class ProgramCommand
         root.Subcommands.Add(DocumentsCheckCommand.Create(documentsCheck, json));
         root.SetAction(parseResult =>
         {
-            new HelpAction().Invoke(parseResult);
-            return 1;
+            // Usage shown for a command line that names no command goes to the error output, as a refusal's does.
+            TextWriter output = parseResult.InvocationConfiguration.Output;
+            parseResult.InvocationConfiguration.Output = parseResult.InvocationConfiguration.Error;
+
+            try
+            {
+                new HelpAction().Invoke(parseResult);
+            }
+            finally
+            {
+                parseResult.InvocationConfiguration.Output = output;
+            }
+
+            return ExitCodes.Refused;
         });
         return root;
     }
