@@ -216,6 +216,25 @@ public sealed class GitRepositoryReaderTests
         Assert.Equal("fatal: short and whole", new GitRun(128, [], "fatal: short\n  and whole\n").ErrorText);
     }
 
+    [Theory]
+    [InlineData(2000)]
+    [InlineData(8000)]
+    public void GitsErrorOutputIsCutBetweenCharacters(int cut)
+    {
+        // A character outside the basic plane, two UTF-16 units, across the cut of the quote at 2000 units or of the text
+        // it's made from at 8000. Before the cut at 8000, runs of spaces keep the quote itself under 2000 units.
+        string before = cut == 2000
+            ? new string('a', cut - 1)
+            : string.Concat(Enumerable.Repeat("a         ", 799)) + new string('a', cut - 1 - 7990);
+        string written = before + "\U0001F600" + new string('b', 9000);
+
+        string quoted = new GitRun(128, [], written).ErrorText;
+        string kept = quoted[..quoted.IndexOf('…', StringComparison.Ordinal)];
+
+        Assert.False(char.IsHighSurrogate(kept[^1]), $"The quote ends with half of a character, after {kept.Length} units.");
+        Assert.EndsWith("aaaaaaaaa", kept, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task APathWithANullCharacterNamesNothing()
     {

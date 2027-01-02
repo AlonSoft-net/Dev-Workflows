@@ -89,13 +89,19 @@ internal static class GitProcess
         ArgumentNullException.ThrowIfNull(errorOutput);
 
         // Whitespace made single spaces shortens text by less than four times, in any but a run of blank output.
-        string head = errorOutput.Length > QuotedLength * 4 ? errorOutput[..(QuotedLength * 4)] : errorOutput;
+        string head = errorOutput[..CutAt(errorOutput, QuotedLength * 4)];
         string spaced = string.Join(' ', head.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         return spaced.Length <= QuotedLength && head.Length == errorOutput.Length
             ? spaced
-            : $"{spaced[..Math.Min(spaced.Length, QuotedLength)]}… (cut here, of {errorOutput.Length} characters git wrote)";
+            : $"{spaced[..CutAt(spaced, QuotedLength)]}… (cut here, of {errorOutput.Length} characters git wrote)";
     }
+
+    // Where text is cut to at most the length given: a character before it where the cut would split a surrogate pair.
+    private static int CutAt(string text, int length) =>
+        text.Length <= length ? text.Length
+        : char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]) ? length - 1
+        : length;
 
     /// <summary>Runs git to its end, and gives its exit code, its output's bytes and its error output.</summary>
     /// <param name="folder">The folder git runs in.</param>
