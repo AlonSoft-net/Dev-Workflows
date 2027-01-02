@@ -240,7 +240,10 @@ public sealed class ProgramTests
 
         (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
 
-        Assert.Equal((1, "README.md:3 links to outside.md, and outside.md doesn't exist\n3 documents, 2 links, 1 problems\n", ""), (exitCode, output, error));
+        const string Expected = "README.md:3 links to outside.md, and outside.md doesn't exist\n3 documents, 2 links, 1 problems\n";
+        Assert.True(
+            (exitCode, output, error) == (1, Expected, ""),
+            $"The check exited with {exitCode}, writing {output} and {error}, where {inside} links to {new FileInfo(inside).LinkTarget}.");
     }
 
     [Theory]
