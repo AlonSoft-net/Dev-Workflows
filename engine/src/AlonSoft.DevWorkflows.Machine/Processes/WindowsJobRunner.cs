@@ -105,14 +105,14 @@ internal static class WindowsJobRunner
         {
             if (program.IndexOfAny(['%', '"']) >= 0)
             {
-                throw new InvalidOperationException(
+                throw new ProgramNotRunnableException(
                     $"The run's program, {program}, is a batch file, which cmd.exe runs, and its path holds a character cmd.exe reads as its own syntax, so it isn't run.");
             }
 
             string? unsafeArgument = launch.Arguments.FirstOrDefault(argument => argument.IndexOfAny(BatchSyntax) >= 0);
             if (unsafeArgument is not null)
             {
-                throw new InvalidOperationException(
+                throw new ProgramNotRunnableException(
                     $"The run's program, {program}, is a batch file, which cmd.exe runs, and its argument '{unsafeArgument}' holds " +
                     "a character cmd.exe reads as its own syntax, so it isn't run.");
             }
@@ -128,7 +128,7 @@ internal static class WindowsJobRunner
             return (shell, line.Append('"').ToString());
         }
 
-        throw new InvalidOperationException(
+        throw new ProgramNotRunnableException(
             $"The run's program, {program}, is neither a program nor a batch file, so Windows can't start it as a process.");
     }
 
@@ -168,7 +168,7 @@ internal static class WindowsJobRunner
                         Kernel32.ExtendedStartupInfoPresent | Kernel32.CreateUnicodeEnvironment, block, null, ref startup,
                         out Kernel32.ProcessInformation process))
                     {
-                        throw Failure($"The run's process couldn't start from the command line {commandLine}", launch);
+                        throw StartFailure($"The run's process couldn't start from the command line {commandLine}", launch);
                     }
 
                     return process;
@@ -222,6 +222,20 @@ internal static class WindowsJobRunner
         {
             _ = registration.Unregister(null);
         }
+    }
+
+    // The failure to start the run's process, as the error names it: a program that's gone, or one Windows can't run.
+    private static InvalidOperationException StartFailure(string what, ProcessLaunch launch)
+    {
+        int error = Marshal.GetLastPInvokeError();
+        string message = $"{what}, running {launch.FileName}: {new Win32Exception(error).Message}";
+        return error switch
+        {
+            Kernel32.ErrorFileNotFound or Kernel32.ErrorPathNotFound => new ProgramNotFoundException(message),
+            Kernel32.ErrorAccessDenied or Kernel32.ErrorBadFormat or Kernel32.ErrorInvalidFormat or Kernel32.ErrorMachineTypeMismatch
+                => new ProgramNotRunnableException(message),
+            _ => new InvalidOperationException(message),
+        };
     }
 
     // The failure, with the error the call that failed left, read before any other call can replace it.

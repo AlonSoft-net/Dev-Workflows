@@ -28,7 +28,7 @@ public sealed class ProgramResolverTests : IDisposable
         {
             WriteProgram(planted);
 
-            InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => ProgramResolver.Resolve(name, path, null, Windows));
+            ProgramNotFoundException refusal = Assert.Throws<ProgramNotFoundException>(() => ProgramResolver.Resolve(name, path, null, Windows));
             Assert.StartsWith($"The run's program, {name}, is on none of the PATH's full folders", refusal.Message, StringComparison.Ordinal);
 
             string expected = Path.Combine(onPath, name + (Windows ? ".exe" : ""));
@@ -63,7 +63,7 @@ public sealed class ProgramResolverTests : IDisposable
         Dictionary<string, string> environment = new() { [Windows ? "Path" : "PATH"] = onPath };
 
         Assert.Equal(program, ProgramResolver.Resolve(new ProcessLaunch(name, []) { Environment = environment }), FileNames);
-        Assert.Throws<InvalidOperationException>(() => ProgramResolver.Resolve(new ProcessLaunch(name, [])));
+        Assert.Throws<ProgramNotFoundException>(() => ProgramResolver.Resolve(new ProcessLaunch(name, [])));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class ProgramResolverTests : IDisposable
         WriteProgram(program);
 
         Assert.Equal(program, ProgramResolver.Resolve(program, "", null, Windows));
-        Assert.Throws<InvalidOperationException>(() => ProgramResolver.Resolve(folder.Combine("missing"), "", null, Windows));
+        Assert.Throws<ProgramNotFoundException>(() => ProgramResolver.Resolve(folder.Combine("missing"), "", null, Windows));
     }
 
     [Fact]
@@ -111,6 +111,7 @@ public sealed class ProgramResolverTests : IDisposable
         WriteProgram(Path.Combine(second, "example"));
 
         Assert.Equal(Path.Combine(second, "example"), ProgramResolver.Resolve("example", string.Join(PathSeparator, first, second), null, Windows));
+        _ = Assert.Throws<ProgramNotRunnableException>(() => ProgramResolver.Resolve("example", first, null, Windows));
     }
 
     private static void WriteProgram(string path)

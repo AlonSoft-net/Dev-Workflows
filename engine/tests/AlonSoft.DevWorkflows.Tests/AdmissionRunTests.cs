@@ -87,6 +87,24 @@ public sealed class AdmissionRunTests : IDisposable
         Assert.DoesNotContain("   at ", error, StringComparison.Ordinal);
     }
 
+    // As env does, admission run exits with 127 where its program isn't found, and 126 where it's found and can't run.
+    [Fact]
+    public async Task ARunWhoseProgramIsntFoundOrCantRunExitsAsEnvDoes()
+    {
+        string unrunnable = folder.Combine(OperatingSystem.IsWindows() ? "example.exe" : "example");
+        File.WriteAllText(unrunnable, "no program the system runs");
+
+        (int missingExitCode, string missingError) = await RunProgramAsync(
+            "1", "admission", "run", "--project", "example", "--operation", "example.missing", "--", folder.Combine("missing"));
+        (int unrunnableExitCode, string unrunnableError) = await RunProgramAsync(
+            "1", "admission", "run", "--project", "example", "--operation", "example.unrunnable", "--", unrunnable);
+
+        Assert.Equal(127, missingExitCode);
+        Assert.StartsWith("The run's program, ", missingError, StringComparison.Ordinal);
+        Assert.Equal(126, unrunnableExitCode);
+        Assert.Contains(unrunnable, unrunnableError, StringComparison.Ordinal);
+    }
+
     private Task<(int ExitCode, string Error)> RunProgramAsync(string nestingMark, params string[] arguments) =>
         RunProgramAsync(nestingMark, arguments, DatabasePath);
 

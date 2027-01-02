@@ -182,10 +182,18 @@ internal static class ProcessGroupRunner
                 fixed (nint* argumentList = arguments)
                 fixed (nint* environmentList = environment)
                 {
-                    ThrowIfFailed(
-                        LibC.Spawn(out int processId, program, 0, attributes, argumentList, environmentList),
-                        $"The run's process couldn't start from {program}",
-                        launch);
+                    int result = LibC.Spawn(out int processId, program, 0, attributes, argumentList, environmentList);
+                    if (result != 0)
+                    {
+                        string message = $"The run's process couldn't start from {program}, running {launch.FileName}: {new Win32Exception(result).Message}";
+                        throw result switch
+                        {
+                            LibC.NoSuchFile => new ProgramNotFoundException(message),
+                            LibC.PermissionDenied or LibC.NotExecutable => new ProgramNotRunnableException(message),
+                            _ => new InvalidOperationException(message),
+                        };
+                    }
+
                     return processId;
                 }
             }

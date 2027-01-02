@@ -34,7 +34,7 @@ internal sealed class CommandLineRunner(
         {
             // The errors and the usage both go to the error output, so the output holds a contract or nothing.
             _ = await parsed.InvokeAsync(new InvocationConfiguration { Output = error, Error = error, ProcessTerminationTimeout = null }, cancellationToken).ConfigureAwait(false);
-            return ExitCodes.Refused;
+            return AdmissionCommand.ReadUnreadableExitCode(parsed) ?? ExitCodes.Refused;
         }
 
         try

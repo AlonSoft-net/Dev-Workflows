@@ -144,6 +144,32 @@ public sealed class ProcessRunnerTests : IDisposable
         _ = await output;
     }
 
+    // A file that holds no program the system runs, though it's named or marked as one.
+    [Fact]
+    public async Task AProgramTheSystemCantRunIsFoundAndNotRunnable()
+    {
+        string program = folder.Combine(OperatingSystem.IsWindows() ? "example.exe" : "example");
+        File.WriteAllText(program, "no program the system runs");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        _ = await Assert.ThrowsAsync<ProgramNotRunnableException>(
+            () => new ProcessRunner().RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AProgramNoOneMayRunIsFoundAndNotRunnable()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no execute bit.");
+        string program = folder.Combine("example");
+        File.WriteAllText(program, "#!/bin/sh\nexit 0\n");
+
+        _ = await Assert.ThrowsAsync<ProgramNotRunnableException>(
+            () => new ProcessRunner().RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task ABatchFileRunsWithEachArgumentAsItWas()
     {
@@ -170,7 +196,7 @@ public sealed class ProcessRunnerTests : IDisposable
         string report = folder.Combine("batch.txt");
         File.WriteAllText(batch, "@echo off\r\n(echo ran)>\"" + report + "\"\r\n");
 
-        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(
+        ProgramNotRunnableException refusal = await Assert.ThrowsAsync<ProgramNotRunnableException>(
             () => new ProcessRunner().RunAsync(new ProcessLaunch(batch, [argument]), TestContext.Current.CancellationToken));
 
         Assert.Contains("a character cmd.exe reads as its own syntax", refusal.Message, StringComparison.Ordinal);
@@ -243,9 +269,11 @@ public sealed class ProcessRunnerTests : IDisposable
     {
         string missing = folder.Combine("missing-program");
 
-        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(
+        ProgramNotFoundException refusal = await Assert.ThrowsAsync<ProgramNotFoundException>(
             () => new ProcessRunner().RunAsync(new ProcessLaunch(missing, []), TestContext.Current.CancellationToken));
 
         Assert.Contains(missing, refusal.Message, StringComparison.Ordinal);
+        _ = await Assert.ThrowsAsync<ProgramNotFoundException>(
+            () => new ProcessRunner().RunAsync(new ProcessLaunch($"example-{Guid.NewGuid():N}", []), TestContext.Current.CancellationToken));
     }
 }

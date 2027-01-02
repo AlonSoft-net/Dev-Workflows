@@ -8,8 +8,25 @@ namespace AlonSoft.DevWorkflows.CommandLine;
 /// <c>admission run</c>: runs the command line after <c>--</c> once the machine has room for the operation it names, and
 /// exits with its exit code.
 /// </summary>
+/// <remarks>
+/// As a command that runs another, as <c>env</c> is, its own failures take <c>env</c>'s codes in place of the runner's:
+/// 125 where its command line can't be read or the engine fails, 126 where its program is found and can't be run, and
+/// 127 where it isn't found.
+/// </remarks>
 internal static class AdmissionCommand
 {
+    public const int ProgramNotRunnable = 126;
+    public const int ProgramNotFound = 127;
+
+    /// <summary>
+    /// The exit code of a command line the parser couldn't read, where it's <c>admission run</c>'s, and null for any
+    /// other command's, which takes the runner's.
+    /// </summary>
+    public static int? ReadUnreadableExitCode(ParseResult parsed) =>
+        parsed.CommandResult.Command is { Name: "run" } command && command.Parents.Any(parent => parent is Command { Name: "admission" })
+            ? CommandLineRunner.EngineFailure
+            : null;
+
     public static Command Create(IAdmissionRunner runner)
     {
         Option<string> project = new("--project")
@@ -46,7 +63,15 @@ internal static class AdmissionCommand
                 new ProcessLaunch(line[0], line[1..]));
             TextWriter error = parseResult.InvocationConfiguration.Error;
 
-            return await runner.RunAsync(request, error.WriteLine, cancellation).ConfigureAwait(false);
+            try
+            {
+                return await runner.RunAsync(request, error.WriteLine, cancellation).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException failure) when (failure is ProgramNotFoundException or ProgramNotRunnableException)
+            {
+                error.WriteLine(failure.Message);
+                return failure is ProgramNotFoundException ? ProgramNotFound : ProgramNotRunnable;
+            }
         });
 
         return new Command("admission", "Admit runs to the machine by what they were measured to need.") { run };

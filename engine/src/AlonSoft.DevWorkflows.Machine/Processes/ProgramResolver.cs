@@ -13,7 +13,8 @@ internal static class ProgramResolver
     /// Finds the program the launch names, from the <c>PATH</c> and <c>PATHEXT</c> its process gets: the launch's own
     /// where it sets them, and the engine's otherwise.
     /// </summary>
-    /// <exception cref="InvalidOperationException">No program is found, as the exception names.</exception>
+    /// <exception cref="ProgramNotFoundException">No program is found, as the exception names.</exception>
+    /// <exception cref="ProgramNotRunnableException">The program found may not be run, as the exception names.</exception>
     public static string Resolve(ProcessLaunch launch)
     {
         bool windows = OperatingSystem.IsWindows();
@@ -21,7 +22,8 @@ internal static class ProgramResolver
     }
 
     /// <summary>Finds the program the name given names, from the <c>PATH</c> and <c>PATHEXT</c> given.</summary>
-    /// <exception cref="InvalidOperationException">No program is found, as the exception names.</exception>
+    /// <exception cref="ProgramNotFoundException">No program is found, as the exception names.</exception>
+    /// <exception cref="ProgramNotRunnableException">The program found may not be run, as the exception names.</exception>
     public static string Resolve(string fileName, string? path, string? pathExtensions, bool windows)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -34,10 +36,13 @@ internal static class ProgramResolver
         {
             string given = Path.GetFullPath(fileName);
             return FindIn(given, extensions, windows)
-                ?? throw new InvalidOperationException($"The run's program, {fileName}, isn't at {given}.");
+                ?? (!windows && File.Exists(given)
+                    ? throw new ProgramNotRunnableException($"The run's program, {given}, may be run by no one, since no execute bit is set on it.")
+                    : throw new ProgramNotFoundException($"The run's program, {fileName}, isn't at {given}."));
         }
 
         char separator = windows ? ';' : ':';
+        string? unrunnable = null;
         foreach (string folder in (path ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string unquoted = windows ? folder.Trim('"') : folder;
@@ -46,14 +51,23 @@ internal static class ProgramResolver
                 continue;
             }
 
-            string? found = FindIn(Path.Combine(unquoted, fileName), extensions, windows);
+            string candidate = Path.Combine(unquoted, fileName);
+            string? found = FindIn(candidate, extensions, windows);
             if (found is not null)
             {
                 return found;
             }
+
+            unrunnable ??= !windows && File.Exists(candidate) ? candidate : null;
         }
 
-        throw new InvalidOperationException(
+        // As execvp does, a file on the PATH that may not be run is reported where no other is found.
+        if (unrunnable is not null)
+        {
+            throw new ProgramNotRunnableException($"The run's program, {fileName}, is on the PATH at {unrunnable}, which may be run by no one, since no execute bit is set on it.");
+        }
+
+        throw new ProgramNotFoundException(
             $"The run's program, {fileName}, is on none of the PATH's full folders{(windows ? $", with the extensions {string.Join(", ", extensions)}" : "")}.");
     }
 

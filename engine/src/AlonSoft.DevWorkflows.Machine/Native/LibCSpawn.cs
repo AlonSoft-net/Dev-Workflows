@@ -17,6 +17,9 @@ internal static unsafe partial class LibC
     public const int NoSuchProcess = 3;
     public const int Interrupted = 4;
     public const int NoChild = 10;
+    public const int NoSuchFile = 2;
+    public const int NotExecutable = 8;
+    public const int PermissionDenied = 13;
     public const int SignalTerminalInput = 21;
     public const int SignalTerminalOutput = 22;
     public const int StandardInput = 0;

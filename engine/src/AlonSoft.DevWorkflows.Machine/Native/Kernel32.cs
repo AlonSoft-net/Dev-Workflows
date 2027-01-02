@@ -24,6 +24,14 @@ internal static unsafe partial class Kernel32
     public const uint BackupSemantics = 0x02000000;
     public const nint InvalidHandle = -1;
 
+    /// <summary>The errors of a program that can't start: gone, or in a form Windows doesn't run.</summary>
+    public const int ErrorFileNotFound = 2;
+    public const int ErrorPathNotFound = 3;
+    public const int ErrorAccessDenied = 5;
+    public const int ErrorInvalidFormat = 11;
+    public const int ErrorBadFormat = 193;
+    public const int ErrorMachineTypeMismatch = 216;
+
     [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
     public static partial nint CreateJobObject(nint jobAttributes, nint name);
 

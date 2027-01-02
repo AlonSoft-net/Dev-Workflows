@@ -1,5 +1,6 @@
 using AlonSoft.DevWorkflows.CommandLine.Tests.Support;
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.CommandLine.Tests;
 
@@ -46,6 +47,7 @@ public sealed class AdmissionCommandTests
         Assert.Equal(((string?)null, "example.check", ""), (request.Project, request.Operation, request.Configuration));
     }
 
+    // admission run's own failures take env's exit codes, 125 for a command line it can't read among them.
     [Fact]
     public void RunWithoutAnOperationFailsAndRunsNothing()
     {
@@ -53,7 +55,7 @@ public sealed class AdmissionCommandTests
 
         CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--", "tool", "--flag");
 
-        Assert.Equal(1, run.ExitCode);
+        Assert.Equal(125, run.ExitCode);
         Assert.Contains("Option '--operation' is required.", run.Error, StringComparison.Ordinal);
         Assert.Empty(runner.Runs);
     }
@@ -65,7 +67,7 @@ public sealed class AdmissionCommandTests
 
         CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check");
 
-        Assert.Equal(1, run.ExitCode);
+        Assert.Equal(125, run.ExitCode);
         Assert.Contains("Required argument missing for command: 'run'.", run.Error, StringComparison.Ordinal);
         Assert.Empty(runner.Runs);
     }
@@ -78,5 +80,28 @@ public sealed class AdmissionCommandTests
         CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check", "--", "tool");
 
         Assert.Equal((125, "", "The machine store example can't be used.\n"), (run.ExitCode, run.Output, run.Error));
+    }
+
+    [Fact]
+    public void AProgramThatIsntFoundExitsWith127AndOneFoundThatCantRunWith126()
+    {
+        CommandLineRun missing = CommandLineRun.Run(
+            "1.0.0", new RecordingAdmissionRunner(failure: new ProgramNotFoundException("The run's program, tool, is on none of the PATH's full folders.")),
+            "admission", "run", "--operation", "example.check", "--", "tool");
+        CommandLineRun unrunnable = CommandLineRun.Run(
+            "1.0.0", new RecordingAdmissionRunner(failure: new ProgramNotRunnableException("The run's program, tool, may be run by no one.")),
+            "admission", "run", "--operation", "example.check", "--", "tool");
+
+        Assert.Equal((127, "", "The run's program, tool, is on none of the PATH's full folders.\n"), (missing.ExitCode, missing.Output, missing.Error));
+        Assert.Equal((126, "", "The run's program, tool, may be run by no one.\n"), (unrunnable.ExitCode, unrunnable.Output, unrunnable.Error));
+    }
+
+    // Another command's command line it can't read takes the runner's own code.
+    [Fact]
+    public void AnotherCommandsUnreadableCommandLineKeepsTheRunnersCode()
+    {
+        CommandLineRun run = CommandLineRun.Run("1.0.0", new RecordingAdmissionRunner(), "--example");
+
+        Assert.Equal(2, run.ExitCode);
     }
 }
