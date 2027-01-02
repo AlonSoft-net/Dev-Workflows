@@ -5,6 +5,55 @@
 The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 48. A change to the check map reaches each check whose paths name it
+
+*Open · Unscheduled*
+
+- **Need** — a change to the check map reaches each check whose `paths` name the map, beside the checks whose own
+  definitions it changes. Today [the map is placed by those definitions
+  alone](proposals/affected-set-design.md#what-reaches-a-check), so a check that reads the map doesn't run where the
+  change alters another check's definition.
+  - The case: a project's build tests hold the map's lists to the project's own models: its shared build paths, the
+    paths it reads, its test projects and the checks that open an example. A change to the map that alters only
+    another check's definition doesn't reach the check those tests run in, so a list that drifts lands unchecked.
+- **Current workaround** — the project's fast check runs the build tests that read the map, which take seconds.
+- **Acceptance** — a release in which a change to the map reaches each check whose `paths` name it.
+
+## 47. A check's `projects` takes a list of patterns, and a project joins each check that matches it
+
+*Open · Unscheduled*
+
+- **Need** — a check's `projects` takes a list of path patterns, and a project that several checks match runs in
+  each of them. Today `projects` takes one pattern, and [a project two checks match belongs to the
+  first](proposals/affected-set-design.md#what-reaches-a-check) alone, with no warning.
+  - The case: a project's five integration test projects share their folder's shape with a project that builds from
+    the packages and runs in the examples' step, so one pattern can't name the five. Its Linux tier runs the same
+    projects in a check of its own, which has none of them where the Windows check matches them first.
+- **Current workaround** — the project names the five integration test projects in two checks, and its Linux tier
+  runs its tests in a check reached by its paths.
+- **Acceptance** — a release whose `projects` takes a list of patterns, and in which a project runs in each check
+  whose patterns match it.
+
+## 46. A select check places only the paths it can place
+
+*Open · Unscheduled*
+
+- **Need** — a check that names a `select` command places only the paths it names, through a pattern in its
+  `select` or through its command's answer naming the paths it couldn't place. A path no check places then reaches
+  every check whole, whatever select checks the map holds.
+  - Today [a path is placed where a `select` command is given
+    it](proposals/affected-set-design.md#what-reaches-a-check), and a select command is given every changed path
+    `noCheck` doesn't name. In a map with a select check, every such path is placed, so none reaches every check
+    whole.
+  - The case: a project's map gives each stage a check of its own, with its browser checks behind select commands. A
+    new file the build reads at the repository's root, such as a second response file, would reach the browser
+    checks' select commands alone, and no other stage.
+- **Current workaround** — the project's browser select command fails, naming the path and the fix, where it's given
+  a path outside every project that no other check's `paths` and no `everyCheck` entry names. The landing then stops
+  before anything runs.
+- **Acceptance** — a release in which a path no check places reaches every check whole, whatever select checks the
+  map holds.
+
 ## 45. The tooling answers whether the machine has room for a heavy run now
 
 *Open · Unscheduled*
