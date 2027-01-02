@@ -443,6 +443,11 @@ public sealed class ProgramTests
         {
             while (!File.Exists(started))
             {
+                if (process.HasExited)
+                {
+                    Assert.Fail($"The check exited with {process.ExitCode} before it ran git: {await output}{await error}");
+                }
+
                 await Task.Delay(20, cancellation);
             }
 
