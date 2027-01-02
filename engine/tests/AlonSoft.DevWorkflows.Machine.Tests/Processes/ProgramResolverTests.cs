@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Processes;
 using AlonSoft.DevWorkflows.Tests.Support;
 
@@ -38,6 +39,43 @@ public sealed class ProgramResolverTests : IDisposable
         {
             File.Delete(planted);
         }
+    }
+
+    [Fact]
+    public void AQuotedPathFolderIsTheFolderInTheQuotes()
+    {
+        Assert.SkipUnless(Windows, "Only Windows reads a PATH folder in quotes.");
+        string onPath = Directory.CreateDirectory(folder.Combine("with space")).FullName;
+        string program = Path.Combine(onPath, "example.exe");
+        WriteProgram(program);
+
+        Assert.Equal(program, ProgramResolver.Resolve("example", $"\"{onPath}\"", null, Windows), FileNames);
+    }
+
+    // The process gets the launch's PATH, so its program is found on that PATH, whatever the engine's.
+    [Fact]
+    public void ALaunchThatSetsThePathFindsItsProgramOnIt()
+    {
+        string onPath = Directory.CreateDirectory(folder.Combine("bin")).FullName;
+        string name = $"example-{Guid.NewGuid():N}";
+        string program = Path.Combine(onPath, name + (Windows ? ".exe" : ""));
+        WriteProgram(program);
+        Dictionary<string, string> environment = new() { [Windows ? "Path" : "PATH"] = onPath };
+
+        Assert.Equal(program, ProgramResolver.Resolve(new ProcessLaunch(name, []) { Environment = environment }), FileNames);
+        Assert.Throws<InvalidOperationException>(() => ProgramResolver.Resolve(new ProcessLaunch(name, [])));
+    }
+
+    [Fact]
+    public void ALaunchThatSetsPathExtensionsFindsItsProgramWithThem()
+    {
+        Assert.SkipUnless(Windows, "PATHEXT is Windows' alone.");
+        string onPath = Directory.CreateDirectory(folder.Combine("bin")).FullName;
+        string program = Path.Combine(onPath, "example.example");
+        WriteProgram(program);
+        Dictionary<string, string> environment = new() { ["PATH"] = onPath, ["PathExt"] = ".EXAMPLE" };
+
+        Assert.Equal(program, ProgramResolver.Resolve(new ProcessLaunch("example", []) { Environment = environment }), FileNames);
     }
 
     [Fact]

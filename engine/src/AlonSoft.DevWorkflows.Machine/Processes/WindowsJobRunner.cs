@@ -93,7 +93,7 @@ internal static class WindowsJobRunner
     // The program to start and its command line: the program itself, or cmd.exe for a batch file.
     private static (string Application, string CommandLine) ReadCommandLine(ProcessLaunch launch)
     {
-        string program = ProgramResolver.Resolve(launch.FileName);
+        string program = ProgramResolver.Resolve(launch);
         string extension = Path.GetExtension(program);
 
         if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".com", StringComparison.OrdinalIgnoreCase))

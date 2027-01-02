@@ -1,16 +1,24 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
+
 namespace AlonSoft.DevWorkflows.Machine.Processes;
 
 /// <summary>
 /// Finds the program a run starts: a name with no folder on the <c>PATH</c> alone, never in the current folder or the
 /// engine's, each of the <c>PATH</c>'s folders that isn't a full path left out, and on Windows with each extension
-/// <c>PATHEXT</c> gives where the name has none of them.
+/// <c>PATHEXT</c> gives where the name has none of them. On Windows a <c>PATH</c> folder may be in double quotes.
 /// </summary>
 internal static class ProgramResolver
 {
-    /// <summary>Finds the program the name given names, from the machine's <c>PATH</c> and <c>PATHEXT</c>.</summary>
+    /// <summary>
+    /// Finds the program the launch names, from the <c>PATH</c> and <c>PATHEXT</c> its process gets: the launch's own
+    /// where it sets them, and the engine's otherwise.
+    /// </summary>
     /// <exception cref="InvalidOperationException">No program is found, as the exception names.</exception>
-    public static string Resolve(string fileName) =>
-        Resolve(fileName, Environment.GetEnvironmentVariable("PATH"), Environment.GetEnvironmentVariable("PATHEXT"), OperatingSystem.IsWindows());
+    public static string Resolve(ProcessLaunch launch)
+    {
+        bool windows = OperatingSystem.IsWindows();
+        return Resolve(launch.FileName, ReadVariable(launch, "PATH", windows), ReadVariable(launch, "PATHEXT", windows), windows);
+    }
 
     /// <summary>Finds the program the name given names, from the <c>PATH</c> and <c>PATHEXT</c> given.</summary>
     /// <exception cref="InvalidOperationException">No program is found, as the exception names.</exception>
@@ -32,12 +40,13 @@ internal static class ProgramResolver
         char separator = windows ? ';' : ':';
         foreach (string folder in (path ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!Path.IsPathFullyQualified(folder))
+            string unquoted = windows ? folder.Trim('"') : folder;
+            if (!Path.IsPathFullyQualified(unquoted))
             {
                 continue;
             }
 
-            string? found = FindIn(Path.Combine(folder, fileName), extensions, windows);
+            string? found = FindIn(Path.Combine(unquoted, fileName), extensions, windows);
             if (found is not null)
             {
                 return found;
@@ -46,6 +55,20 @@ internal static class ProgramResolver
 
         throw new InvalidOperationException(
             $"The run's program, {fileName}, is on none of the PATH's full folders{(windows ? $", with the extensions {string.Join(", ", extensions)}" : "")}.");
+    }
+
+    // The variable the launch's process gets, whose name Windows reads in any case.
+    private static string? ReadVariable(ProcessLaunch launch, string name, bool windows)
+    {
+        foreach ((string each, string value) in launch.Environment)
+        {
+            if (string.Equals(each, name, windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                return value;
+            }
+        }
+
+        return Environment.GetEnvironmentVariable(name);
     }
 
     // The program at the path given, or at it with one of the extensions where it has none of them.

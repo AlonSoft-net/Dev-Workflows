@@ -32,7 +32,7 @@ internal static class ProcessGroupRunner
 {
     public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
     {
-        string program = ProgramResolver.Resolve(launch.FileName);
+        string program = ProgramResolver.Resolve(launch);
         bool holdsTerminal = HoldsTerminal();
         ProcessGroup group = new(Spawn(program, launch), launch);
         long started = Stopwatch.GetTimestamp();
