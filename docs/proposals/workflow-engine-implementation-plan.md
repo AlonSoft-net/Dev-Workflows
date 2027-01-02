@@ -63,8 +63,10 @@ the cycle the tooling has by then, and each changes the records its change makes
      maintainer's choice. The figures go into the design.
   4. Dependency management, as [Dependencies](workflow-engine-design.md#dependencies) sets out: a lock file for each
      platform, the engine's dependency manifest, the operations that generate, update, validate and inspect them,
-     and protected builds restored into an empty package folder and verified before they compile. Its remaining
-     investigations, and SQLite linked statically into the binary, go on beside it.
+     and protected builds restored into an empty package folder and verified before they compile. A locked restore
+     fails for a platform with no lock file. What it takes from
+     [the investigations](workflow-engine-design.md#what-the-investigations-show) waits for the maintainer's decisions
+     on SQLite linked statically, the plain runtime pack and each platform's toolchain.
   5. The release's Native AOT distribution for each platform, every file with its digest, built on each platform's
      runner as a protected build, and attached to the release with the release workflow and its template changed
      together.
