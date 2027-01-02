@@ -77,9 +77,10 @@ else
 }
 
 Console.WriteLine($"The documents under {input.Root}, {runs} runs after 3 to warm up, on .NET {Environment.Version}, {Environment.ProcessorCount} processors, {(Debugger.IsAttached ? "under a debugger" : "without a debugger")}.");
+DocumentsBenchmarks.FirstRun first = await DocumentsBenchmarks.MeasureFirstCheckAsync(input);
 IReadOnlyList<string> paths = await DocumentsBenchmarks.ReadDocumentPathsAsync(input);
 bool held = DocumentsBenchmarks.MeasureScanner(input.Root, paths, runs);
-held &= await DocumentsBenchmarks.MeasureCheckAsync(input, paths, runs);
+held &= await DocumentsBenchmarks.MeasureCheckAsync(input, paths, runs, first);
 return held ? 0 : 1;
 
 // The repository that holds the benchmarks: the first folder above them with a VERSION file and the engine.

@@ -9,7 +9,8 @@ namespace AlonSoft.DevWorkflows.Benchmarks;
 /// <summary>
 /// The documents check's benchmarks: its scanner over documents held in memory, and the whole check of a repository,
 /// each run again in one process, each against the design's budget of 2 MB of Markdown read in under 300 ms, allocating
-/// no more than four times its input. The documents are the ones the check reads.
+/// no more than four times its input. The documents are the ones the check reads. The process's first check, as the
+/// command line runs it, is reported beside the warm runs the budget judges.
 /// </summary>
 internal static class DocumentsBenchmarks
 {
@@ -17,6 +18,23 @@ internal static class DocumentsBenchmarks
     private const double BudgetMilliseconds = 300;
     private const double BudgetAllocationRatio = 4;
     private const int WarmUpRuns = 3;
+
+    /// <summary>
+    /// Measures the process's first check, the one run the command line makes in its process: it loads and compiles the
+    /// code the check runs, and its first reads start git's processes.
+    /// </summary>
+    /// <param name="input">The check's input.</param>
+    /// <returns>The run.</returns>
+    public static async Task<FirstRun> MeasureFirstCheckAsync(DocumentsCheckInput input)
+    {
+        long allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        long started = Stopwatch.GetTimestamp();
+        DocumentsCheckResult result = await new DocumentsCheckOperation(new GitRepositorySource()).RunAsync(input, CancellationToken.None).ConfigureAwait(false);
+        double milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        long allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
+        Refuse(input, result);
+        return new FirstRun(milliseconds, allocated);
+    }
 
     /// <summary>Reads the documents the check reads, with the input given, each path relative to the root.</summary>
     /// <param name="input">The check's input.</param>
@@ -80,8 +98,9 @@ internal static class DocumentsBenchmarks
     /// <param name="input">The check's input.</param>
     /// <param name="paths">The documents it reads, relative to the root.</param>
     /// <param name="runs">The runs measured, of each kind.</param>
+    /// <param name="first">The process's first check, reported beside them.</param>
     /// <returns>Whether the budget holds.</returns>
-    public static async Task<bool> MeasureCheckAsync(DocumentsCheckInput input, IReadOnlyList<string> paths, int runs)
+    public static async Task<bool> MeasureCheckAsync(DocumentsCheckInput input, IReadOnlyList<string> paths, int runs, FirstRun first)
     {
         DocumentsCheckOperation check = new(new GitRepositorySource());
         TimedRepositorySource timedSource = new(new GitRepositorySource());
@@ -118,6 +137,7 @@ internal static class DocumentsBenchmarks
         double budget = BudgetMilliseconds * inputBytes / BudgetBytes;
         double ownMedian = Percentile(own, 0.5);
         CultureInfo invariant = CultureInfo.InvariantCulture;
+        Console.WriteLine(string.Create(invariant, $"  the process's first run, which the budget doesn't judge: {first.Milliseconds:0.0} ms, allocated {(double)first.Allocated / inputBytes:0.00}x its input"));
         Console.WriteLine(string.Create(invariant, $"  in git's reads: median {Percentile(git, 0.5):0.0} ms (p10 {Percentile(git, 0.1):0.0}, p90 {Percentile(git, 0.9):0.0}), in {split.Count} runs of their own"));
         Console.WriteLine(string.Create(invariant, $"  the check's own: median {ownMedian:0.0} ms (p10 {Percentile(own, 0.1):0.0}, p90 {Percentile(own, 0.9):0.0}), {(ownMedian < budget ? "within" : "over")} the budget of {budget:0.0} ms"));
         return held;
@@ -156,6 +176,11 @@ internal static class DocumentsBenchmarks
         int high = (int)Math.Ceiling(position);
         return sorted[low] + ((sorted[high] - sorted[low]) * (position - low));
     }
+
+    /// <summary>The process's first check: its time, and the bytes it allocated.</summary>
+    /// <param name="Milliseconds">Its time.</param>
+    /// <param name="Allocated">The bytes it allocated.</param>
+    internal sealed record FirstRun(double Milliseconds, long Allocated);
 
     private sealed record Run(double Milliseconds, long Allocated, DocumentsCheckResult? Result);
 }
