@@ -242,7 +242,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
             return ReadRealPath(volume, rootPath[volume.Length..], ref links, out _)
                 ?? throw new RepositoryReadException(RepositoryReadFailure.RootNotFound, $"The root {rootPath} isn't a folder that exists.");
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             throw new RepositoryReadException($"The root {rootPath}'s real place couldn't be read: {exception.Message}", exception);
         }
@@ -295,9 +295,9 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
                 : RepositoryEntryKind.File;
             return new Entry(kind, Within: true, real);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A path whose links lead around a loop names nothing.
+            // A path the check may not look at, or whose links lead around a loop, names nothing.
             return new Entry(RepositoryEntryKind.None, Within: false, null);
         }
     }

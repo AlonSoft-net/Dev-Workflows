@@ -156,6 +156,38 @@ public sealed class ProgramTests
     }
 
     [Fact]
+    public async Task DocumentsCheckFindsALinkIntoAFolderItMayNotLookInMissing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A folder's mode denies looking in it on the systems other than Windows.");
+            return;
+        }
+
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n[inner](locked/inner.md)\n").Write("locked/inner.md", "# Inner\n");
+        repository.Commit("documents");
+        string locked = Path.Combine(repository.Folder, "locked");
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+
+        try
+        {
+            if (File.Exists(Path.Combine(locked, "inner.md")))
+            {
+                Assert.Skip("The user looks in a folder whatever its mode, as root does.");
+            }
+
+            (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+            Assert.Equal((1, "README.md:3 links to locked/inner.md, and locked/inner.md doesn't exist\n1 documents, 1 links, 1 problems\n", ""), (exitCode, output, error));
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public async Task DocumentsCheckFindsALinkThroughAJunctionOutOfTheRootMissing()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "A junction is Windows' own.");
