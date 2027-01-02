@@ -61,6 +61,24 @@ public sealed class AdmissionCommandTests
         Assert.Empty(runner.Runs);
     }
 
+    // The command line comes after the separator alone, so a token before it is an option admission run doesn't have,
+    // or a command line without the separator.
+    [Theory]
+    [InlineData("--unknown", "--unknown", "--operation", "example.check", "--", "tool")]
+    [InlineData("--unknown", "--operation", "example.check", "--unknown", "--", "tool")]
+    [InlineData("tool", "--operation", "example.check", "tool", "--flag")]
+    public void RunWithATokenBeforeTheSeparatorFailsAndRunsNothing(string misplaced, params string[] options)
+    {
+        RecordingAdmissionRunner runner = new();
+
+        CommandLineRun run = CommandLineRun.Run("1.0.0", runner, ["admission", "run", .. options]);
+
+        Assert.Equal(
+            (125, "", $"Unrecognized command or argument '{misplaced}'. The command line to run comes after --.\n"),
+            (run.ExitCode, run.Output, run.Error));
+        Assert.Empty(runner.Runs);
+    }
+
     [Fact]
     public void RunWithoutACommandLineFailsAndRunsNothing()
     {

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using AlonSoft.DevWorkflows.Core.Features.Admission;
 using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
@@ -57,12 +58,18 @@ internal static class AdmissionCommand
         run.SetAction(async (parseResult, cancellation) =>
         {
             string[] line = parseResult.GetRequiredValue(commandLine);
+            TextWriter error = parseResult.InvocationConfiguration.Error;
+            if (ReadMisplacedToken(parseResult, line) is string misplaced)
+            {
+                error.WriteLine($"Unrecognized command or argument '{misplaced}'. The command line to run comes after --.");
+                return ExitCodes.Failed;
+            }
+
             AdmissionRunRequest request = new(
                 parseResult.GetValue(project),
                 parseResult.GetRequiredValue(operation),
                 parseResult.GetRequiredValue(configuration),
                 new ProcessLaunch(line[0], line[1..]));
-            TextWriter error = parseResult.InvocationConfiguration.Error;
 
             try
             {
@@ -76,5 +83,22 @@ internal static class AdmissionCommand
         });
 
         return new Command("admission", "Admit runs to the machine by what they were measured to need.") { run };
+    }
+
+    // The first token of the command line that came before the separator, or null where none did. The parser gives the
+    // command line every token no option takes, and every token after the first separator is the command line's.
+    private static string? ReadMisplacedToken(ParseResult parsed, string[] line)
+    {
+        int separator = -1;
+        for (int index = 0; index < parsed.Tokens.Count && separator < 0; index++)
+        {
+            if (parsed.Tokens[index].Type == TokenType.DoubleDash)
+            {
+                separator = index;
+            }
+        }
+
+        int afterSeparator = separator < 0 ? 0 : parsed.Tokens.Count - separator - 1;
+        return line.Length > afterSeparator ? line[0] : null;
     }
 }
