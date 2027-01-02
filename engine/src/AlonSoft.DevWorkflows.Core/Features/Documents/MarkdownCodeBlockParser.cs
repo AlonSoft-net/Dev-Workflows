@@ -109,9 +109,7 @@ internal struct OpenBlock
 
     public int HtmlKind;
 
-    // Whether each of a paragraph's lines so far is a link reference definition, and where an indented block's last
-    // line ends as a span, the line it takes last or the one before.
-    public bool OnlyDefinitions;
+    // Where an indented block's last line ends as a span: the line it takes last, or the one before.
     public int SpanEndLine;
 }
 
@@ -125,6 +123,10 @@ internal ref struct BlockScanner
     private readonly List<OpenBlock> open = [new OpenBlock { Kind = BlockKind.Document }];
     private readonly List<MarkdownCodeBlock> blocks = [];
     private readonly List<MarkdownCodeLine> contentLines = [];
+
+    // The open paragraph's lines, each as its start and end in the text, past its containers and its indentation. Only
+    // the tip can be a paragraph, so one paragraph is open at most.
+    private readonly List<(int Start, int End)> paragraphLines = [];
 
     private ReadOnlySpan<byte> line;
     private int lineStart;
@@ -224,7 +226,7 @@ internal ref struct BlockScanner
         // A paragraph's text continues it lazily past the containers the line didn't continue.
         if (!allClosed && !blank && TipKind == BlockKind.Paragraph)
         {
-            NoteParagraphLine(Tip);
+            NoteParagraphLine();
             return;
         }
 
@@ -247,13 +249,14 @@ internal ref struct BlockScanner
         }
         else if (kind == BlockKind.Paragraph)
         {
-            NoteParagraphLine(container);
+            NoteParagraphLine();
         }
         else if (offset < line.Length && !blank)
         {
-            AddChild(new OpenBlock { Kind = BlockKind.Paragraph, OnlyDefinitions = true });
+            AddChild(BlockKind.Paragraph);
+            paragraphLines.Clear();
             AdvanceNextNonspace();
-            NoteParagraphLine(Tip);
+            NoteParagraphLine();
         }
     }
 
@@ -414,7 +417,7 @@ internal ref struct BlockScanner
                 }
             }
 
-            if (containerKind == BlockKind.Paragraph && !open[container].OnlyDefinitions && (first == '=' || first == '-') && IsSetextUnderline(rest))
+            if (containerKind == BlockKind.Paragraph && (first == '=' || first == '-') && IsSetextUnderline(rest) && !ParagraphIsDefinitionsAlone())
             {
                 CloseUnmatched();
                 OpenBlock heading = open[container];
@@ -666,15 +669,45 @@ internal ref struct BlockScanner
         open[index] = block;
     }
 
-    // Notes whether a paragraph's line, from where the line's containers end, is a link reference definition.
-    private void NoteParagraphLine(int index)
+    // Notes a paragraph's line, from where the line's containers and its indentation end.
+    private void NoteParagraphLine()
     {
-        OpenBlock paragraph = open[index];
+        paragraphLines.Add((lineStart + Math.Min(nextNonspace, line.Length), lineStart + line.Length));
+    }
 
-        if (paragraph.OnlyDefinitions && !LinkDefinitions.IsDefinition(line[Math.Min(nextNonspace, line.Length)..]))
+    // Whether the open paragraph is link reference definitions alone, which a setext underline makes no heading of.
+    private readonly bool ParagraphIsDefinitionsAlone()
+    {
+        if (paragraphLines.Count == 0 || paragraphLines[0].Start >= paragraphLines[0].End || text[paragraphLines[0].Start] != '[')
         {
-            paragraph.OnlyDefinitions = false;
-            open[index] = paragraph;
+            return false;
+        }
+
+        int length = 0;
+
+        foreach ((int start, int end) in paragraphLines)
+        {
+            length += end - start + 1;
+        }
+
+        byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+
+        try
+        {
+            int at = 0;
+
+            foreach ((int start, int end) in paragraphLines)
+            {
+                text[start..end].CopyTo(rented.AsSpan(at));
+                at += end - start;
+                rented[at++] = (byte)'\n';
+            }
+
+            return LinkDefinitions.AreAlone(rented.AsSpan(0, length));
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
         }
     }
 

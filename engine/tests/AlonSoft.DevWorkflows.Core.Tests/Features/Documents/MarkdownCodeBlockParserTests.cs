@@ -3,8 +3,9 @@ using AlonSoft.DevWorkflows.Core.Features.Documents;
 
 namespace AlonSoft.DevWorkflows.Core.Tests.Features.Documents;
 
-// Each case's blocks are as Markdig, the CommonMark parser PowerShell ships, reads them: each block's first and last
-// lines, counted from 0.
+// Each case's code blocks are those CommonMark 0.31.2's reference parser, commonmark.js, finds, each as its first and last
+// lines, counted from 0. A block's last line is where the 1.x tooling's Markdig ends it: an indented block at the blank
+// lines it takes, and a fence left open at its last line of content. A byte order mark is no text, as GitHub reads it.
 public sealed class MarkdownCodeBlockParserTests
 {
     private const string Fence = "```";
@@ -32,11 +33,16 @@ public sealed class MarkdownCodeBlockParserTests
     [InlineData("a blank line of spaces is the indented block's", "    a\n  \npara", "0-1")]
     [InlineData("a blank line within a quote is the indented block's", ">     a\n>\n> para", "0-1")]
     [InlineData("a paragraph of definitions alone takes no setext underline", "[a]: b \"t\"\n[c]: <d e>\n===\n    code?\n\n[x]: y\nmore\n===\n    code3", "8-8")]
+    [InlineData("a definition's parts are read across lines, so definitions alone take no setext underline", "[a]:\n/url\n===\n    code?\n\n[b]: /url\n'title\nmore'\n===\n    code?\n\n[\nc\n]: /u\n===\n    code?", "")]
+    [InlineData("a definition that ends no line is text, which a setext underline makes a heading of", "[a]: /url 'title\n===\n    code\n\n[b]: <c\nd>\n===\n    code two", "2-2,7-7")]
+    [InlineData("a line of whitespace alone ends an HTML block of the sixth kind", "<div>\n    \n    [l](m.md)", "2-2")]
+    [InlineData("an empty list item's line leaves the next line to a paragraph", "* \n     [a](x.md)", "")]
+    [InlineData("a closing tag of the first kind's names opens the seventh kind, as commonmark.js reads it", "</pre>\n===\n    code?", "")]
     [InlineData("lines end at a carriage return too", "para\r\n\r\n    code\r\n\r\n" + Fence + "\r\nx\r\n" + Fence + "\r\n", "2-2,4-6")]
     [InlineData("a byte order mark is no indentation", "\uFEFF    code\n", "0-0")]
-    public void FindsTheCodeBlocksMarkdigFinds(string rule, string markdown, string expected)
+    public void FindsTheCodeBlocksCommonMarkFinds(string rule, string markdown, string expected)
     {
-        Assert.True(Blocks(markdown) == expected, $"{rule}: {Blocks(markdown)}, where Markdig finds {expected}");
+        Assert.True(Blocks(markdown) == expected, $"{rule}: {Blocks(markdown)}, where CommonMark finds {expected}");
     }
 
     [Fact]
