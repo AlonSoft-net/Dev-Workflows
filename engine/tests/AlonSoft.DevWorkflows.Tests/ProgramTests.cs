@@ -142,7 +142,11 @@ public sealed class ProgramTests
         using JsonDocument contract = JsonDocument.Parse(output);
         JsonElement refusal = contract.RootElement.GetProperty("error");
         Assert.Equal("git-unavailable", refusal.GetProperty("kind").GetString());
-        Assert.StartsWith($"git didn't start in {repository.Folder}, where it reads the repository: ", refusal.GetProperty("message").GetString(), StringComparison.Ordinal);
+        string? message = refusal.GetProperty("message").GetString();
+        Assert.StartsWith($"git didn't start in {repository.Folder}, where it reads the repository: ", message, StringComparison.Ordinal);
+
+        // The system's reason names the folder git was to run in too, rather than the engine's own.
+        Assert.Contains($"working directory '{repository.Folder}'", message, StringComparison.Ordinal);
     }
 
     [Fact]

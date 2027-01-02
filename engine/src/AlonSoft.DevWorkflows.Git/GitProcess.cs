@@ -28,6 +28,7 @@ internal static class GitProcess
     {
         ProcessStartInfo start = new("git")
         {
+            WorkingDirectory = folder,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             RedirectStandardInput = redirectInput,
