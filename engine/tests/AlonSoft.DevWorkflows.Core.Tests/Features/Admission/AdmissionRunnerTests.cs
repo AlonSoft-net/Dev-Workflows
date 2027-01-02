@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
 
@@ -7,7 +8,9 @@ namespace AlonSoft.DevWorkflows.Core.Tests.Features.Admission;
 public sealed class AdmissionRunnerTests
 {
     private static readonly OperationKey Key = new("example", "example.check", "default");
-    private static readonly ProcessLaunch Launch = new("example", []);
+    private static readonly ProcessLaunch Launch = new("example", []) { Environment = new Dictionary<string, string> { ["EXAMPLE"] = "kept" } };
+
+    private static AdmissionRunRequest Request => new(Key.Project, Key.Operation, Key.Configuration, Launch);
 
     [Fact]
     public async Task ARunHoldsItsRoomWhileItRunsRecordsItsDemandAndReleasesItsRoomOnceItEnds()
@@ -21,7 +24,7 @@ public sealed class AdmissionRunnerTests
             return Task.CompletedTask;
         };
 
-        int exitCode = await Create(machine, runner).RunAsync(Key, Launch, _ => { }, TestContext.Current.CancellationToken);
+        int exitCode = await Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken);
 
         Assert.Equal((3, 1), (exitCode, heldWhileRunning));
         Assert.Empty(machine.Reservations.Held);
@@ -38,11 +41,79 @@ public sealed class AdmissionRunnerTests
         };
 
         _ = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Create(machine, runner).RunAsync(Key, Launch, _ => { }, TestContext.Current.CancellationToken));
+            () => Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken));
 
         Assert.Empty(machine.Reservations.Held);
     }
 
-    private static AdmissionRunner Create(TestMachine machine, FixedProcessRunner runner) =>
-        new(machine.CreateAdmitter(), new OperationRunRecorder(runner, machine.Demand, machine.Clock), machine.Reservations);
+    [Fact]
+    public async Task ARunsProcessesAreMarkedAsNestedInItWithTheLaunchsOwnVariables()
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(0, TimeSpan.FromSeconds(1), TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock);
+
+        _ = await Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken);
+
+        ProcessLaunch launched = Assert.Single(runner.Launched);
+        Assert.Equal(
+            new Dictionary<string, string> { ["EXAMPLE"] = "kept", [Admitter.NestingMark] = "1" },
+            launched.Environment);
+        Assert.Equal((Launch.FileName, Launch.Arguments), (launched.FileName, launched.Arguments));
+    }
+
+    [Fact]
+    public async Task ARunWithNoProjectNamedIsOfTheProjectItsFolderIsIn()
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(0, TimeSpan.FromSeconds(1), TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock);
+        FakeProjectReader projects = new("/example/repository");
+        machine.Environment.CurrentFolder = "/example/repository/engine";
+
+        _ = await Create(machine, runner, projects: projects).RunAsync(Request with { Project = null }, _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["/example/repository/engine"], projects.Read);
+        Assert.Equal([Key with { Project = "/example/repository" }], machine.Demand.Recorded.Select(run => run.Key));
+    }
+
+    [Fact]
+    public async Task ARunWhoseRoomCannotBeReleasedKeepsItsExitCodeAndSaysWhy()
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(3, TimeSpan.FromSeconds(1), TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock);
+        List<string> said = [];
+
+        int exitCode = await Create(machine, runner, new FailingReleaseStore(machine.Reservations))
+            .RunAsync(Request, said.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, exitCode);
+        Assert.Equal(
+            ["The run's room couldn't be released, so the next admission releases it once this process ends: the stand-in store couldn't release the room"],
+            said);
+    }
+
+    [Fact]
+    public async Task ARunThatFailsAndWhoseRoomCannotBeReleasedFailsWithItsOwnFailure()
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(0, TimeSpan.Zero, TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock)
+        {
+            WhileRunning = () => throw new InvalidOperationException("the stand-in run failed"),
+        };
+        List<string> said = [];
+
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Create(machine, runner, new FailingReleaseStore(machine.Reservations)).RunAsync(Request, said.Add, TestContext.Current.CancellationToken));
+
+        Assert.Equal("the stand-in run failed", failure.Message);
+        Assert.Single(said);
+    }
+
+    private static AdmissionRunner Create(
+        TestMachine machine, FixedProcessRunner runner, IReservationStore? reservations = null, FakeProjectReader? projects = null) =>
+        new(
+            machine.CreateAdmitter(),
+            new OperationRunRecorder(runner, machine.Demand, machine.Clock),
+            reservations ?? machine.Reservations,
+            projects ?? new FakeProjectReader("/example/unused"),
+            machine.Environment);
 }

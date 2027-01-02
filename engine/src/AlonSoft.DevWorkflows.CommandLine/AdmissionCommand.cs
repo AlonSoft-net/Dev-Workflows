@@ -5,8 +5,8 @@ using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 namespace AlonSoft.DevWorkflows.CommandLine;
 
 /// <summary>
-/// <c>admission run</c>: runs the command line after <c>--</c> once the machine has room for it, and exits with its exit
-/// code. Its operation names the demand it's measured by, the command line itself by default.
+/// <c>admission run</c>: runs the command line after <c>--</c> once the machine has room for the operation it names, and
+/// exits with its exit code.
 /// </summary>
 internal static class AdmissionCommand
 {
@@ -14,11 +14,12 @@ internal static class AdmissionCommand
     {
         Option<string> project = new("--project")
         {
-            Description = "The project the run is of. The current folder by default.",
+            Description = "The project the run is of. The repository the current folder is in by default.",
         };
         Option<string> operation = new("--operation")
         {
-            Description = "The operation the run is of, whose demand it's measured by. The command line by default.",
+            Description = "The operation the run is of, whose demand it's measured by.",
+            Required = true,
         };
         Option<string> configuration = new("--configuration")
         {
@@ -31,20 +32,21 @@ internal static class AdmissionCommand
             Arity = ArgumentArity.OneOrMore,
         };
 
-        Command run = new("run", "Run a command line once the machine has room for what it was measured to need.")
+        Command run = new("run", "Run a command line once the machine has room for what its operation was measured to need.")
         {
             project, operation, configuration, commandLine,
         };
         run.SetAction(async (parseResult, cancellation) =>
         {
             string[] line = parseResult.GetRequiredValue(commandLine);
-            OperationKey key = new(
-                parseResult.GetValue(project) ?? Environment.CurrentDirectory,
-                parseResult.GetValue(operation) ?? string.Join(' ', line),
-                parseResult.GetRequiredValue(configuration));
+            AdmissionRunRequest request = new(
+                parseResult.GetValue(project),
+                parseResult.GetRequiredValue(operation),
+                parseResult.GetRequiredValue(configuration),
+                new ProcessLaunch(line[0], line[1..]));
             TextWriter error = parseResult.InvocationConfiguration.Error;
 
-            return await runner.RunAsync(key, new ProcessLaunch(line[0], line[1..]), error.WriteLine, cancellation).ConfigureAwait(false);
+            return await runner.RunAsync(request, error.WriteLine, cancellation).ConfigureAwait(false);
         });
 
         return new Command("admission", "Admit runs to the machine by what they were measured to need.") { run };

@@ -59,6 +59,7 @@ public sealed class AdmitterTests
         Assert.Equal([new ResourceDemand(0.5, Gigabyte / 4)], machine.Reservations.Held.Select(reservation => reservation.Demand));
     }
 
+    // Another run holds a processor and 1 GB, under what the load shows, so the measured demand decides.
     [Theory]
     [InlineData(3.9, 1, true)]
     [InlineData(4, 1, false)]
@@ -68,11 +69,66 @@ public sealed class AdmitterTests
         TestMachine machine = new();
         machine.Load.Busy = () => 0.5;
         machine.Load.Available = () => 0.5;
+        ProcessIdentity other = new(2000, 5);
+        machine.Processes.Running.Add(other);
+        _ = machine.Hold(1, other, processors: 1, memory: Gigabyte);
         machine.Measure(Key, processors, gigabytes * Gigabyte);
 
         AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
 
         Assert.Equal(admitted, decision.Admitted);
+    }
+
+    // Alone on the machine, a run starts wherever a 1.x run would, however much it was measured to take.
+    [Theory]
+    [InlineData(8, 1)]
+    [InlineData(7.9, 1)]
+    [InlineData(1, 16)]
+    public async Task ARunAloneOnTheMachineStartsWhereA1xRunWouldWhateverItsDemand(double processors, int gigabytes)
+    {
+        TestMachine machine = new();
+        machine.Load.Busy = () => 0.5;
+        machine.Load.Available = () => 0.5;
+        machine.Measure(Key, processors, gigabytes * Gigabyte);
+
+        AdmissionDecision alone = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+        AdmissionDecision beside = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+
+        Assert.Equal((true, false), (alone.Admitted, beside.Admitted));
+        Assert.Equal([new ResourceDemand(processors, gigabytes * Gigabyte)], machine.Reservations.Held.Select(reservation => reservation.Demand));
+    }
+
+    [Fact]
+    public async Task ARunAloneOnAMachineTooBusyForA1xRunWaits()
+    {
+        TestMachine machine = new();
+        machine.Load.Busy = () => 0.8;
+        machine.Measure(Key, processors: 8, memory: Gigabyte);
+
+        AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+
+        Assert.False(decision.Admitted);
+        Assert.Empty(machine.Reservations.Held);
+    }
+
+    // The mark an admitted run, or a 1.x heavy run, sets for what it starts: its ancestor holds every processor and all
+    // the memory, and the machine is busy, yet the run starts at once.
+    [Fact]
+    public async Task ARunNestedInAHeavyRunStartsAtOnceAndHoldsNoRoom()
+    {
+        TestMachine machine = new();
+        machine.Load.Busy = () => 0.9;
+        ProcessIdentity ancestor = new(2000, 5);
+        machine.Processes.Running.Add(ancestor);
+        ReservationSnapshot ancestors = machine.Hold(1, ancestor, processors: 8, memory: 8 * Gigabyte);
+        machine.Measure(Key, processors: 4, memory: Gigabyte);
+        machine.Environment.Variables[Admitter.NestingMark] = "1";
+
+        AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+
+        Assert.Equal((true, (long?)null), (decision.Admitted, decision.ReservationId));
+        Assert.Equal([ancestors], machine.Reservations.Held);
+        Assert.Equal(0, machine.Load.Reads);
     }
 
     [Theory]
@@ -186,19 +242,49 @@ public sealed class AdmitterTests
     [Theory]
     [InlineData(false, "the stand-in reading failed")]
     [InlineData(true, "gives no load")]
-    public async Task ARunWhoseLoadCannotBeReadStartsAtOnceSayingWhyAndHoldsNoRoom(bool still, string why)
+    public async Task ARunWhoseLoadCannotBeReadIsAdmittedByItsReservationsAndTheCapacitySayingWhy(bool still, string why)
     {
         TestMachine machine = new();
         machine.Load.Still = still;
         machine.Load.Failure = still ? null : new InvalidOperationException("the stand-in reading failed");
+        ProcessIdentity other = new(2000, 5);
+        machine.Processes.Running.Add(other);
+        _ = machine.Hold(1, other, processors: 4, memory: 4 * Gigabyte);
+        machine.Measure(Key, processors: 3, memory: 3 * Gigabyte);
+        OperationKey larger = Key with { Operation = "example.larger" };
+        machine.Measure(larger, processors: 5, memory: Gigabyte);
+        List<string> said = [];
+
+        AdmissionDecision decision = await machine.CreateAdmitter().AdmitAsync(Key, said.Add, TestContext.Current.CancellationToken);
+        AdmissionDecision refused = await machine.CreateAdmitter().TryAdmitAsync(larger, TestContext.Current.CancellationToken);
+
+        Assert.True(decision.Admitted);
+        Assert.NotNull(decision.ReservationId);
+        string line = Assert.Single(said);
+        Assert.StartsWith(
+            "The machine's load can't be read, so the run is admitted by its reservations and the machine's capacity alone: ",
+            line,
+            StringComparison.Ordinal);
+        Assert.Contains(why, line, StringComparison.Ordinal);
+        Assert.False(refused.Admitted);
+        Assert.Contains(why, refused.Unread, StringComparison.Ordinal);
+        Assert.Equal([1, decision.ReservationId.Value], machine.Reservations.Held.Select(reservation => reservation.Id));
+    }
+
+    [Fact]
+    public async Task ARunWhoseLoadAndCapacityCannotBeReadStartsAtOnceSayingWhyAndHoldsNoRoom()
+    {
+        TestMachine machine = new();
+        machine.Load.Failure = new InvalidOperationException("the stand-in reading failed");
+        machine.Load.CapacityFailure = new InvalidOperationException("the stand-in capacity failed");
         List<string> said = [];
 
         AdmissionDecision decision = await machine.CreateAdmitter().AdmitAsync(Key, said.Add, TestContext.Current.CancellationToken);
 
         Assert.Equal((true, (long?)null), (decision.Admitted, decision.ReservationId));
-        string line = Assert.Single(said);
-        Assert.StartsWith("The machine's load can't be read, so the run starts without waiting for room: ", line, StringComparison.Ordinal);
-        Assert.Contains(why, line, StringComparison.Ordinal);
+        Assert.Equal(
+            ["The machine's load and capacity can't be read, so the run starts without waiting for room: the stand-in reading failed the stand-in capacity failed"],
+            said);
         Assert.Empty(machine.Reservations.Held);
     }
 

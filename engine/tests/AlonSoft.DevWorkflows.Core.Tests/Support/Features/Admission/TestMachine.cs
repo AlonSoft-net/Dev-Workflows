@@ -3,7 +3,7 @@ using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
 
-/// <summary>A machine in memory for admission: its clock, its load, its processes and its store, each pinned by the test.</summary>
+/// <summary>A machine in memory for admission: its clock, its load, its processes, its environment and its store, each pinned by the test.</summary>
 internal sealed class TestMachine
 {
     public const long Gigabyte = 1024L * 1024 * 1024;
@@ -27,7 +27,9 @@ internal sealed class TestMachine
 
     public InMemoryDemandStore Demand { get; } = new();
 
-    public Admitter CreateAdmitter() => new(Load, Processes, Reservations, new OperationDemandReader(Demand), Clock);
+    public FakeProcessEnvironmentReader Environment { get; } = new();
+
+    public Admitter CreateAdmitter() => new(Load, Processes, Environment, Reservations, new OperationDemandReader(Demand), Clock);
 
     // Records a run that kept the processors given busy, holding the memory given at its peak.
     public void Measure(OperationKey key, double processors, long memory) => Demand.RecordDemand(new DemandMeasurement(

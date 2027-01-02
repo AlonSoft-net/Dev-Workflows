@@ -17,6 +17,9 @@ internal sealed class CommandLineRunner(
     IOperation<DocumentsCheckInput, DocumentsCheckResult> documentsCheck,
     IAdmissionRunner admissionRunner) : ICommandLineRunner
 {
+    /// <summary>The exit code of a command the engine couldn't carry out, apart from any code a run it starts exits with.</summary>
+    public const int EngineFailure = 125;
+
     /// <inheritdoc />
     public async Task<int> RunAsync(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
@@ -44,6 +47,12 @@ internal sealed class CommandLineRunner(
         {
             await error.WriteLineAsync("The run was cancelled.").ConfigureAwait(false);
             return ExitCodes.Cancelled;
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or PlatformNotSupportedException)
+        {
+            // A failure the engine reports names what failed, so it's said as it is, with no stack trace.
+            await error.WriteLineAsync(failure.Message).ConfigureAwait(false);
+            return EngineFailure;
         }
 #pragma warning disable CA1031 // The program's last handler reports every exception a command didn't expect as the engine's failure.
         catch (Exception exception)

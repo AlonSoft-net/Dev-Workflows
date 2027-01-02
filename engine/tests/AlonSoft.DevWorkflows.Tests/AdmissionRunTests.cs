@@ -1,15 +1,21 @@
 using System.Diagnostics;
+using System.Globalization;
 using AlonSoft.DevWorkflows.Tests.Support;
 
 namespace AlonSoft.DevWorkflows.Tests;
 
+// Each run is marked as nested in a heavy run, as a run in a gate is, so none waits on the machine's own load, which the
+// tests don't pin. A holder beside it stands for the heavy run it's nested in.
 public sealed class AdmissionRunTests : IDisposable
 {
+    private const string NestingMark = "DEV_WORKFLOWS_HEAVY_RUN";
+
     private readonly TestFolder folder = new();
+
+    private string DatabasePath => folder.Combine("machine.db");
 
     public void Dispose() => folder.Dispose();
 
-    // The run waits for the machine's own room, as any run does, so it waits while the machine is short.
     [Fact]
     public async Task AdmissionRunRunsTheCommandLineAndExitsWithItsCodeTwiceOverOneMachineStore()
     {
@@ -19,26 +25,104 @@ public sealed class AdmissionRunTests : IDisposable
         {
             File.Delete(report);
             (int exitCode, string error) = await RunProgramAsync(
-                "admission", "run", "--project", "example", "--operation", "example.work", "--", TestProbe.Program, "work", report, "50", "8");
+                "1", "admission", "run", "--project", "example", "--operation", "example.work", "--", TestProbe.Program, "work", report, "50", "8");
 
-            Assert.Equal(7, exitCode);
-            Assert.DoesNotContain("can't", error, StringComparison.Ordinal);
+            Assert.Equal((7, ""), (exitCode, error));
             Assert.True(File.Exists(report), $"Run {run + 1} didn't run the probe: {error}");
         }
 
-        Assert.True(File.Exists(folder.Combine("machine.db")), "The runs kept no machine store.");
+        Assert.True(File.Exists(DatabasePath), "The runs kept no machine store.");
     }
 
-    private async Task<(int ExitCode, string Error)> RunProgramAsync(params string[] arguments)
+    [Fact]
+    public async Task ARunNestedInARunHoldingTheWholeMachineStartsAtOnce()
+    {
+        string report = folder.Combine("work.txt");
+        using Process holder = Process.Start(new ProcessStartInfo(
+            TestProbe.Program,
+            ["hold", DatabasePath, "example", "example.outer", (2 * Environment.ProcessorCount).ToString(CultureInfo.InvariantCulture)])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+        })!;
+
+        try
+        {
+            Assert.Equal("held", await holder.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+            (int exitCode, string error) = await RunProgramAsync(
+                "1", "admission", "run", "--project", "example", "--operation", "example.inner", "--", TestProbe.Program, "work", report, "50", "8");
+
+            Assert.Equal((7, ""), (exitCode, error));
+        }
+        finally
+        {
+            holder.StandardInput.Close();
+            await holder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ARunsProcessesAreMarkedAsNestedInIt()
+    {
+        string report = folder.Combine("env.txt");
+
+        (int exitCode, string error) = await RunProgramAsync(
+            "example", "admission", "run", "--project", "example", "--operation", "example.env", "--", TestProbe.Program, "env", report, NestingMark);
+
+        Assert.Equal((0, ""), (exitCode, error));
+        Assert.Equal("1", File.ReadAllText(report));
+    }
+
+    [Fact]
+    public async Task ARelativeMachineStoreFailsOnlyTheCommandsThatUseItSayingWhy()
+    {
+        (int versionExitCode, string versionError) = await RunProgramAsync(null, ["--version"], "machine.db");
+        (int exitCode, string error) = await RunProgramAsync(
+            null, ["admission", "run", "--operation", "example.work", "--", TestProbe.Program, "exit", folder.Combine("exit.txt"), "0"], "machine.db");
+
+        Assert.Equal((0, ""), (versionExitCode, versionError));
+        Assert.Equal(125, exitCode);
+        Assert.StartsWith("The machine store's path, 'machine.db', isn't a full path", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", error, StringComparison.Ordinal);
+    }
+
+    private Task<(int ExitCode, string Error)> RunProgramAsync(string nestingMark, params string[] arguments) =>
+        RunProgramAsync(nestingMark, arguments, DatabasePath);
+
+    // Runs the built program with the nesting mark given, or none, and fails where it runs on for a minute, which a run
+    // waiting on its ancestor's room would.
+    private static async Task<(int ExitCode, string Error)> RunProgramAsync(string? nestingMark, string[] arguments, string machineStore)
     {
         string program = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "dev-workflows.exe" : "dev-workflows");
-        ProcessStartInfo start = new(program, arguments) { RedirectStandardError = true };
-        start.Environment["DEV_WORKFLOWS_MACHINE_STORE"] = folder.Combine("machine.db");
-        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
-        CancellationToken cancellation = TestContext.Current.CancellationToken;
-        Task<string> error = process.StandardError.ReadToEndAsync(cancellation);
-        await process.WaitForExitAsync(cancellation);
+        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.Environment["DEV_WORKFLOWS_MACHINE_STORE"] = machineStore;
+        if (nestingMark is null)
+        {
+            _ = start.Environment.Remove(NestingMark);
+        }
+        else
+        {
+            start.Environment[NestingMark] = nestingMark;
+        }
 
-        return (process.ExitCode, await error);
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
+        Task<string> output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Task<string> error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource ended = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        ended.CancelAfter(TimeSpan.FromMinutes(1));
+        try
+        {
+            await process.WaitForExitAsync(ended.Token);
+        }
+        catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail($"The run still ran after a minute: {await error}");
+        }
+
+        _ = await output;
+        return (process.ExitCode, (await error).ReplaceLineEndings("\n"));
     }
 }

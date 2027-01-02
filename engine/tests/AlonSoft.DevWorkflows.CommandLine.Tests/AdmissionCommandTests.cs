@@ -1,6 +1,5 @@
 using AlonSoft.DevWorkflows.CommandLine.Tests.Support;
 using AlonSoft.DevWorkflows.Core.Features.Admission;
-using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.CommandLine.Tests;
 
@@ -16,20 +15,33 @@ public sealed class AdmissionCommandTests
             "--", "tool", "--flag", "with space");
 
         Assert.Equal((3, "", "The machine is short, so this run waits for room.\n"), (run.ExitCode, run.Output, run.Error));
-        (OperationKey key, ProcessLaunch launch) = Assert.Single(runner.Runs);
-        Assert.Equal(new OperationKey("example", "example.check", "ci"), key);
-        Assert.Equal("tool", launch.FileName);
-        Assert.Equal(["--flag", "with space"], launch.Arguments);
+        AdmissionRunRequest request = Assert.Single(runner.Runs);
+        Assert.Equal(("example", "example.check", "ci"), (request.Project, request.Operation, request.Configuration));
+        Assert.Equal("tool", request.Launch.FileName);
+        Assert.Equal(["--flag", "with space"], request.Launch.Arguments);
     }
 
     [Fact]
-    public void RunMeasuresTheCommandLineItselfInTheCurrentFolderWhereItNamesNoOperation()
+    public void RunWithNoProjectLeavesItToTheRepositoryAndHasNoConfiguration()
     {
         RecordingAdmissionRunner runner = new();
 
-        _ = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--", "tool", "--flag");
+        _ = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check", "--", "tool", "--flag");
 
-        Assert.Equal(new OperationKey(Environment.CurrentDirectory, "tool --flag", ""), Assert.Single(runner.Runs).Key);
+        AdmissionRunRequest request = Assert.Single(runner.Runs);
+        Assert.Equal(((string?)null, "example.check", ""), (request.Project, request.Operation, request.Configuration));
+    }
+
+    [Fact]
+    public void RunWithoutAnOperationFailsAndRunsNothing()
+    {
+        RecordingAdmissionRunner runner = new();
+
+        CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--", "tool", "--flag");
+
+        Assert.Equal(1, run.ExitCode);
+        Assert.Contains("Option '--operation' is required.", run.Error, StringComparison.Ordinal);
+        Assert.Empty(runner.Runs);
     }
 
     [Fact]
@@ -42,5 +54,15 @@ public sealed class AdmissionCommandTests
         Assert.Equal(1, run.ExitCode);
         Assert.Contains("Required argument missing for command: 'run'.", run.Error, StringComparison.Ordinal);
         Assert.Empty(runner.Runs);
+    }
+
+    [Fact]
+    public void AFailureTheEngineReportsIsSaidAsItIsWithTheEnginesOwnExitCode()
+    {
+        RecordingAdmissionRunner runner = new(failure: new InvalidOperationException("The machine store example can't be used."));
+
+        CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check", "--", "tool");
+
+        Assert.Equal((125, "", "The machine store example can't be used.\n"), (run.ExitCode, run.Output, run.Error));
     }
 }

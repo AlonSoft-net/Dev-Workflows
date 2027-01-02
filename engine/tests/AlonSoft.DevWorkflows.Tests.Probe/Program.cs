@@ -74,9 +74,16 @@ switch (args[0])
         Thread.Sleep(Timeout.Infinite);
         return 0;
 
-    // Admits a run against the machine store given, for the project and operation given.
+    // Admits a run against the machine store given, for the project and operation given, in steps its caller orders
+    // where "stepped" follows.
     case "admit":
-        return await AlonSoft.DevWorkflows.Tests.Probe.Admission.RunAsync(args[1], new AlonSoft.DevWorkflows.Core.Features.Admission.OperationKey(args[2], args[3], ""));
+        return await AlonSoft.DevWorkflows.Tests.Probe.Admission.RunAsync(
+            args[1], new AlonSoft.DevWorkflows.Core.Features.Admission.OperationKey(args[2], args[3], ""), args is [.., "stepped"]);
+
+    // Holds the processors given in the machine store given, for the project and operation given.
+    case "hold":
+        return await AlonSoft.DevWorkflows.Tests.Probe.Admission.HoldAsync(
+            args[1], new AlonSoft.DevWorkflows.Core.Features.Admission.OperationKey(args[2], args[3], ""), double.Parse(args[4], CultureInfo.InvariantCulture));
 
     // Exits with the exit code given.
     case "exit":

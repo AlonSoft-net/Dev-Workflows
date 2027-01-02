@@ -9,13 +9,23 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// for where the operation was never measured. It decides and reserves in one write transaction of the machine store,
 /// so two runs never both take the last room, and first releases every reservation whose holder isn't running.
 /// </summary>
+/// <remarks>
+/// A run nested in an admitted run, or in a <c>1.x</c> heavy run, starts at once and reserves nothing, since the room it
+/// would wait on is its ancestor's: both mark the processes they start through <see cref="NestingMark"/>. A run alone on
+/// the machine starts wherever a <c>1.x</c> run would, whatever its demand, so a demand above what the machine can give
+/// never keeps it waiting.
+/// </remarks>
 internal sealed class Admitter(
     IMachineLoadReader loadReader,
     IProcessReader processReader,
+    IProcessEnvironmentReader environment,
     IReservationStore reservations,
     OperationDemandReader demandReader,
     TimeProvider timeProvider)
 {
+    /// <summary>The environment variable an admitted run and a <c>1.x</c> heavy run set for the processes they start.</summary>
+    public const string NestingMark = "DEV_WORKFLOWS_HEAVY_RUN";
+
     /// <summary>The pause between the two readings of the machine's load a decision takes.</summary>
     public static readonly TimeSpan LoadReadingPause = TimeSpan.FromSeconds(1);
 
@@ -24,7 +34,7 @@ internal sealed class Admitter(
 
     /// <summary>
     /// Admits a run of the operation given, waiting while the machine is short. It says why it waits as the wait starts,
-    /// again every five minutes while it lasts, and once it starts.
+    /// again every five minutes while it lasts, and once it starts, and says once where the load can't be read.
     /// </summary>
     /// <param name="key">The operation.</param>
     /// <param name="say">Writes a line for the session waiting on the run.</param>
@@ -34,19 +44,24 @@ internal sealed class Admitter(
         ArgumentNullException.ThrowIfNull(say);
         DateTimeOffset startedWaiting = timeProvider.GetUtcNow();
         DateTimeOffset? lastSaid = null;
+        bool saidUnread = false;
 
         while (true)
         {
             AdmissionDecision decision = await TryAdmitAsync(key, cancellation).ConfigureAwait(false);
             DateTimeOffset now = timeProvider.GetUtcNow();
 
+            if (decision.Unread is not null && !saidUnread)
+            {
+                say(decision.Admitted && decision.ReservationId is null
+                    ? $"The machine's load and capacity can't be read, so the run starts without waiting for room: {decision.Unread}"
+                    : $"The machine's load can't be read, so the run is admitted by its reservations and the machine's capacity alone: {decision.Unread}");
+                saidUnread = true;
+            }
+
             if (decision.Admitted)
             {
-                if (decision.Unread is not null)
-                {
-                    say($"The machine's load can't be read, so the run starts without waiting for room: {decision.Unread}");
-                }
-                else if (lastSaid is not null)
+                if (lastSaid is not null)
                 {
                     say($"The machine has room after {(int)(now - startedWaiting).TotalSeconds} seconds, so the run starts.");
                 }
@@ -74,18 +89,35 @@ internal sealed class Admitter(
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        MachineLoadSnapshot earlier;
-        MachineLoadSnapshot later;
+        if (!string.IsNullOrEmpty(environment.Read(NestingMark)))
+        {
+            return new AdmissionDecision(true, null, null, null);
+        }
+
+        MachineLoadSnapshot? earlier = null;
+        MachineLoadSnapshot? later = null;
+        MachineCapacitySnapshot capacity;
+        string? unread = null;
         try
         {
-            earlier = loadReader.Read();
+            MachineLoadSnapshot first = loadReader.Read();
             await Task.Delay(LoadReadingPause, timeProvider, cancellation).ConfigureAwait(false);
-            later = loadReader.Read();
-            _ = MachineRoom.Between(earlier, later, default);
+            MachineLoadSnapshot second = loadReader.Read();
+            _ = MachineRoom.Between(first, second, default);
+            (earlier, later) = (first, second);
+            capacity = new MachineCapacitySnapshot(second.ProcessorCount, second.MemoryTotal);
         }
         catch (Exception exception) when (exception is InvalidOperationException or PlatformNotSupportedException)
         {
-            return new AdmissionDecision(true, null, null, exception.Message);
+            unread = exception.Message;
+            try
+            {
+                capacity = loadReader.ReadCapacity();
+            }
+            catch (InvalidOperationException capacityFailure)
+            {
+                return new AdmissionDecision(true, null, null, $"{unread} {capacityFailure.Message}");
+            }
         }
 
         ResourceDemand? measured = demandReader.Read(key);
@@ -105,25 +137,28 @@ internal sealed class Admitter(
             }
         }
 
-        MachineRoom room = MachineRoom.Between(
-            earlier, later, new ResourceDemand(held.Sum(reservation => reservation.Demand.Processors), held.Sum(reservation => reservation.Demand.Memory)));
+        ResourceDemand reserved = new(held.Sum(reservation => reservation.Demand.Processors), held.Sum(reservation => reservation.Demand.Memory));
+        MachineRoom room = earlier is { } from && later is { } to
+            ? MachineRoom.Between(from, to, reserved)
+            : new MachineRoom(capacity.ProcessorCount, 0, capacity.MemoryTotal, capacity.MemoryTotal, reserved);
         ResourceDemand demand = measured ?? room.UnmeasuredDemand;
 
-        if (!room.Fits(demand))
+        // A run alone on the machine asks for no more than a 1.x run would, so a demand the machine can't give never waits.
+        if (!room.Fits(demand) && !(held.Count == 0 && room.Fits(room.UnmeasuredDemand)))
         {
             transaction.Commit();
-            return new AdmissionDecision(false, null, room.Describe(demand), null);
+            return new AdmissionDecision(false, null, room.Describe(demand), unread);
         }
 
         long reservationId = transaction.AddReservation(holder, key, demand, timeProvider.GetUtcNow());
         transaction.Commit();
-        return new AdmissionDecision(true, reservationId, null, null);
+        return new AdmissionDecision(true, reservationId, null, unread);
     }
 }
 
 /// <summary>Whether a run was admitted, and the reservation that holds its room.</summary>
 /// <param name="Admitted">Whether the run may start.</param>
-/// <param name="ReservationId">The reservation that holds its room, or null where it holds none.</param>
+/// <param name="ReservationId">The reservation that holds its room, or null where it holds none, as a nested run.</param>
 /// <param name="Room">Where it wasn't admitted, the room it found and asked for.</param>
-/// <param name="Unread">Where the machine's load couldn't be read, why, so the run starts without a reservation.</param>
+/// <param name="Unread">Where the machine's load couldn't be read, why.</param>
 internal sealed record AdmissionDecision(bool Admitted, long? ReservationId, string? Room, string? Unread);

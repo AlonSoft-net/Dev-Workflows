@@ -18,6 +18,8 @@ internal sealed class SteadyMachineLoadReader(int processorCount, long memoryTot
 
     public Exception? Failure { get; set; }
 
+    public Exception? CapacityFailure { get; set; }
+
     public bool Still { get; set; }
 
     public int Reads { get; private set; }
@@ -41,4 +43,7 @@ internal sealed class SteadyMachineLoadReader(int processorCount, long memoryTot
             return new MachineLoadSnapshot(idle, total, (long)(memoryTotal * Available()), memoryTotal, processorCount);
         }
     }
+
+    public MachineCapacitySnapshot ReadCapacity() =>
+        CapacityFailure is null ? new MachineCapacitySnapshot(processorCount, memoryTotal) : throw CapacityFailure;
 }

@@ -60,24 +60,44 @@ public sealed class SqliteReservationStoreTests : IDisposable
 
         try
         {
-            for (int index = 0; index < 2; index++)
+            Process first = StartAdmission(probes, "stepped");
+            Process second = StartAdmission(probes, "stepped");
+            await SendAsync(first, "go");
+            await SendAsync(second, "go");
+
+            // The first holds the write lock, having read no reservation, when the second begins its transaction.
+            Assert.Equal("begin", await ReadAsync(first));
+            await SendAsync(first, "continue");
+            Assert.Equal("read 0", await ReadAsync(first));
+            Assert.Equal("begin", await ReadAsync(second));
+            await SendAsync(second, "continue");
+            await SendAsync(first, "continue");
+
+            // The first decides. Wherever it begins another transaction, as a decision split from its reservation would,
+            // the second reads the reservations between the two.
+            string? firstDecision = await ReadAsync(first);
+            while (firstDecision is not ("admitted" or "refused"))
             {
-                ProcessStartInfo start = new(TestProbe.Program, ["admit", DatabasePath, Key.Project, Key.Operation])
+                Assert.NotNull(firstDecision);
+                if (firstDecision == "begin")
                 {
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                };
-                probes.Add(Process.Start(start)!);
+                    Assert.StartsWith("read ", await ReadAsync(second), StringComparison.Ordinal);
+                    await SendAsync(second, "continue");
+                }
+
+                await SendAsync(first, "continue");
+                firstDecision = await ReadAsync(first);
             }
 
-            foreach (Process probe in probes)
+            string? secondDecision = await ReadAsync(second);
+            while (secondDecision is not ("admitted" or "refused"))
             {
-                await probe.StandardInput.WriteLineAsync("go".AsMemory(), cancellation);
-                await probe.StandardInput.FlushAsync(cancellation);
+                Assert.NotNull(secondDecision);
+                await SendAsync(second, "continue");
+                secondDecision = await ReadAsync(second);
             }
 
-            string?[] decisions = await Task.WhenAll(probes.Select(probe => probe.StandardOutput.ReadLineAsync(cancellation).AsTask()));
-            Assert.Equal(["admitted", "refused"], decisions.Order(StringComparer.Ordinal));
+            Assert.Equal(("admitted", "refused"), (firstDecision, secondDecision));
 
             // The holder ends without releasing its room, and the next admission finds it gone.
             foreach (Process probe in probes)
@@ -86,23 +106,14 @@ public sealed class SqliteReservationStoreTests : IDisposable
                 await probe.WaitForExitAsync(cancellation);
             }
 
-            ReservationSnapshot left;
             using (IReservationTransaction transaction = new SqliteReservationStore(database).BeginWrite())
             {
-                left = Assert.Single(transaction.ReadReservations());
+                Assert.Equal([first.Id], transaction.ReadReservations().Select(reservation => reservation.Holder.ProcessId));
             }
 
-            Assert.True(probes.Any(probe => probe.Id == left.Holder.ProcessId), $"The reservation's holder, {left.Holder}, is neither probe.");
-
-            Process third = Process.Start(new ProcessStartInfo(TestProbe.Program, ["admit", DatabasePath, Key.Project, Key.Operation])
-            {
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-            })!;
-            probes.Add(third);
-            await third.StandardInput.WriteLineAsync("go".AsMemory(), cancellation);
-            await third.StandardInput.FlushAsync(cancellation);
-            Assert.Equal("admitted", await third.StandardOutput.ReadLineAsync(cancellation));
+            Process third = StartAdmission(probes);
+            await SendAsync(third, "go");
+            Assert.Equal("admitted", await ReadAsync(third));
             using (IReservationTransaction transaction = new SqliteReservationStore(database).BeginWrite())
             {
                 Assert.Equal([third.Id], transaction.ReadReservations().Select(reservation => reservation.Holder.ProcessId));
@@ -124,4 +135,24 @@ public sealed class SqliteReservationStoreTests : IDisposable
             }
         }
     }
+
+    private Process StartAdmission(List<Process> probes, params string[] mode)
+    {
+        Process probe = Process.Start(new ProcessStartInfo(TestProbe.Program, ["admit", DatabasePath, Key.Project, Key.Operation, .. mode])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+        })!;
+        probes.Add(probe);
+        return probe;
+    }
+
+    private static async Task SendAsync(Process probe, string line)
+    {
+        await probe.StandardInput.WriteLineAsync(line.AsMemory(), TestContext.Current.CancellationToken);
+        await probe.StandardInput.FlushAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<string?> ReadAsync(Process probe) =>
+        await probe.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken);
 }

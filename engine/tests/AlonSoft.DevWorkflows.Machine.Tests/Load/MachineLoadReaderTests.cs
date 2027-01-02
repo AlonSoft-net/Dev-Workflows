@@ -23,6 +23,15 @@ public sealed class MachineLoadReaderTests
     }
 
     [Fact]
+    public void TheCapacityReadsAsTheMachinesProcessorsAndTheMemoryTheEngineMayUse()
+    {
+        MachineCapacitySnapshot capacity = new MachineLoadReader().ReadCapacity();
+
+        Assert.Equal(Environment.ProcessorCount, capacity.ProcessorCount);
+        Assert.Equal(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, capacity.MemoryTotal);
+    }
+
+    [Fact]
     public void ACounterCarriesItsWrapsInto64Bits()
     {
         WrappingCounter counter = new();

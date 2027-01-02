@@ -40,6 +40,15 @@ internal sealed class MachineLoadReader : IMachineLoadReader
             $"The engine reads the machine's load on Windows, Linux and macOS alone, and this system is {RuntimeInformation.OSDescription}.");
     }
 
+    /// <inheritdoc />
+    public MachineCapacitySnapshot ReadCapacity()
+    {
+        long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        return memory > 0
+            ? new MachineCapacitySnapshot(Environment.ProcessorCount, memory)
+            : throw new InvalidOperationException($"The runtime reads the memory the engine can use as {memory} bytes.");
+    }
+
     // The kernel's time holds the idle time.
     private static MachineLoadSnapshot ReadWindows()
     {
