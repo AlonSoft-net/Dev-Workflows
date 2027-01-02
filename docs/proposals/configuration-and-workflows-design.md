@@ -8,8 +8,9 @@ writes, the workflows built from operations, their composition and hooks, the po
 engine makes, and the execution and results that follow. It's written for whoever builds the engine's configuration
 and workflows, and for every session that writes a project's configuration. It carries out
 [the decision](../decisions.md#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
-that set the model's principles, and [the workflow engine design](workflow-engine-design.md) places it in the
-engine's architecture.
+that set the model's principles. The maintainer approved it with amendments, as
+[the approval](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
+records, and [the workflow engine design](workflow-engine-design.md) places it in the engine's architecture.
 
 ## The pipeline
 
@@ -141,6 +142,8 @@ The configuration is a constrained subset of YAML 1.2, read in one way on every 
   written.
 - **Composition is the engine's,** through `extends`, `file` and `uses`. YAML's own merging, anchors and aliases are
   refused rather than used for it.
+- **Every configuration example in the documents is accepted** by the schema and the reader, and is one of the
+  configuration's automated tests.
 - **Nothing in the configuration runs code.** There are no expressions: a condition names registered predicates,
   and a command runs only as an operation the configuration declares.
 
@@ -178,9 +181,11 @@ resolution and execution stay separate responsibilities.
 
 ### The schema's versions
 
-The engine reads its release's configuration schema alone. `configuration.migrate` converts a project's files from
-the schema before it, as a step of its own in the commit that takes the release, and keeps comments and organization
-as an edit does. There's no legacy mode and no translation layer in normal operation.
+The engine reads its release's configuration schema alone, so one schema is active in normal operation.
+`configuration.migrate` converts a project's files from any earlier schema, applying each successive migration the
+engine carries, so a project that skipped engine releases migrates without installing any release between. It runs
+as a step of its own in the commit that takes the release, and keeps comments and organization as an edit does.
+There's no legacy mode and no translation layer in normal operation.
 
 ## Operations
 
@@ -275,21 +280,38 @@ steps:
 - **A step's identifier is independent of its name and of where a designer draws it.**
 - **Independent steps run at once** where admission finds room for them.
 
+### What a step depends on
+
+A step can depend on another in four ways, kept distinct:
+
+- **Its order:** `needs` and `before` make it run after the other.
+- **The other's satisfaction:** `needs` also makes it wait until the other has satisfied it, as the states below set
+  out.
+- **The other's outputs:** what its operation reads from the steps it needs, as its declared inputs name.
+- **The guarantees the other establishes:** the verification its operation's contract or a policy requires before it
+  runs, such as the checks a landing requires.
+
+Planning validates these wherever it can. A step that reads an output or requires a guarantee of a step that's
+disabled or doesn't apply is refused in the plan, naming both steps, before anything runs, unless an earlier result
+that's still valid provides it.
+
 ### A step's states
 
-| State | Satisfies a step that needs it | Counts as verification |
-| --- | --- | --- |
-| Succeeded | Yes | Yes |
-| Reused: an earlier result is still valid | Yes | Yes |
-| Not applicable: its condition is false, or the affected set doesn't reach it | Yes | It wasn't required |
-| Disabled: the configuration turned an optional step off | Yes | It wasn't required |
-| Failed, or timed out | No | No |
-| Cancelled | No | No |
-| Blocked: a step it needs didn't satisfy it | No | No |
-| Refused: a capability, a policy or an authorization is missing | No | No |
+| State | Satisfies an ordering dependency | Provides its outputs | Establishes its guarantees |
+| --- | --- | --- | --- |
+| Succeeded | Yes | Yes | Yes |
+| Reused: an earlier result is still valid | Yes | Once they're confirmed, or regenerated | Yes |
+| Not applicable: its condition is false, or the affected set doesn't reach it | Yes | No | No |
+| Disabled: the configuration turned an optional step off | Where the workflow allows it | No | No |
+| Failed, or timed out | No | No | No |
+| Cancelled | No | No | No |
+| Blocked: a step it needs didn't satisfy it | No | No | No |
+| Refused: a capability, a policy or an authorization is missing | No | No | No |
 
-A failed, cancelled, blocked or refused required step fails its workflow, and never counts as a successful
-verification. Steps that don't depend on it run to their end, so one execution reports every failure it can.
+- **A step that didn't run establishes nothing it didn't produce.** A guarantee a later step requires comes from a step
+  that succeeded or from a result reused, never from a step that was disabled or didn't apply.
+- **A failed, cancelled, blocked or refused required step fails its workflow,** and never counts as a successful
+  verification. Steps that don't depend on it run to their end, so one execution reports every failure it can.
 
 ### Conditions
 
@@ -318,6 +340,8 @@ verification. Steps that don't depend on it run to their end, so one execution r
 - **The built-in workflows are named `default.<id>`,** and each works with no configuration.
 - **The first is `default.integration`:** the checks a change's affected set reaches, then the landing. Each other
   built-in workflow, such as release, publishing or scheduled verification, arrives with its area.
+- **Its first version, with `documents.check` as its one check, is an architectural and operational MVP.** It stands
+  for complete integration verification only once every applicable requirement is built.
 - **A project that takes a built-in workflow unchanged writes nothing for it.**
 
 ## Inheritance and composition
@@ -349,12 +373,24 @@ workflows:
 | --- | --- | --- |
 | Inherit | Nothing | The inherited value holds |
 | Override | The property, such as `with.configuration` | The value replaces the inherited one; `with` merges by parameter |
-| Extend a list | `needs: { add: [...] }`, or `remove:` | The inherited list gains or loses those entries |
+| Extend a list | The list's key, with `add:` or `remove:` beneath it | The inherited list gains or loses those entries |
 | Replace a list | The list itself, such as `needs: [build]` | The list replaces the inherited one |
 | Replace a step | `replace: true`, with the whole step | The inherited definition is dropped for the one given |
 | Remove a step | `remove: true` | The step leaves the workflow, and a step that needs it must change too |
-| Disable a step | `enabled: false` | The step stays, not run, and satisfies its dependents |
+| Disable a step | `enabled: false` | The step stays, not run, and satisfies a dependent that needs only its order |
 | Add a step | A new identifier | The step joins the graph through its `needs` and `before` |
+
+A list's edit is a block mapping under the list's key:
+
+```yaml
+workflows:
+  integration:
+    extends: default.integration
+    steps:
+      landing:
+        needs:
+          add: [localization]
+```
 
 - **`before` places a step without touching the step it names:** `before: landing` makes `landing` need it. A step
   is inserted between two others by its own `needs` and `before`, with no hook.
@@ -554,8 +590,12 @@ the engine can tell, and never qualifies a result for reuse.
 - **Is its earlier result still valid?** A result is valid only where every input it declares has the same content,
   version and value as when the result was recorded, and the operation declares no uncontrolled external input.
   Widening to the whole repository covers the files, and never establishes that every external input is known.
-- **A result is evidence that the operation succeeded,** and never of its outputs' continued existence. A step that
-  needs an earlier step's outputs checks that they exist, and runs that step again where they don't.
+- **A result establishes that its operation completed successfully against its recorded inputs,** and nothing about
+  its outputs now. Before another step uses a reused result's outputs, the engine establishes their existence,
+  identity, integrity and applicability, and regenerates each one that's missing, changed or invalid.
+- **Reuse never repeats an external side effect, and never bypasses authorization.** Regenerating an output repeats
+  no publication, deployment or other external effect, and a reused result never stands in for an authorization a
+  protected operation needs.
 - **A lost record of results runs the verification again.**
 
 Where the engine can't establish that a result is valid, it runs the operation again. The plan and the result say
@@ -567,8 +607,14 @@ complete runs, before a result it reuses replaces a run.
 
 ## Planning
 
-The engine makes a plan before it executes anything, and the plan can be made without executing. Making it has no
-side effect: it reads the configuration, git's state and the machine store, and writes nothing.
+The engine makes a plan before it executes anything, and the plan can be made without executing.
+
+- **Identical resolved inputs produce an identical plan.** The configuration alone doesn't fix them: the plan's inputs
+  are the configuration, the repository's state, the policies in force, the capabilities, the dependency information,
+  the earlier results and every other declared planning input, and the plan records each one.
+- **Planning never reads the machine's passing load.** Admission applies it when the plan executes.
+- **Planning and inspection have no execution side effects.** They read the configuration, git's state and the machine
+  store, and write nothing.
 
 The plan gives:
 
@@ -617,12 +663,35 @@ to the engine.
 - **An extension runs as a process.** The engine starts it, writes its request as JSON to its standard input, reads
   its progress, diagnostics and result as JSON lines from its standard output, and reads its exit code. Cancellation
   closes its input, then ends the process after a grace period. Native AOT loads no assemblies, and a process keeps an
-  extension's dependencies out of the engine and out of every other project.
+  extension's dependencies out of the engine and out of every other project. The process boundary isolates
+  dependencies, and gives no permission isolation of its own.
 - **An extension whose contract the engine doesn't implement is refused before execution,** naming the contract it
   needs.
 - **An external command runs only as an operation the configuration declares,** with its command, its arguments and
   its inputs, never from text in a parameter.
 - **A protected operation runs only the extensions its trusted policy allows,** each identified by its digest.
+
+### Permissions
+
+An extension's permissions are declared, granted and enforced apart:
+
+- **Declared:** the extension states the permissions it needs. A declaration asks, and grants nothing.
+- **Granted:** the project's trusted policy grants each one. An untrusted configuration or extension never gains
+  authority by declaring it.
+- **Enforced:** the engine enforces each granted permission that the environment it runs in can enforce.
+
+| Permission | How the engine enforces it |
+| --- | --- |
+| External commands | The engine starts each one itself, and only a command the configuration declares and the policy grants |
+| Credentials | A process receives only the credentials granted to it, and no secret of the engine's own |
+| Protected operations | They run through the engine alone, under its authorization, never from within an extension |
+| The file system | Through the platform's sandbox, where one can confine a process |
+| The network | Through the platform's sandbox, where one can confine a process |
+
+- **A permission the environment can't enforce is reported as unenforced** in the plan and the result, and a policy
+  that requires its enforcement refuses the extension there.
+- **Each platform's sandbox is investigated** for what it can enforce of the file system and the network, before an
+  extension relies on it.
 
 ## Visualization
 
