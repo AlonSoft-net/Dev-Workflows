@@ -9,18 +9,31 @@ The steps build [the workflow engine design](workflow-engine-design.md) and
 [its revision for `2.0.0`](../decisions.md#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)
 revised it, and
 [the configurable workflows decision](../decisions.md#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
-restructured it. Each step lands on its own, through the cycle the tooling has by then, and each changes the records
-its change makes false in the same commit.
+restructured it, and
+[the latest approval](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
+approved its dependency management, amended its configuration and set its identity. Each step lands on its own,
+through the cycle the tooling has by then, and each changes the records its change makes false in the same commit.
 
 - **Each step lands in increments that take minutes,** as
   [the increments decision](../decisions.md#work-is-built-in-increments-that-take-minutes) sets out, and its
-  increments add no steps here. A step's MVP is its first increment a session can use.
+  increments add no steps here.
+- **Each substantial capability has an MVP,** as [the design's goals](workflow-engine-design.md#goals) set out. A
+  step names its MVP's problem, its smallest useful scenario and how its effect is measured. An increment that lays a
+  foundation no user can use yet is an implementation milestone, never the step's MVP.
+- **The order follows the operational priorities** [the design's goals](workflow-engine-design.md#goals) list, and
+  changes where a technical dependency or a measurement justifies it.
 - **The engine's work is built under `2.0.0-alpha.1`,** which
   [opened on the maintainer's word](../decisions.md#200-alpha1-opens-before-the-engines-first-change-a-consumer-notices).
 - **Steps 1 to 4 go on beside each other** where they technically can, step 4 with a high priority. Steps 5 to 8, 10,
   11 and 12 follow in order. Step 9 goes on beside the independent steps, and its part the install needs comes before
   step 1 distributes a binary for a project to install. Step 13 goes on beside every step.
-- **No step waits on another's investigation** where it doesn't need its result.
+- **No step waits on another's investigation** where it doesn't need its result, and neither the trust model nor the
+  product's identity holds back independent work.
+- **The product's identity, MontaFlow,** moves into the engine in one change of its own, once the documents check's
+  and admission's first increments have landed: the assemblies under `AlonSoft.MontaFlow`, the command `montaflow`,
+  the configuration `montaflow.yaml`, and the machine's home and environment variables. The repository takes the name
+  MontaFlow once the release no longer depends on the `1.0.0` release tooling, which names it, on the maintainer's
+  word for the repository's setting. The naming's formal clearance comes before any public distribution.
 - **Each step replaces its area outright:** the `1.x` PowerShell it replaces is deleted in the step, with its tests
   and its instructions' text, once the replacement gives the coverage required. What Dev-Workflows' own landing and
   release need goes once a pinned release carries its replacement, as
@@ -48,16 +61,20 @@ its change makes false in the same commit.
      libraries' compatibility with Native AOT. The YAML libraries are compared as
      [the YAML implementation](configuration-and-workflows-design.md#the-yaml-implementation) sets out, for the
      maintainer's choice. The figures go into the design.
-  4. Dependency management designed again, for the maintainer's approval, as
-     [Dependencies](workflow-engine-design.md#dependencies) sets out, and built once approved.
-  5. The release's Native AOT binaries and their digests, built on each platform's runner from a locked restore, and
-     attached to the release with the release workflow and its template changed together.
+  4. Dependency management, as [Dependencies](workflow-engine-design.md#dependencies) sets out: a lock file for each
+     platform, the engine's dependency manifest, the operations that generate, update, validate and inspect them,
+     and protected builds restored into an empty package folder and verified before they compile. Its remaining
+     investigations, and SQLite linked statically into the binary, go on beside it.
+  5. The release's Native AOT distribution for each platform, every file with its digest, built on each platform's
+     runner as a protected build, and attached to the release with the release workflow and its template changed
+     together.
   6. The YAML subset reader, on the library the maintainer chooses, with each value's source location and every
      construct outside the subset refused. The configuration's first schema: `dev-workflows.yaml` with the project's
      identity and the engine's pin, `configuration.validate`, and the take that writes the pin.
-  7. The install and the launcher: a binary verified against the pin, installs running concurrently and surviving an
-     interruption, a cached binary, a mirror or a local distribution, the platform identified, upgrades, downgrades
-     and removal, and the launcher running the pinned release. `--version` through a project's pin is the MVP.
+  7. The install and the launcher: the whole distribution verified against the pin before any part of it runs,
+     installs and replacements that are atomic, run concurrently and survive an interruption, a cached
+     distribution, a mirror or a local distribution, the platform identified, upgrades, downgrades and removal, and
+     the launcher running the pinned release. `--version` through a project's pin is the MVP.
 - **Verification** — The solution's tests and its architecture test pass in the gate on each platform. Tests install a
   release's binary through a pin and run it through the launcher, with a digest that differs, two installs at once, an
   interrupted install, an install that fails on an upgrade and a platform the release lacks. The reader's tests refuse
@@ -84,8 +101,11 @@ its change makes false in the same commit.
 
 ### 2. The documents check
 
-*Planned*
+*In progress*
 
+- **MVP** — The problem: the documents check starts PowerShell and takes seconds on every landing. The smallest useful
+  scenario: a session runs the link and anchor check on its change and has the answer in under a second. Its effect is
+  measured against `Test-DocumentLink` in paired runs.
 - **Change** — The design's stage 2. Its MVP, the first operational one, is `documents.check`, the link and anchor
   check, defined as an operation with its identifier, its contracts and its declared inputs, and run directly as
   `dev-workflows documents check`, with `--json` its contract. Dev-Workflows' gate runs it in place of
@@ -100,29 +120,41 @@ its change makes false in the same commit.
 
 *Planned*
 
+- **MVP** — The problem: every project runs one fixed cycle, whatever its needs. The smallest useful scenario: a
+  project runs `default.integration` with no configuration, and the plan says what runs and why. Its effect is
+  measured as the integration's elapsed time against the `1.x` cycle's.
 - **Change** — The design's stage 3, in these increments:
   1. The workflow model and `default.integration`, resolved and planned with no customization, and run on the machine
-     with `documents.check` as its step, with each step's state. This is the MVP.
-  2. `configuration.inspect`, `configuration.explain` and `configuration.schema`, with the JSON Schema an editor reads.
-  3. A project's customization: `extends`, overrides, list edits, `enabled`, `replace`, `remove`, added steps and
+     with `documents.check` as its step, with each step's state and what each step depends on. This is the MVP, and it
+     stands for complete integration verification only once every applicable requirement is built.
+  2. The dependency model: declared inputs, and the affected set they give.
+  3. Result reuse with its evidence, each reused output confirmed before it's used, once step 4's verification
+     results exist.
+  4. `configuration.inspect`, `configuration.explain` and `configuration.schema`, with the JSON Schema an editor reads.
+  5. A project's customization: `extends`, overrides, list edits, `enabled`, `replace`, `remove`, added steps and
      groups, with `workflow.compare`.
-  4. Conditions, and the plan's explanation of each step scheduled, omitted, unresolved or reused, with
+  6. Conditions, and the plan's explanation of each step scheduled, omitted, unresolved or reused, with
      `workflow.explain`.
-  5. The dependency model: declared inputs, the affected set they give, and result reuse with its evidence.
-  6. Execution hooks and outcome hooks, in their order, and resources with the restore they declare.
-  7. Policies: the trusted source, the policy's revision recorded with each execution, and the steps a policy requires
+  7. Execution hooks and outcome hooks, in their order, and resources with the restore they declare.
+  8. Policies: the trusted source, the policy's revision recorded with each execution, and the steps a policy requires
      enforced.
-  8. Mermaid diagrams of a definition, a plan and an execution.
+  9. Mermaid diagrams of a definition, a plan and an execution.
 - **Verification** — Each rule of resolution, inheritance, conditions, hooks and policies is tested in memory,
   including each case of
-  [the design's failure cases](configuration-and-workflows-design.md#failure-cases). The same configuration always
-  gives the same plan and the same diagram. The dependency model is validated against representative changes, the
+  [the design's failure cases](configuration-and-workflows-design.md#failure-cases). The same resolved inputs always
+  give the same plan and the same diagram. Every configuration example in the documents is one of the tests, and the
+  reader accepts it. The dependency model is validated against representative changes, the
   failures the `1.x` check map caught and complete runs, and explains each decision. A direct run of
   `documents.check` and its run as a step give the same result.
 
 ### 4. Measured admission and the machine store
 
-*Planned*
+*In progress*
+
+- **MVP** — The problem: a heavy run waits for a fixed share of the machine whatever it needs, so a small check waits
+  behind a busy machine. The smallest useful scenario: a session's run starts at once where the machine has room for
+  its measured demand. Its effect is measured as the wait before a run starts, against `Invoke-HeavyRun`, under other
+  projects' load.
 
 - **Change** — The design's stage 4, in these increments:
   1. The machine store's own schema versions and its rules for engines running together, before its first table, as
@@ -198,10 +230,10 @@ its change makes false in the same commit.
 
 This step goes on beside the independent steps.
 
-- **Change** — The trust model's proposal, covering what [The trust model](workflow-engine-design.md#the-trust-model)
-  lists, with a recommendation for each choice, among them a host's own attestations against signing no host
-  provides. It's written into the design once the maintainer approves it. Its part the install's integrity needs, the
-  provenance of a release's binaries, comes before step 1 distributes a binary for a project to install.
+- **Change** — The trust model's revised proposal, for the final approval of the direction the maintainer approved,
+  covering what [The trust model](workflow-engine-design.md#the-trust-model) lists, with a recommendation for each
+  choice. It's written into the design once the maintainer approves it. Its part the install's integrity needs is
+  built and demonstrated before step 1 distributes any executable artifact for consumption.
 - **Verification** — The maintainer's approval, in the decision record.
 
 ### 10. Releases, attestations, packages and publishing
@@ -245,7 +277,10 @@ This step goes on beside the others.
 - **Change** — At each step's landing and after each release, the time to feedback, the time to integration, the
   waits for resources and whole development cycles are measured, by the method of
   [the local integration plan's step 11](local-integration-implementation-plan.md#11-the-cycle-is-measured-again).
-  The engine's own times are kept apart from the cycle's.
+  The engine's own times are kept apart from the cycle's. Each operational MVP measures its scenario as it lands. The
+  complete scenarios measured are correcting a small defect, building a small feature, changing documentation,
+  integrating several related changes, working across several projects at once, and preparing and releasing a
+  candidate, each with its execution, waiting, repeated work, approvals and administrative overhead.
 - **Verification** — Each report compares its figures with
   [the design's measurements](workflow-engine-design.md#where-the-time-goes), by the same method, and names any that
   didn't improve.
@@ -253,14 +288,16 @@ This step goes on beside the others.
 ## Open issues
 
 - **A Native AOT publish restores for one platform,** which the engine's lock files don't record, so a locked restore
-  refuses it. The release's binaries wait for increment 4's dependency design.
+  refuses it. The release's binaries wait for increment 4, which gives each platform its lock file.
 - **The release's package step attaches nothing to an alpha,** and the `1.0.0` release command holds an alpha to no
   release manifest. Increment 5 changes that step, and shows the `1.0.0` command releasing an alpha with its binaries
   attached.
 - **The YAML library** waits for the maintainer's choice from increment 3's comparison, and increment 6 for it.
-- **SQLite's native library** ships beside the binary, and increment 5 attaches it as the design's open question
-  decides.
-- **The trust model** is step 9's, and the install's part of it holds increment 7's distribution to projects.
+- **SQLite's native library** ships beside the binary until the investigation of a static link decides, and increment
+  5's distribution covers whichever files it holds.
+- **The trust model's revised proposal** is step 9's, and the install's integrity is built and demonstrated before
+  increment 7 distributes any executable artifact for consumption.
+- **No release or public distribution is authorized** by the approvals so far.
 - **A project on a `1.x` release** runs `1.x`'s `Invoke-HeavyRun`, which sees the engine's runs only through the
   machine's load, and holds no reservation. Admission's guarantees hold in full once every project on the machine has
   migrated.

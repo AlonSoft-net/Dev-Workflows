@@ -108,6 +108,36 @@ status changes is stated in 6 documents.
 
 ## Goals
 
+- **Managing any number of projects feels as close as possible to managing one.** The engine's sophistication shows in
+  what developers accomplish with minimal effort.
+- **Design for the vision, build for the need, deliver value continuously.** The architecture accommodates the
+  complete long-term vision, and the implementation goes on through meaningful capabilities, each usable on its own:
+  - boundaries and contracts are established early, and an abstraction comes only where the architecture justifies
+    it;
+  - no future capability is built speculatively, and no temporary solution adds architectural debt;
+  - simple scenarios stay simple, and complexity grows with a project's needs;
+  - extensibility never costs performance, correctness or maintainability;
+  - the architecture evolves with experience, and an earlier decision is reconsidered where implementation,
+    measurements or new requirements show a better approach.
+- **The vision informs the architecture without becoming a prerequisite:** advanced workflow composition, reusable
+  operations and workflow libraries, more hosts and execution environments, project policies and extensions,
+  coordination across projects, visual workflow composition with drag-and-drop editing, execution visualization,
+  historical analysis and performance optimization, and more automation and agent integrations.
+- **Each substantial capability has its own MVP,** chosen by its frequency of use, its effect on development time, the
+  operational problems it solves, its value to several projects, its architectural dependencies, and the work and
+  waiting it removes.
+  - An MVP names the problem it solves, its smallest useful scenario, the foundations it needs, the guarantees it
+    keeps, how its effect is measured, and what later increments bring.
+  - An MVP is production quality within its supported scope. Incomplete functionality is acceptable where it's
+    identified, and compromised correctness, integrity or architecture isn't.
+  - A technically functional foundation is an implementation milestone. An operational MVP also gives its users
+    meaningful value.
+  - Defining or delivering an increment adds no administrative requirement.
+- **The operational priorities, in order:** fast local runs of single operations, the documents' verification,
+  resource admission across concurrent projects, the affected set and incremental verification, reusing valid
+  verification results, local integration and landing, configurable workflows with a project's customization, and
+  preparing and verifying a candidate. Configuration's and workflow composition's foundations come early, since the
+  others depend on their contracts.
 - **The guarantees hold, and the behavior is designed afresh.** Correctness, security, determinism, reproducibility,
   test isolation, release integrity and maintainability hold. A `1.x` behavior stays only where it's still right, and
   this design states each one that changes. Each stage reviews its area's rules, the cycle
@@ -119,7 +149,10 @@ status changes is stated in 6 documents.
   - landing a records-only change takes under 10 s, beyond git's own fetch and push.
 - **The engine's own gain is measured apart from the whole cycle's.** The time to feedback, the time to integration,
   the waits for resources and whole development cycles go on being measured, so a faster engine is never mistaken
-  for faster development.
+  for faster development. Complete scenarios are measured beside each operation's benchmarks: correcting a small
+  defect, building a small feature, changing documentation, integrating several related changes, working across
+  several projects at once, and preparing and releasing a candidate, each with its execution, waiting, repeated work,
+  approvals and administrative overhead.
 - **The engine stands on its own.** It works without a particular agent or host, and without a running service.
 - **Sensible defaults, and each project's own workflows.** The built-in workflows work with no configuration. A
   project simplifies, extends or replaces them as its requirements, size and complexity call for, without justifying
