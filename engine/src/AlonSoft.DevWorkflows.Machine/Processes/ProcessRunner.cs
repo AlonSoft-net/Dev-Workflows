@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.Machine.Processes;
@@ -33,7 +34,7 @@ internal sealed class ProcessRunner : IProcessRunner
             return ProcessGroupRunner.RunAsync(launch, watch, cancellation);
         }
 
-        throw new PlatformNotSupportedException(
+        throw new EngineFailureException(
             $"The engine accounts for a run's processes on Windows, Linux and macOS, and this system is {System.Runtime.InteropServices.RuntimeInformation.OSDescription}.");
     }
 }

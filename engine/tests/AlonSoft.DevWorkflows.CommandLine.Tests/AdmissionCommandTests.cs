@@ -1,5 +1,6 @@
 using AlonSoft.DevWorkflows.CommandLine.Tests.Support;
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.CommandLine.Tests;
@@ -73,9 +74,9 @@ public sealed class AdmissionCommandTests
     }
 
     [Fact]
-    public void AFailureTheEngineReportsIsSaidAsItIsWithTheEnginesOwnExitCode()
+    public void AFailureTheEngineNamesIsSaidAsItIsWithTheEnginesOwnExitCode()
     {
-        RecordingAdmissionRunner runner = new(failure: new InvalidOperationException("The machine store example can't be used."));
+        RecordingAdmissionRunner runner = new(failure: new EngineFailureException("The machine store example can't be used."));
 
         CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check", "--", "tool");
 
@@ -86,12 +87,12 @@ public sealed class AdmissionCommandTests
     [Fact]
     public void AnUnexpectedFailureExitsWithTheEnginesOwnCodeAndItsStackTrace()
     {
-        RecordingAdmissionRunner runner = new(failure: new FormatException("example bug"));
+        RecordingAdmissionRunner runner = new(failure: new InvalidOperationException("example bug"));
 
         CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check", "--", "tool");
 
         Assert.Equal((125, ""), (run.ExitCode, run.Output));
-        Assert.StartsWith("The engine failed: System.FormatException: example bug", run.Error, StringComparison.Ordinal);
+        Assert.StartsWith("The engine failed: System.InvalidOperationException: example bug", run.Error, StringComparison.Ordinal);
         Assert.Contains("   at ", run.Error, StringComparison.Ordinal);
     }
 

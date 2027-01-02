@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Native;
 
@@ -66,7 +67,7 @@ internal static class ProcessGroupRunner
                 string? unreturned = ReturnTerminal(terminal);
                 if (unreturned is not null)
                 {
-                    throw new InvalidOperationException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
+                    throw new EngineFailureException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
                 }
 
                 throw;
@@ -74,7 +75,7 @@ internal static class ProcessGroupRunner
 
             if (holdsTerminal && ReturnTerminal(terminal) is { } error)
             {
-                throw new InvalidOperationException($"The engine couldn't take the terminal back from the run of {launch.FileName}: {error}");
+                throw new EngineFailureException($"The engine couldn't take the terminal back from the run of {launch.FileName}: {error}");
             }
         }
         finally
@@ -87,7 +88,7 @@ internal static class ProcessGroupRunner
 
         if (ending.StopSignal is { } signal)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The run's process, {group.ProcessId}, stopped on signal {signal}{StopCause(signal)}, so the engine ended its process group rather "
                 + $"than wait, running {launch.FileName}.");
         }
@@ -223,7 +224,7 @@ internal static class ProcessGroupRunner
                         {
                             LibC.NoSuchFile => new ProgramNotFoundException(message),
                             LibC.PermissionDenied or LibC.NotExecutable => new ProgramNotRunnableException(message),
-                            _ => new InvalidOperationException(message),
+                            _ => new EngineFailureException(message),
                         };
                     }
 
@@ -281,7 +282,7 @@ internal static class ProcessGroupRunner
     {
         if (result != 0)
         {
-            throw new InvalidOperationException($"{what}, running {launch.FileName}: {new Win32Exception(result).Message}");
+            throw new EngineFailureException($"{what}, running {launch.FileName}: {new Win32Exception(result).Message}");
         }
     }
 
@@ -329,7 +330,7 @@ internal static class ProcessGroupRunner
             {
                 string error = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
                 _ = EndAndReap();
-                throw new InvalidOperationException($"The run's process group couldn't take the terminal, running {launch.FileName}: {error}");
+                throw new EngineFailureException($"The run's process group couldn't take the terminal, running {launch.FileName}: {error}");
             }
         }
 
@@ -370,7 +371,7 @@ internal static class ProcessGroupRunner
 
         // A process that can't be waited for may be reaped already, and its ID another's, so its group is signalled no
         // more.
-        private InvalidOperationException Unwaitable(int error)
+        private EngineFailureException Unwaitable(int error)
         {
             lock (gate)
             {
@@ -378,10 +379,10 @@ internal static class ProcessGroupRunner
             }
 
             return error == LibC.NoChild
-                ? new InvalidOperationException(
+                ? new EngineFailureException(
                     $"The run's process, {processId}, was reaped by another, which took its exit status, running {launch.FileName}: "
                     + "the engine ignores SIGCHLD, as a parent that ignores it leaves it, or shares its children with another reaper.")
-                : new InvalidOperationException(
+                : new EngineFailureException(
                     $"The run's process, {processId}, couldn't be waited for, running {launch.FileName}: {new Win32Exception(error).Message}");
         }
     }

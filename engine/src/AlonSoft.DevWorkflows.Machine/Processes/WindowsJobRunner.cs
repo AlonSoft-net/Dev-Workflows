@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Native;
 using Microsoft.Win32.SafeHandles;
@@ -112,7 +113,7 @@ internal static class WindowsJobRunner
                 job, Kernel32.JobObjectBasicAccountingInformationClass, out Kernel32.JobObjectBasicAccountingInformation accounting,
                 Marshal.SizeOf<Kernel32.JobObjectBasicAccountingInformation>(), 0))
         {
-            throw new InvalidOperationException($"The run's job object couldn't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+            throw new EngineFailureException($"The run's job object couldn't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
         }
 
         // The list is two counts, the processes assigned and those listed, then an ID for each listed.
@@ -130,7 +131,7 @@ internal static class WindowsJobRunner
                         continue;
                     }
 
-                    throw new InvalidOperationException($"The run's job object's processes couldn't be read: {new Win32Exception(error).Message}");
+                    throw new EngineFailureException($"The run's job object's processes couldn't be read: {new Win32Exception(error).Message}");
                 }
 
                 uint listed = ((uint*)information)[1];
@@ -287,7 +288,7 @@ internal static class WindowsJobRunner
     }
 
     // The failure to start the run's process, as the error names it: a program that's gone, or one Windows can't run.
-    private static InvalidOperationException StartFailure(string what, ProcessLaunch launch)
+    private static EngineFailureException StartFailure(string what, ProcessLaunch launch)
     {
         int error = Marshal.GetLastPInvokeError();
         string message = $"{what}, running {launch.FileName}: {new Win32Exception(error).Message}";
@@ -296,15 +297,15 @@ internal static class WindowsJobRunner
             Kernel32.ErrorFileNotFound or Kernel32.ErrorPathNotFound => new ProgramNotFoundException(message),
             Kernel32.ErrorAccessDenied or Kernel32.ErrorBadFormat or Kernel32.ErrorInvalidFormat or Kernel32.ErrorMachineTypeMismatch
                 => new ProgramNotRunnableException(message),
-            _ => new InvalidOperationException(message),
+            _ => new EngineFailureException(message),
         };
     }
 
     // The failure, with the error the call that failed left, read before any other call can replace it.
-    private static InvalidOperationException Failure(string what, ProcessLaunch launch)
+    private static EngineFailureException Failure(string what, ProcessLaunch launch)
     {
         int error = Marshal.GetLastPInvokeError();
-        return new InvalidOperationException($"{what}, running {launch.FileName}: {new Win32Exception(error).Message}");
+        return new EngineFailureException($"{what}, running {launch.FileName}: {new Win32Exception(error).Message}");
     }
 
     // The process's handle as a wait handle, which the process's own handle still owns.

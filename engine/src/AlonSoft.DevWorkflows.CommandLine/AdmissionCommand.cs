@@ -1,5 +1,6 @@
 using System.CommandLine;
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.CommandLine;
@@ -24,7 +25,7 @@ internal static class AdmissionCommand
     /// </summary>
     public static int? ReadUnreadableExitCode(ParseResult parsed) =>
         parsed.CommandResult.Command is { Name: "run" } command && command.Parents.Any(parent => parent is Command { Name: "admission" })
-            ? CommandLineRunner.EngineFailure
+            ? ExitCodes.Failed
             : null;
 
     public static Command Create(IAdmissionRunner runner)
@@ -67,7 +68,7 @@ internal static class AdmissionCommand
             {
                 return await runner.RunAsync(request, error.WriteLine, cancellation).ConfigureAwait(false);
             }
-            catch (InvalidOperationException failure) when (failure is ProgramNotFoundException or ProgramNotRunnableException)
+            catch (EngineFailureException failure) when (failure is ProgramNotFoundException or ProgramNotRunnableException)
             {
                 error.WriteLine(failure.Message);
                 return failure is ProgramNotFoundException ? ProgramNotFound : ProgramNotRunnable;

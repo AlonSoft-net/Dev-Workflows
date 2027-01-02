@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using Microsoft.Data.Sqlite;
@@ -22,7 +23,7 @@ internal sealed class SqliteReservationStore(MachineStoreDatabase database) : IR
         catch (SqliteException exception)
         {
             connection.Dispose();
-            throw new InvalidOperationException($"The machine store {database.Path} couldn't begin a write to its reservations: {exception.Message}", exception);
+            throw new EngineFailureException($"The machine store {database.Path} couldn't begin a write to its reservations: {exception.Message}", exception);
         }
         catch
         {
@@ -44,7 +45,7 @@ internal sealed class SqliteReservationStore(MachineStoreDatabase database) : IR
         }
         catch (SqliteException exception)
         {
-            throw new InvalidOperationException($"The machine store {database.Path} couldn't release reservation {reservationId}: {exception.Message}", exception);
+            throw new EngineFailureException($"The machine store {database.Path} couldn't release reservation {reservationId}: {exception.Message}", exception);
         }
     }
 
@@ -63,7 +64,7 @@ internal sealed class SqliteReservationStore(MachineStoreDatabase database) : IR
         }
         catch (SqliteException exception)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The machine store {database.Path} couldn't record reservation {reservationId}'s usage: {exception.Message}", exception);
         }
     }
@@ -147,7 +148,7 @@ internal sealed class SqliteReservationStore(MachineStoreDatabase database) : IR
             }
             catch (SqliteException exception)
             {
-                throw new InvalidOperationException($"The machine store {path} couldn't {what}: {exception.Message}", exception);
+                throw new EngineFailureException($"The machine store {path} couldn't {what}: {exception.Message}", exception);
             }
         }
     }

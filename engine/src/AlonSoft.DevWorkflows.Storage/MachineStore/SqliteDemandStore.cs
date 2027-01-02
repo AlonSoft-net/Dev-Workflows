@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using Microsoft.Data.Sqlite;
@@ -43,7 +44,7 @@ internal sealed class SqliteDemandStore(MachineStoreDatabase database) : IDemand
         }
         catch (SqliteException exception)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The machine store {database.Path} couldn't record the demand of {measurement.Key.Operation}: {exception.Message}", exception);
         }
     }
@@ -80,7 +81,7 @@ internal sealed class SqliteDemandStore(MachineStoreDatabase database) : IDemand
         }
         catch (SqliteException exception)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The machine store {database.Path} couldn't read the demand of {key.Operation}: {exception.Message}", exception);
         }
     }
@@ -106,6 +107,6 @@ internal sealed class SqliteDemandStore(MachineStoreDatabase database) : IDemand
         "job-object" => ProcessTreeAccounting.JobObject,
         "control-group" => ProcessTreeAccounting.ControlGroup,
         "children-usage" => ProcessTreeAccounting.ChildrenUsage,
-        _ => throw new InvalidOperationException($"The machine store {path} holds a run accounted for as '{name}', which this engine doesn't read."),
+        _ => throw new EngineFailureException($"The machine store {path} holds a run accounted for as '{name}', which this engine doesn't read."),
     };
 }

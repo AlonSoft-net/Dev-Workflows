@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Machine;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
@@ -109,14 +110,14 @@ internal sealed class Admitter(
             (earlier, later) = (first, second);
             capacity = new MachineCapacitySnapshot(second.ProcessorCount, second.MemoryTotal);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or PlatformNotSupportedException)
+        catch (EngineFailureException exception)
         {
             unread = exception.Message;
             try
             {
                 capacity = loadReader.ReadCapacity();
             }
-            catch (InvalidOperationException capacityFailure)
+            catch (EngineFailureException capacityFailure)
             {
                 return new AdmissionDecision(true, null, null, $"{unread} {capacityFailure.Message}");
             }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Machine;
 
 namespace AlonSoft.DevWorkflows.Core.Features.Admission;
@@ -57,7 +58,7 @@ public sealed record MachineRoom(
     /// The machine's room between two readings of its load, with the room its reservations hold and the usage their runs
     /// recorded.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The readings give no load, as the exception names.</exception>
+    /// <exception cref="EngineFailureException">The readings give no load, as the exception names.</exception>
     public static MachineRoom Between(MachineLoadSnapshot earlier, MachineLoadSnapshot later, ResourceDemand reserved, ResourceDemand recorded)
     {
         long total = later.ProcessorTotal - earlier.ProcessorTotal;
@@ -65,12 +66,12 @@ public sealed record MachineRoom(
 
         if (total <= 0 || idle < 0 || idle > total)
         {
-            throw new InvalidOperationException($"The processors' time read as {idle} idle of {total} between two readings, which gives no load.");
+            throw new EngineFailureException($"The processors' time read as {idle} idle of {total} between two readings, which gives no load.");
         }
 
         if (later.MemoryTotal <= 0 || later.MemoryAvailable < 0 || later.ProcessorCount <= 0)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The memory read as {later.MemoryAvailable} available of {later.MemoryTotal}, on {later.ProcessorCount} processors, which gives no room.");
         }
 

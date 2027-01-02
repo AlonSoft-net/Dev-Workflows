@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using AlonSoft.DevWorkflows.Core.Features.MachineStore;
 using AlonSoft.DevWorkflows.Core.Features.Versions;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using Microsoft.Data.Sqlite;
 
 namespace AlonSoft.DevWorkflows.Storage.MachineStore;
@@ -66,7 +67,7 @@ internal sealed class MachineStoreDatabase
     /// Recovers and migrates the database, once in the process, and says what it found: whether it moved a database
     /// aside, and why.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The engine can't use the database, as the exception names.</exception>
+    /// <exception cref="EngineFailureException">The engine can't use the database, as the exception names.</exception>
     public MachineStoreOpening Prepare()
     {
         lock (preparing)
@@ -87,7 +88,7 @@ internal sealed class MachineStoreDatabase
         IReadOnlyList<string> problems = StorageOptionsValidator.ValidateMachineStorePath(path);
         if (problems.Count > 0)
         {
-            throw new InvalidOperationException(string.Join(" ", problems));
+            throw new EngineFailureException(string.Join(" ", problems));
         }
 
         string? folder = System.IO.Path.GetDirectoryName(path);
@@ -99,7 +100,7 @@ internal sealed class MachineStoreDatabase
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                throw new InvalidOperationException(
+                throw new EngineFailureException(
                     $"The machine store {path} can't be prepared, since its folder {folder} can't be created: {exception.Message}", exception);
             }
         }
@@ -123,7 +124,7 @@ internal sealed class MachineStoreDatabase
         }
         catch (SqliteException exception)
         {
-            throw new InvalidOperationException($"The machine store {path} can't be opened: {exception.Message}", exception);
+            throw new EngineFailureException($"The machine store {path} can't be opened: {exception.Message}", exception);
         }
     }
 
@@ -139,7 +140,7 @@ internal sealed class MachineStoreDatabase
             (use, IOException? held) = TryLockUse(alone: false);
             if (use is null)
             {
-                throw new InvalidOperationException(
+                throw new EngineFailureException(
                     $"The machine store {path} can't be opened, since another engine process has been recovering it for longer than {lockTimeout.TotalSeconds:0.#} s: {held!.Message}",
                     held);
             }
@@ -185,7 +186,7 @@ internal sealed class MachineStoreDatabase
             }
             catch (UnauthorizedAccessException exception)
             {
-                throw new InvalidOperationException(
+                throw new EngineFailureException(
                     $"The machine store {path} can't be opened, since its lock file {UseLockPath} can't be opened: {exception.Message}", exception);
             }
             catch (IOException exception)
@@ -234,7 +235,7 @@ internal sealed class MachineStoreDatabase
         (FileStream? alone, IOException? held) = TryLockUse(alone: true);
         if (alone is null)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The machine store {path} can't be used, since {found}, and it isn't moved aside, since another engine process still has it open after {lockTimeout.TotalSeconds:0.#} s: {held!.Message}",
                 held);
         }
@@ -263,7 +264,7 @@ internal sealed class MachineStoreDatabase
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidOperationException(
+            throw new EngineFailureException(
                 $"The machine store {path} can't be used, since {problem}, and it couldn't be moved aside to {movedAside}: {exception.Message}",
                 exception);
         }
@@ -291,7 +292,7 @@ internal sealed class MachineStoreDatabase
 
         if (decision.Refusal is not null)
         {
-            throw new InvalidOperationException(decision.Refusal);
+            throw new EngineFailureException(decision.Refusal);
         }
 
         string engineVersion = versionReader.Read().Version;
@@ -318,14 +319,14 @@ internal sealed class MachineStoreDatabase
                 record.Parameters.AddWithValue("$writtenBy", engineVersion);
                 if (record.ExecuteNonQuery() != 1)
                 {
-                    throw new InvalidOperationException($"The machine store {path} holds no record of its schema.");
+                    throw new EngineFailureException($"The machine store {path} holds no record of its schema.");
                 }
 
                 transaction.Commit();
             }
             catch (SqliteException exception)
             {
-                throw new InvalidOperationException(
+                throw new EngineFailureException(
                     $"The machine store {path} couldn't take its migration to schema version {step.Version}, so it stays as it was: {exception.Message}",
                     exception);
             }
@@ -350,7 +351,7 @@ internal sealed class MachineStoreDatabase
 
         return reader.Read()
             ? new MachineStoreSchemaSnapshot(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2))
-            : throw new InvalidOperationException($"The machine store {path} has its schema's table, machine_store, with no row in it.");
+            : throw new EngineFailureException($"The machine store {path} has its schema's table, machine_store, with no row in it.");
     }
 
     private static void Execute(SqliteConnection connection, string sql, SqliteTransaction? transaction = null)

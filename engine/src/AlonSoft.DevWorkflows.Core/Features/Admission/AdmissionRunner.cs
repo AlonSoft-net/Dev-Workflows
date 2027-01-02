@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Projects;
@@ -54,7 +55,7 @@ internal sealed class AdmissionRunner(
                 {
                     reservations.Release(reservationId);
                 }
-                catch (InvalidOperationException failure)
+                catch (EngineFailureException failure)
                 {
                     say($"The run's room couldn't be released, so the next admission releases it once this process ends: {failure.Message}");
                 }
@@ -70,7 +71,7 @@ internal sealed class AdmissionRunner(
             reservations.RecordUsage(reservationId, null);
             say($"The run's usage can't be recorded, so its room counts at its demand: {why}");
         }
-        catch (InvalidOperationException failure)
+        catch (EngineFailureException failure)
         {
             say($"The run's usage can't be recorded, and its last record can't be cleared, so its room counts at the larger of its demand and that record: {why} {failure.Message}");
         }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Machine;
 using AlonSoft.DevWorkflows.Machine.Native;
 
@@ -36,7 +37,7 @@ internal sealed class MachineLoadReader : IMachineLoadReader
             return ReadMacOS();
         }
 
-        throw new PlatformNotSupportedException(
+        throw new EngineFailureException(
             $"The engine reads the machine's load on Windows, Linux and macOS alone, and this system is {RuntimeInformation.OSDescription}.");
     }
 
@@ -46,7 +47,7 @@ internal sealed class MachineLoadReader : IMachineLoadReader
         long memory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         return memory > 0
             ? new MachineCapacitySnapshot(Environment.ProcessorCount, memory)
-            : throw new InvalidOperationException($"The runtime reads the memory the engine can use as {memory} bytes.");
+            : throw new EngineFailureException($"The runtime reads the memory the engine can use as {memory} bytes.");
     }
 
     // The kernel's time holds the idle time.
@@ -54,13 +55,13 @@ internal sealed class MachineLoadReader : IMachineLoadReader
     {
         if (!Kernel32.GetSystemTimes(out long idle, out long kernel, out long user))
         {
-            throw new InvalidOperationException($"GetSystemTimes failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+            throw new EngineFailureException($"GetSystemTimes failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
         }
 
         Kernel32.MemoryStatusEx status = new() { Length = (uint)Marshal.SizeOf<Kernel32.MemoryStatusEx>() };
         if (!Kernel32.GlobalMemoryStatusEx(ref status))
         {
-            throw new InvalidOperationException($"GlobalMemoryStatusEx failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+            throw new EngineFailureException($"GlobalMemoryStatusEx failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
         }
 
         return new MachineLoadSnapshot(idle, kernel + user, (long)status.AvailablePhysical, (long)status.TotalPhysical, Environment.ProcessorCount);
@@ -74,7 +75,7 @@ internal sealed class MachineLoadReader : IMachineLoadReader
         string[] processor = first.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (processor.Length < 9 || processor[0] != "cpu")
         {
-            throw new InvalidOperationException($"/proc/stat's first line, '{first}', gives no processors' time.");
+            throw new EngineFailureException($"/proc/stat's first line, '{first}', gives no processors' time.");
         }
 
         long[] times = [.. processor[1..9].Select(value => long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture))];
@@ -94,7 +95,7 @@ internal sealed class MachineLoadReader : IMachineLoadReader
 
         if (total is null || available is null)
         {
-            throw new InvalidOperationException("/proc/meminfo gives no MemTotal or no MemAvailable.");
+            throw new EngineFailureException("/proc/meminfo gives no MemTotal or no MemAvailable.");
         }
 
         return new MachineLoadSnapshot(times[3] + times[4], times.Sum(), available.Value, total.Value, Environment.ProcessorCount);
@@ -115,7 +116,7 @@ internal sealed class MachineLoadReader : IMachineLoadReader
             int loadResult = Mach.HostStatistics(host, Mach.HostProcessorLoadFlavor, ref load, ref loadCount);
             if (loadResult != Mach.KernelSuccess)
             {
-                throw new InvalidOperationException($"host_statistics for the processors' load failed with {loadResult}.");
+                throw new EngineFailureException($"host_statistics for the processors' load failed with {loadResult}.");
             }
 
             long user = macOSCounters[0].Extend(load.User);
@@ -130,13 +131,13 @@ internal sealed class MachineLoadReader : IMachineLoadReader
         int memoryResult = Mach.HostStatistics64(host, Mach.HostVirtualMemoryFlavor, ref memory, ref memoryCount);
         if (memoryResult != Mach.KernelSuccess)
         {
-            throw new InvalidOperationException($"host_statistics64 for the virtual memory failed with {memoryResult}.");
+            throw new EngineFailureException($"host_statistics64 for the virtual memory failed with {memoryResult}.");
         }
 
         nuint size = sizeof(ulong);
         if (Mach.SystemControlByName("hw.memsize", out ulong total, ref size, 0, 0) != 0)
         {
-            throw new InvalidOperationException($"sysctl hw.memsize failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+            throw new EngineFailureException($"sysctl hw.memsize failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
         }
 
         long available = ((long)memory.FreePages + memory.InactivePages) * Environment.SystemPageSize;

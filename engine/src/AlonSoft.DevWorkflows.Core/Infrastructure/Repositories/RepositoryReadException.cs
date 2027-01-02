@@ -1,7 +1,7 @@
 namespace AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 
 /// <summary>A repository that couldn't be read: the reason, and a message that names where and what was wrong.</summary>
-public sealed class RepositoryReadException : Exception
+public sealed class RepositoryReadException : EngineFailureException
 {
     /// <summary>Creates the exception.</summary>
     public RepositoryReadException()

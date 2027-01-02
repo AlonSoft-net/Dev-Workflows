@@ -60,11 +60,11 @@ public sealed class ExitCodeTests
     [InlineData("--json")]
     public async Task AnExceptionTheCommandDidNotExpectIsTheEngineFailingWith125(params string[] options)
     {
-        FailingDocumentsCheck check = new(new FormatException("The example defect."));
+        FailingDocumentsCheck check = new(new InvalidOperationException("The example defect."));
 
         CommandLineRun run = await CommandLineRun.RunAsync("9.8.7-alpha.6", check, ["documents", "check", .. options]);
 
         Assert.Equal((125, ""), (run.ExitCode, run.Output));
-        Assert.StartsWith("The engine failed: System.FormatException: The example defect.", run.Error, StringComparison.Ordinal);
+        Assert.StartsWith("The engine failed: System.InvalidOperationException: The example defect.", run.Error, StringComparison.Ordinal);
     }
 }

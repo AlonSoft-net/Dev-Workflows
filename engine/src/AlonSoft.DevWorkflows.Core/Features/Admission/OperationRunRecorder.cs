@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
@@ -30,7 +31,7 @@ internal sealed class OperationRunRecorder(IProcessRunner runner, IDemandStore s
         {
             store.RecordDemand(new DemandMeasurement(key, startedAt, run.WallTime, run.ProcessorTime, run.PeakMemory, run.Accounting));
         }
-        catch (InvalidOperationException failure)
+        catch (EngineFailureException failure)
         {
             say($"The run ended with exit code {run.ExitCode}, and its demand couldn't be recorded: {failure.Message}");
         }

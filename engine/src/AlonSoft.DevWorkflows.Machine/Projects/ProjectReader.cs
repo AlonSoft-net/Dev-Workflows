@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Projects;
 using AlonSoft.DevWorkflows.Machine.Native;
 
@@ -36,7 +37,7 @@ internal sealed class ProjectReader : IProjectReader
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidOperationException($"The project the folder {folder} is in can't be read: {exception.Message}", exception);
+            throw new EngineFailureException($"The project the folder {folder} is in can't be read: {exception.Message}", exception);
         }
     }
 
@@ -48,7 +49,7 @@ internal sealed class ProjectReader : IProjectReader
         const string Prefix = "gitdir:";
         if (!line.StartsWith(Prefix, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException($"{gitFile} names no gitdir, so the project it's in can't be read.");
+            throw new EngineFailureException($"{gitFile} names no gitdir, so the project it's in can't be read.");
         }
 
         string gitDirectory = Path.GetFullPath(line[Prefix.Length..].Trim(), worktree);

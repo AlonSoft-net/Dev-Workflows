@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Machine.Projects;
 using AlonSoft.DevWorkflows.Tests.Support;
 
@@ -56,7 +57,7 @@ public sealed class ProjectReaderTests : IDisposable
         string worktree = Directory.CreateDirectory(folder.Combine("broken")).FullName;
         File.WriteAllText(Path.Combine(worktree, ".git"), "example\n");
 
-        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => new ProjectReader().ReadProject(worktree));
+        EngineFailureException refusal = Assert.Throws<EngineFailureException>(() => new ProjectReader().ReadProject(worktree));
 
         Assert.Contains("names no gitdir", refusal.Message, StringComparison.Ordinal);
     }
@@ -122,7 +123,7 @@ public sealed class ProjectReaderTests : IDisposable
         File.WriteAllText(Path.Combine(worktree, ".git"), "gitdir: ../example\n");
         using FileStream held = new(Path.Combine(worktree, ".git"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => new ProjectReader().ReadProject(worktree));
+        EngineFailureException failure = Assert.Throws<EngineFailureException>(() => new ProjectReader().ReadProject(worktree));
 
         Assert.StartsWith($"The project the folder {worktree} is in can't be read: ", failure.Message, StringComparison.Ordinal);
     }
@@ -138,7 +139,7 @@ public sealed class ProjectReaderTests : IDisposable
         try
         {
             Assert.SkipUnless(TestFileMode.TrySet(git, UnixFileMode.None), "The file system keeps no mode bits.");
-            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => new ProjectReader().ReadProject(worktree));
+            EngineFailureException failure = Assert.Throws<EngineFailureException>(() => new ProjectReader().ReadProject(worktree));
 
             Assert.IsType<UnauthorizedAccessException>(failure.InnerException);
         }

@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
@@ -179,7 +180,7 @@ public sealed class AdmissionRunnerTests
                 : new ProgramNotFoundException("the stand-in program isn't found"),
         };
 
-        _ = await Assert.ThrowsAnyAsync<InvalidOperationException>(
+        _ = await Assert.ThrowsAnyAsync<EngineFailureException>(
             () => Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken));
 
         Assert.Equal((0, 0), (machine.Load.Reads, machine.Reservations.Held.Count));

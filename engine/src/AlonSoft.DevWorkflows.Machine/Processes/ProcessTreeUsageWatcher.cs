@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.Machine.Processes;
@@ -13,7 +14,7 @@ internal static class ProcessTreeUsageWatcher
     /// <param name="watch">The watch.</param>
     /// <param name="read">
     /// Reads the processor time the tree took since it started and the memory its processes hold now, or null where the
-    /// tree has ended. It throws an <see cref="InvalidOperationException"/> where the tree can't be read.
+    /// tree has ended. It throws an <see cref="EngineFailureException"/> where the tree can't be read.
     /// </param>
     /// <param name="started">When the tree started, as a <see cref="Stopwatch"/> timestamp.</param>
     /// <param name="stop">Ends the watch, once the run's wait has ended.</param>
@@ -47,7 +48,7 @@ internal static class ProcessTreeUsageWatcher
         {
             // The run's wait ended, and the watch with it.
         }
-        catch (InvalidOperationException failure)
+        catch (EngineFailureException failure)
         {
             watch.Fail(failure.Message);
         }

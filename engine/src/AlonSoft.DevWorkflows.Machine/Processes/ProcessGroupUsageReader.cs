@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Machine.Native;
 
 namespace AlonSoft.DevWorkflows.Machine.Processes;
@@ -19,7 +20,7 @@ internal static class ProcessGroupUsageReader
 
     /// <summary>The group's processor time and memory.</summary>
     /// <param name="processGroup">The group's ID.</param>
-    /// <exception cref="InvalidOperationException">The group's processes can't be read, as the exception names.</exception>
+    /// <exception cref="EngineFailureException">The group's processes can't be read, as the exception names.</exception>
     public static (TimeSpan ProcessorTime, long Memory) Read(int processGroup) =>
         OperatingSystem.IsMacOS() ? ReadMac(processGroup) : ReadLinux(processGroup);
 
@@ -41,7 +42,7 @@ internal static class ProcessGroupUsageReader
             string[] fields = status[(status.LastIndexOf(')') + 2)..].Split(' ');
             if (fields.Length < 15 || !int.TryParse(fields[2], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int group))
             {
-                throw new InvalidOperationException($"{folder}/stat gives no process group: {status}");
+                throw new EngineFailureException($"{folder}/stat gives no process group: {status}");
             }
 
             if (group != processGroup)
@@ -88,7 +89,7 @@ internal static class ProcessGroupUsageReader
         long ticks = LibC.ReadSystemConfiguration(LibC.ClockTicksName);
         return ticks > 0
             ? ticks
-            : throw new InvalidOperationException($"The clock ticks a second can't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+            : throw new EngineFailureException($"The clock ticks a second can't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
     }
 
     // The group's processes from the kernel, each one's usage with its waited-for children's, in ticks of the machine's
@@ -106,7 +107,7 @@ internal static class ProcessGroupUsageReader
 
             if (listed < 0)
             {
-                throw new InvalidOperationException(
+                throw new EngineFailureException(
                     $"The processes of group {processGroup} can't be listed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
             }
 
@@ -133,7 +134,7 @@ internal static class ProcessGroupUsageReader
                         continue;
                     }
 
-                    throw new InvalidOperationException($"Process {processId}'s usage can't be read: {new Win32Exception(error).Message}");
+                    throw new EngineFailureException($"Process {processId}'s usage can't be read: {new Win32Exception(error).Message}");
                 }
 
                 ticks += usage.UserTime + usage.SystemTime + usage.ChildUserTime + usage.ChildSystemTime;
@@ -148,5 +149,5 @@ internal static class ProcessGroupUsageReader
     private static Mach.Timebase ReadMacTimebase() =>
         Mach.ReadTimebase(out Mach.Timebase timebase) == Mach.KernelSuccess && timebase.Denominator != 0
             ? timebase
-            : throw new InvalidOperationException("The machine's absolute time can't be converted to nanoseconds.");
+            : throw new EngineFailureException("The machine's absolute time can't be converted to nanoseconds.");
 }

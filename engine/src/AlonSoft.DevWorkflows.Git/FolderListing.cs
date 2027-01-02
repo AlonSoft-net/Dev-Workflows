@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 
 namespace AlonSoft.DevWorkflows.Git;
 
@@ -65,7 +66,7 @@ internal static class FolderListing
         // d_ino, d_seekoff, d_reclen and d_namlen on macOS.
         (int typeOffset, int nameOffset) = OperatingSystem.IsMacOS() ? (20, 21)
             : OperatingSystem.IsLinux() && nint.Size == 8 ? (18, 19)
-            : throw new PlatformNotSupportedException($"The engine lists a folder on Linux only in a 64-bit process, and otherwise on macOS and Windows alone, not on {RuntimeInformation.OSDescription}.");
+            : throw new EngineFailureException($"The engine lists a folder on Linux only in a 64-bit process, and otherwise on macOS and Windows alone, not on {RuntimeInformation.OSDescription}.");
         byte[] path = Encoding.UTF8.GetBytes(folder + '\0');
 
         // macOS on x64 names the calls that read struct dirent with its 64-bit inode apart from the older ones.

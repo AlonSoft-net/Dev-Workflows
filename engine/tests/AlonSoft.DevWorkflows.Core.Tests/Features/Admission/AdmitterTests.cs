@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
 
@@ -350,7 +351,7 @@ public sealed class AdmitterTests
     {
         TestMachine machine = new();
         machine.Load.Still = still;
-        machine.Load.Failure = still ? null : new InvalidOperationException("the stand-in reading failed");
+        machine.Load.Failure = still ? null : new EngineFailureException("the stand-in reading failed");
         ProcessIdentity other = new(2000, 5);
         machine.Processes.Running.Add(other);
         _ = machine.Hold(1, other, processors: 4, memory: 4 * Gigabyte);
@@ -379,8 +380,8 @@ public sealed class AdmitterTests
     public async Task ARunWhoseLoadAndCapacityCannotBeReadStartsAtOnceSayingWhyAndHoldsNoRoom()
     {
         TestMachine machine = new();
-        machine.Load.Failure = new InvalidOperationException("the stand-in reading failed");
-        machine.Load.CapacityFailure = new InvalidOperationException("the stand-in capacity failed");
+        machine.Load.Failure = new EngineFailureException("the stand-in reading failed");
+        machine.Load.CapacityFailure = new EngineFailureException("the stand-in capacity failed");
         List<string> said = [];
 
         AdmissionDecision decision = await machine.CreateAdmitter().AdmitAsync(Key, said.Add, TestContext.Current.CancellationToken);
@@ -389,6 +390,20 @@ public sealed class AdmitterTests
         Assert.Equal(
             ["The machine's load and capacity can't be read, so the run starts without waiting for room: the stand-in reading failed the stand-in capacity failed"],
             said);
+        Assert.Empty(machine.Reservations.Held);
+    }
+
+    // A defect in reading the load isn't a machine whose load can't be read, so it fails the admission.
+    [Fact]
+    public async Task ADefectInReadingTheLoadFailsTheAdmission()
+    {
+        TestMachine machine = new();
+        machine.Load.Failure = new InvalidOperationException("the stand-in defect");
+
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => machine.CreateAdmitter().AdmitAsync(Key, _ => { }, TestContext.Current.CancellationToken));
+
+        Assert.Equal("the stand-in defect", failure.Message);
         Assert.Empty(machine.Reservations.Held);
     }
 

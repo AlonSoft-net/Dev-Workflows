@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AlonSoft.DevWorkflows.Core.Features.MachineStore;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Storage.MachineStore;
 using AlonSoft.DevWorkflows.Storage.Tests.Support;
 using AlonSoft.DevWorkflows.Tests.Support;
@@ -35,7 +36,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
     {
         MachineStoreDatabase database = TestMachineStore.Create(System.IO.Path.Combine("example", "machine.db"));
 
-        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(database.Prepare);
+        EngineFailureException refusal = Assert.Throws<EngineFailureException>(database.Prepare);
 
         Assert.StartsWith(
             $"The machine store's path, '{System.IO.Path.Combine("example", "machine.db")}', isn't a full path",
@@ -67,7 +68,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         try
         {
             Assert.SkipWhen(byMode && CanCreate(storeFolder), "The engine's user may create a folder whatever its parent's mode.");
-            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
+            EngineFailureException failure = Assert.Throws<EngineFailureException>(
                 TestMachineStore.Create(System.IO.Path.Combine(storeFolder, "machine.db")).Prepare);
 
             Assert.StartsWith(
@@ -102,7 +103,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         try
         {
             Assert.SkipWhen(byMode && CanRead(lockFile), "The engine's user may read a file whatever its mode.");
-            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(TestMachineStore.Create(DatabasePath).Prepare);
+            EngineFailureException failure = Assert.Throws<EngineFailureException>(TestMachineStore.Create(DatabasePath).Prepare);
 
             Assert.StartsWith(
                 $"The machine store {DatabasePath} can't be opened, since its lock file {lockFile} can't be opened: ", failure.Message, StringComparison.Ordinal);
@@ -118,7 +119,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
     {
         _ = Directory.CreateDirectory(DatabasePath);
 
-        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(TestMachineStore.Create(DatabasePath).Prepare);
+        EngineFailureException failure = Assert.Throws<EngineFailureException>(TestMachineStore.Create(DatabasePath).Prepare);
 
         Assert.StartsWith($"The machine store {DatabasePath} can't be opened: ", failure.Message, StringComparison.Ordinal);
     }
@@ -187,7 +188,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         MachineStoreMigration failing = new(
             new MachineStoreMigrationStep(version + 1, 1), "CREATE TABLE first_change (value INTEGER); INSERT INTO missing_table VALUES (1);");
 
-        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(
+        EngineFailureException refusal = Assert.Throws<EngineFailureException>(
             () => TestMachineStore.Create(DatabasePath, [.. MachineStoreMigrations.All, failing]).Prepare());
 
         Assert.StartsWith(
@@ -282,7 +283,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         {
             DamageIntegrity();
 
-            InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(
+            EngineFailureException refusal = Assert.Throws<EngineFailureException>(
                 () => TestMachineStore.Create(DatabasePath, lockTimeout: ShortLockTimeout).Prepare());
 
             Assert.StartsWith(
@@ -335,7 +336,7 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         _ = TestMachineStore.Create(DatabasePath).Prepare();
         TestMachineStore.Execute(DatabasePath, "UPDATE machine_store SET schema_version = 90, readable_from = 80, written_by = '2.9.0';");
 
-        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => TestMachineStore.Create(DatabasePath).Prepare());
+        EngineFailureException refusal = Assert.Throws<EngineFailureException>(() => TestMachineStore.Create(DatabasePath).Prepare());
 
         Assert.EndsWith("Dev-Workflows 2.9.0 wrote it, and reads it.", refusal.Message, StringComparison.Ordinal);
         Assert.Equal("90 80", TestMachineStore.ReadScalar(DatabasePath, "SELECT schema_version || ' ' || readable_from FROM machine_store;"));

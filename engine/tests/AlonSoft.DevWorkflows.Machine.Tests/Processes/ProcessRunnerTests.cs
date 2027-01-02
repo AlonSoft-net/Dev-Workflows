@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Processes;
 using AlonSoft.DevWorkflows.Tests.Support;
@@ -132,7 +133,7 @@ public sealed class ProcessRunnerTests : IDisposable
         using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         bounded.CancelAfter(TimeSpan.FromSeconds(30));
 
-        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+        EngineFailureException failure = await Assert.ThrowsAsync<EngineFailureException>(
             () => new ProcessRunner().RunAsync(new ProcessLaunch("sh", ["-c", "kill -STOP $$"]), bounded.Token));
 
         Assert.Contains("stopped on signal", failure.Message, StringComparison.Ordinal);

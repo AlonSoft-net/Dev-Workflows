@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
@@ -12,7 +13,7 @@ internal sealed class FixedProcessRunner(ProcessRunSnapshot run, ManualTimeProvi
 
     public Func<Task>? WhileRunning { get; set; }
 
-    public InvalidOperationException? Unfound { get; set; }
+    public EngineFailureException? Unfound { get; set; }
 
     public List<ProcessUsageWatch?> Watches { get; } = [];
 
@@ -57,7 +58,7 @@ internal sealed class FixedProcessRunner(ProcessRunSnapshot run, ManualTimeProvi
             {
                 watch.Record((ProcessTreeUsageSnapshot)reading);
             }
-            catch (InvalidOperationException recordFailure)
+            catch (EngineFailureException recordFailure)
             {
                 watch.Fail(recordFailure.Message);
                 return;

@@ -1,3 +1,4 @@
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 
 namespace AlonSoft.DevWorkflows.Core.Features.Admission;
@@ -13,7 +14,7 @@ public interface IAdmissionRunner
     /// <param name="say">Writes a line for the session waiting on the run, as why it waits.</param>
     /// <param name="cancellation">Ends the wait and the run.</param>
     /// <returns>The run's exit code.</returns>
-    /// <exception cref="InvalidOperationException">The run couldn't be admitted or started, as the exception names.</exception>
+    /// <exception cref="EngineFailureException">The run couldn't be admitted or started, as the exception names.</exception>
     Task<int> RunAsync(AdmissionRunRequest request, Action<string> say, CancellationToken cancellation);
 }
 

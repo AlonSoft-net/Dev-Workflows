@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Native;
 
@@ -18,7 +19,7 @@ internal sealed class ProcessReader : IProcessReader
         int processId = Environment.ProcessId;
         return new ProcessIdentity(
             processId,
-            ReadStartTime(processId) ?? throw new InvalidOperationException($"The engine's own process, {processId}, has no start time to read."));
+            ReadStartTime(processId) ?? throw new EngineFailureException($"The engine's own process, {processId}, has no start time to read."));
     }
 
     /// <inheritdoc />
@@ -32,7 +33,7 @@ internal sealed class ProcessReader : IProcessReader
         : OperatingSystem.IsLinux() ? ReadLinuxStartTime(processId)
         : ReadMacStartTime(processId);
 
-    private static InvalidOperationException Unreadable(int processId, string why) => new(
+    private static EngineFailureException Unreadable(int processId, string why) => new(
         $"Process {processId}'s start time can't be read, so whether it's the run that holds its room can't be told: {why}");
 
     // The creation time in the machine's list of running processes, which Windows reads without opening a process. A
@@ -64,7 +65,7 @@ internal sealed class ProcessReader : IProcessReader
     // machine's list of running processes. An ID no process runs under counts none.
     internal static unsafe long ReadWindowsPrivateMemory(IReadOnlySet<nint> processIds)
     {
-        byte[] list = ReadWindowsProcessList(why => new InvalidOperationException($"The machine's processes can't be read: {why}"));
+        byte[] list = ReadWindowsProcessList(why => new EngineFailureException($"The machine's processes can't be read: {why}"));
         long memory = 0;
         fixed (byte* information = list)
         {
@@ -165,7 +166,7 @@ internal sealed class ProcessReader : IProcessReader
         string[] fields = status[(status.LastIndexOf(')') + 2)..].Split(' ');
         if (fields.Length < 20 || !long.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out long startTime))
         {
-            throw new InvalidOperationException($"/proc/{processId}/stat gives no start time: {status}");
+            throw new EngineFailureException($"/proc/{processId}/stat gives no start time: {status}");
         }
 
         return fields[0] is "Z" or "X" ? null : startTime;

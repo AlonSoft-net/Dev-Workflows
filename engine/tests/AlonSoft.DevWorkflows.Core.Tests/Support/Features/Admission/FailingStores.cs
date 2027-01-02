@@ -1,4 +1,5 @@
 using AlonSoft.DevWorkflows.Core.Features.Admission;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.MachineStore;
 
 namespace AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
@@ -7,7 +8,7 @@ namespace AlonSoft.DevWorkflows.Core.Tests.Support.Features.Admission;
 internal sealed class FailingDemandStore : IDemandStore
 {
     public void RecordDemand(DemandMeasurement measurement) =>
-        throw new InvalidOperationException("the stand-in store couldn't record the run");
+        throw new EngineFailureException("the stand-in store couldn't record the run");
 
     public IReadOnlyList<DemandMeasurement> ReadLatestDemand(OperationKey key, int count) => [];
 }
@@ -17,7 +18,7 @@ internal sealed class FailingReleaseStore(InMemoryReservationStore inner) : IRes
 {
     public IReservationTransaction BeginWrite() => inner.BeginWrite();
 
-    public void Release(long reservationId) => throw new InvalidOperationException("the stand-in store couldn't release the room");
+    public void Release(long reservationId) => throw new EngineFailureException("the stand-in store couldn't release the room");
 
     public void RecordUsage(long reservationId, ResourceDemand? usage) => inner.RecordUsage(reservationId, usage);
 }
@@ -30,5 +31,5 @@ internal sealed class FailingUsageStore(InMemoryReservationStore inner) : IReser
     public void Release(long reservationId) => inner.Release(reservationId);
 
     public void RecordUsage(long reservationId, ResourceDemand? usage) =>
-        throw new InvalidOperationException("the stand-in store couldn't record the run's usage");
+        throw new EngineFailureException("the stand-in store couldn't record the run's usage");
 }

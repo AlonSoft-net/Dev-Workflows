@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AlonSoft.DevWorkflows.Core.Infrastructure;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
 using AlonSoft.DevWorkflows.Machine.Processes;
 
@@ -23,7 +24,7 @@ internal static partial class Runner
             ProcessRunSnapshot run = await new ProcessRunner().RunAsync(new ProcessLaunch(program, arguments), CancellationToken.None);
             File.WriteAllText(report, $"exit {run.ExitCode}");
         }
-        catch (InvalidOperationException failure)
+        catch (EngineFailureException failure)
         {
             File.WriteAllText(report, $"failed {failure.Message}");
         }
