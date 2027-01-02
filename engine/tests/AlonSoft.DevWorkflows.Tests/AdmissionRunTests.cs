@@ -176,6 +176,94 @@ public sealed class AdmissionRunTests : IDisposable
         Assert.Equal("answered", File.ReadAllText(answered).TrimEnd());
     }
 
+    // An interrupt the engine receives while its run runs goes to the run, whose code the engine exits with, and a later
+    // one ends the run: with the kill's 137 on Linux and macOS, and with the code of a process an interrupt ended on
+    // Windows. The engine has a console of its own, which gives its run the interrupt on Windows, and a probe gives the
+    // engine each interrupt after the first once the run has taken the one before it. On Windows, a probe starts the
+    // engine in that console with its interrupts enabled, since a process inherits them disabled from a parent that
+    // disabled them.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AnInterruptWhileTheEnginesRunRunsGoesToTheRunAndALaterOneEndsIt(int interrupts)
+    {
+        string taken = folder.Combine("taken.txt");
+        string ready = folder.Combine("ready.txt");
+        string sent = folder.Combine("sent.txt");
+        ProcessStartInfo start = CreateStart(
+            "1",
+            [
+                "admission", "run", "--project", "example", "--operation", "example.interrupted", "--",
+                TestProbe.Program, "interruptible", taken, ready, interrupts == 1 ? "answer" : "take",
+            ],
+            DatabasePath);
+        if (OperatingSystem.IsWindows())
+        {
+            start.ArgumentList.Insert(0, start.FileName);
+            start.ArgumentList.Insert(0, folder.Combine("console.txt"));
+            start.ArgumentList.Insert(0, "console");
+            start.FileName = TestProbe.Program;
+        }
+
+        start.CreateNoWindow = true;
+        using Process program = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} didn't start.");
+        Task<string> output = program.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Task<string> error = program.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(1));
+        Process? sender = null;
+        try
+        {
+            while (!File.Exists(ready))
+            {
+                if (program.HasExited)
+                {
+                    Assert.Fail($"The engine exited with {program.ExitCode} before its run started: {await error}");
+                }
+
+                await Task.Delay(20, limit.Token);
+            }
+
+            sender = Process.Start(
+                TestProbe.Program,
+                ["interrupt", sent, program.Id.ToString(CultureInfo.InvariantCulture), interrupts.ToString(CultureInfo.InvariantCulture), taken]);
+            await sender.WaitForExitAsync(limit.Token);
+            await program.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            Assert.Fail($"The run still ran after a minute: {(File.Exists(sent) ? File.ReadAllText(sent) : "nothing sent")}");
+        }
+        finally
+        {
+            if (sender is { HasExited: false })
+            {
+                sender.Kill();
+            }
+
+            sender?.Dispose();
+            if (!program.HasExited)
+            {
+                program.Kill(entireProcessTree: true);
+            }
+        }
+
+        _ = await output;
+        Assert.Equal($"sent {interrupts}", File.ReadAllText(sent));
+        Assert.Equal("", (await error).ReplaceLineEndings("\n"));
+        if (interrupts == 1)
+        {
+            Assert.Equal(7, program.ExitCode);
+            Assert.Equal("interrupt\nanswered\n", File.ReadAllText(taken));
+        }
+        else
+        {
+            Assert.Equal(OperatingSystem.IsWindows() ? unchecked((int)0xC000013A) : 137, program.ExitCode);
+            Assert.StartsWith("interrupt\n", File.ReadAllText(taken), StringComparison.Ordinal);
+        }
+    }
+
     // No run is in the foreground while the engine waits for room, so a termination cancels the command.
     [Fact]
     public async Task ARequestToEndTheEngineWhileItsRunWaitsForRoomCancelsIt()

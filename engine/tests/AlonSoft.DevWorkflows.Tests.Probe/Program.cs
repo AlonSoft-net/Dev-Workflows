@@ -121,6 +121,22 @@ switch (args[0])
         File.WriteAllLines(report, args[2..]);
         return 0;
 
+    // Takes the interrupts it's given, writing each to the report, and answers the first, exiting with 7, where "answer"
+    // follows the ready file's path, or takes them on.
+    case "interruptible":
+        return AlonSoft.DevWorkflows.Tests.Probe.Interrupts.Take(report, args[2], args[3] == "answer");
+
+    // Starts the program given with the console's interrupts enabled, whatever this probe's parent left them, and exits
+    // with its exit code.
+    case "console":
+        return AlonSoft.DevWorkflows.Tests.Probe.Interrupts.Launch(report, args[2], args[3..]);
+
+    // Gives the process given the interrupts given, each after the first once the file given shows the one before it
+    // taken.
+    case "interrupt":
+        return AlonSoft.DevWorkflows.Tests.Probe.Interrupts.Send(
+            report, int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture), args[4]);
+
     // Runs the program given through the engine's process runner, ignoring SIGCHLD first where "ignoring-children"
     // comes before it, or with Windows' default error mode where "default-error-mode" does, and writes "exit" and its
     // exit code, or "failed" and the runner's failure.
