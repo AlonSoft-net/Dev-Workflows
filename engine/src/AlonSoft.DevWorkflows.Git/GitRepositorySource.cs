@@ -16,6 +16,8 @@ internal sealed class GitRepositorySource : IRepositorySource
             throw new RepositoryReadException(RepositoryReadFailure.RootNotFound, $"The root {rootPath} isn't a folder that exists.");
         }
 
+        string realRootPath = GitRepositoryReader.ReadRealRootPath(rootPath);
+
         // Each of git's reads takes a process of its own to start, so the open starts them side by side: whether a
         // working tree holds the root, whether its repository ignores it, and the files the working tree holds. The
         // reader takes the listing where the root's place needs it, and the rest end unread.
@@ -50,7 +52,7 @@ internal sealed class GitRepositorySource : IRepositorySource
                 };
             }
 
-            GitRepositoryReader reader = new(rootPath, inWorkTree ? listing : null, inRepository);
+            GitRepositoryReader reader = new(rootPath, realRootPath, inWorkTree ? listing : null, inRepository);
             listing = inWorkTree ? null : listing;
             return reader;
         }

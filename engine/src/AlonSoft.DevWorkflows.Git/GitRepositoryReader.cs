@@ -13,9 +13,10 @@ namespace AlonSoft.DevWorkflows.Git;
 /// the root's real place, and such a file is neither listed nor read.
 /// </summary>
 /// <param name="rootPath">The root's full path.</param>
+/// <param name="realRootPath">The root's real place, as <see cref="ReadRealRootPath"/> reads it.</param>
 /// <param name="listing">Where a working tree holds the root, and its repository doesn't ignore it, git's listing of its files.</param>
 /// <param name="inRepository">Whether a repository holds the root.</param>
-internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing, bool inRepository) : IRepositoryReader
+internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository) : IRepositoryReader
 {
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
@@ -24,8 +25,6 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
     // What each full path the reader looked at names, and whether its real place is within the root's. It holds for the
     // reader's run, which reads the working tree as the run starts, and goes with the reader.
     private readonly ConcurrentDictionary<string, Entry> entries = new(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-
-    private readonly Lazy<string> realRootPath = new(() => ReadRealPath(rootPath, 0), LazyThreadSafetyMode.ExecutionAndPublication);
 
     // The reader of the history, started on a thread of its own, as its process takes a while to start.
     private readonly Lazy<Task<GitObjectReader>>? objects = inRepository
@@ -80,10 +79,15 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
         ArgumentNullException.ThrowIfNull(path);
         string? full = FullPathWithinRoot(path);
 
-        if (full is null || !ReadEntry(full).Within)
+        Entry entry = full is null ? new Entry(RepositoryEntryKind.None, Within: false, null) : ReadEntry(full);
+
+        if (!entry.Within)
         {
             throw new RepositoryReadException($"{path} resolves outside the root {rootPath}, where no file of the repository is.");
         }
+
+        // The file read is the very place whose containment was checked, with no link left along it to follow.
+        full = entry.RealPath ?? full!;
 
         try
         {
@@ -221,90 +225,156 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
         return within ? full : null;
     }
 
-    // What a full path within the root's folder names, and whether its real place is within the root's: each folder on the
-    // way is looked at once, and a link's target is followed to its real place.
+    /// <summary>
+    /// Reads a root's real place: each symbolic link or junction along it followed, and each <c>..</c> taken from the real
+    /// place before it, as <c>realpath(3)</c> reads it.
+    /// </summary>
+    /// <param name="rootPath">The root's full path, of a folder that exists.</param>
+    /// <returns>The real place.</returns>
+    /// <exception cref="RepositoryReadException">The root's place can't be read, or leads around a loop.</exception>
+    public static string ReadRealRootPath(string rootPath)
+    {
+        string volume = Path.GetPathRoot(rootPath) ?? string.Empty;
+        int links = 0;
+
+        try
+        {
+            return ReadRealPath(volume, rootPath[volume.Length..], ref links, out _)
+                ?? throw new RepositoryReadException(RepositoryReadFailure.RootNotFound, $"The root {rootPath} isn't a folder that exists.");
+        }
+        catch (IOException exception)
+        {
+            throw new RepositoryReadException($"The root {rootPath}'s real place couldn't be read: {exception.Message}", exception);
+        }
+    }
+
+    // What a full path within the root's folder names, whether its real place is within the root's, and that real place:
+    // each folder on the way is looked at once, and a link is followed to its real place.
     private Entry ReadEntry(string full) => entries.TryGetValue(full, out Entry entry) ? entry : entries.GetOrAdd(full, ReadUncachedEntry(full));
 
     private Entry ReadUncachedEntry(string full)
     {
         if (full.Length <= rootPath.Length)
         {
-            return new Entry(RepositoryEntryKind.Folder, Within: true);
+            return new Entry(RepositoryEntryKind.Folder, Within: true, realRootPath);
         }
 
         Entry folder = ReadEntry(Path.GetDirectoryName(full)!);
 
         if (!folder.Within || folder.Kind != RepositoryEntryKind.Folder)
         {
-            return new Entry(RepositoryEntryKind.None, folder.Within);
+            return new Entry(RepositoryEntryKind.None, folder.Within, null);
         }
 
         try
         {
-            FileInfo info = new(full);
-            FileAttributes attributes = info.Attributes;
+            int links = 0;
+            string? real = ReadRealPath(folder.RealPath!, Path.GetFileName(full), ref links, out FileAttributes attributes);
 
+            if (real is null)
+            {
+                return new Entry(RepositoryEntryKind.None, Within: true, null);
+            }
+
+            bool within = real.StartsWith(realRootPath, PathComparison)
+                && (real.Length == realRootPath.Length || Path.EndsInDirectorySeparator(realRootPath) || real[realRootPath.Length] == Path.DirectorySeparatorChar);
+
+            if (!within)
+            {
+                return new Entry(RepositoryEntryKind.None, Within: false, null);
+            }
+
+            // A path that ends at a link or a .. is looked at where it leads.
             if ((int)attributes == -1)
             {
-                return new Entry(RepositoryEntryKind.None, Within: true);
+                attributes = new FileInfo(real).Attributes;
             }
 
-            if (!attributes.HasFlag(FileAttributes.ReparsePoint) || info.LinkTarget is null)
-            {
-                return new Entry(attributes.HasFlag(FileAttributes.Directory) ? RepositoryEntryKind.Folder : RepositoryEntryKind.File, Within: true);
-            }
-
-            // A symbolic link or a junction: it names what its real place holds, where that's within the root's.
-            string real = ReadRealPath(full, 0);
-            string realRoot = realRootPath.Value;
-            bool within = real.StartsWith(realRoot, PathComparison)
-                && (real.Length == realRoot.Length || Path.EndsInDirectorySeparator(realRoot) || real[realRoot.Length] == Path.DirectorySeparatorChar);
-
-            return !within ? new Entry(RepositoryEntryKind.None, Within: false)
-                : Directory.Exists(real) ? new Entry(RepositoryEntryKind.Folder, Within: true)
-                : File.Exists(real) ? new Entry(RepositoryEntryKind.File, Within: true)
-                : new Entry(RepositoryEntryKind.None, Within: true);
+            RepositoryEntryKind kind = (int)attributes == -1 ? RepositoryEntryKind.None
+                : attributes.HasFlag(FileAttributes.Directory) ? RepositoryEntryKind.Folder
+                : RepositoryEntryKind.File;
+            return new Entry(kind, Within: true, real);
         }
         catch (IOException)
         {
-            // A link that leads around a loop names nothing.
-            return new Entry(RepositoryEntryKind.None, Within: false);
+            // A path whose links lead around a loop names nothing.
+            return new Entry(RepositoryEntryKind.None, Within: false, null);
         }
     }
 
-    // A full path's real place: each symbolic link or junction along it replaced by its target's real place.
-    private static string ReadRealPath(string full, int depth)
+    // The real place of a path relative to a real folder: each part that's a symbolic link or a junction is replaced by its
+    // target, read from the link's own real folder, and each .. climbs from the real place before it. Null where a part
+    // doesn't exist. The attributes are the last part's, where it was neither a link nor a .., and -1 otherwise.
+    private static string? ReadRealPath(string realFolder, string path, ref int links, out FileAttributes lastAttributes)
     {
-        string volume = Path.GetPathRoot(full) ?? string.Empty;
-        string[] segments = full[volume.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-        string current = volume;
+        Stack<string> parts = new();
+        PushParts(parts, path);
+        string current = realFolder;
+        lastAttributes = (FileAttributes)(-1);
 
-        for (int index = 0; index < segments.Length; index++)
+        while (parts.Count > 0)
         {
-            string next = Path.Join(current, segments[index]);
+            string part = parts.Pop();
+
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                current = Path.GetDirectoryName(current) ?? current;
+                lastAttributes = (FileAttributes)(-1);
+                continue;
+            }
+
+            string next = Path.Join(current, part);
             FileInfo info = new(next);
             FileAttributes attributes = info.Attributes;
 
-            // Past a part that doesn't exist, no part is a link.
             if ((int)attributes == -1)
             {
-                return Path.Join([current, .. segments[index..]]);
+                return null;
             }
 
-            if (attributes.HasFlag(FileAttributes.ReparsePoint) && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+            if (attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is { } target)
             {
-                if (depth >= 40)
+                if (++links > 40)
                 {
                     throw new IOException($"{next} leads through more than 40 links.");
                 }
 
-                next = ReadRealPath(Path.GetFullPath(target.FullName), depth + 1);
+                if (Path.IsPathRooted(target))
+                {
+                    string volume = Path.GetPathRoot(target)!;
+                    current = volume;
+                    PushParts(parts, target[volume.Length..]);
+                }
+                else
+                {
+                    PushParts(parts, target);
+                }
+
+                lastAttributes = (FileAttributes)(-1);
+                continue;
             }
 
             current = next;
+            lastAttributes = attributes;
         }
 
         return current;
+    }
+
+    // Puts a path's parts on a stack, its first part on top.
+    private static void PushParts(Stack<string> parts, string path)
+    {
+        string[] split = path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+
+        for (int index = split.Length - 1; index >= 0; index--)
+        {
+            parts.Push(split[index]);
+        }
     }
 
     // The files git holds under the root, tracked or untracked and not ignored, that exist.
@@ -372,6 +442,6 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
         return files;
     }
 
-    // What a path names, and whether its real place is within the root's.
-    private readonly record struct Entry(RepositoryEntryKind Kind, bool Within);
+    // What a path names, whether its real place is within the root's, and that real place, where the path names something.
+    private readonly record struct Entry(RepositoryEntryKind Kind, bool Within, string? RealPath);
 }

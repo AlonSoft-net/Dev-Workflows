@@ -107,6 +107,55 @@ public sealed class ProgramTests
     }
 
     [Fact]
+    public async Task DocumentsCheckFindsALinkClimbingThroughALinkToTheRootMissing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A symbolic link git commits is one on the systems other than Windows.");
+            return;
+        }
+
+        // Files in the folder above the root, which s/.. names where s is the root itself.
+        string name = "outside-" + Guid.NewGuid().ToString("N");
+        string outside = Path.Combine(GitTestRepository.RepositoriesFolder, name);
+        Directory.CreateDirectory(GitTestRepository.RepositoriesFolder);
+        File.WriteAllText(outside + ".txt", "one\ntwo\n");
+        File.WriteAllText(outside + ".md", "# Outside\n");
+
+        try
+        {
+            using GitTestRepository repository = GitTestRepository.Create();
+            repository.Write("README.md", $"# Sample\n\n[line](t/{name}.txt#L99) [anchor](t/{name}.md#outside)\n");
+            string self = Path.Combine(repository.Folder, "s");
+            string above = Path.Combine(repository.Folder, "t");
+            File.CreateSymbolicLink(self, ".");
+            File.CreateSymbolicLink(above, "s/..");
+
+            try
+            {
+                repository.Commit("documents");
+
+                (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+                Assert.Equal(
+                    (1, $"README.md:3 links to t/{name}.txt#L99, and t/{name}.txt doesn't exist\nREADME.md:3 links to t/{name}.md#outside, and t/{name}.md doesn't exist\n1 documents, 2 links, 2 problems\n", ""),
+                    (exitCode, output, error));
+            }
+            finally
+            {
+                // The links lead around a loop, which the repository's removal would follow.
+                File.Delete(self);
+                File.Delete(above);
+            }
+        }
+        finally
+        {
+            File.Delete(outside + ".txt");
+            File.Delete(outside + ".md");
+        }
+    }
+
+    [Fact]
     public async Task DocumentsCheckFindsALinkThroughAJunctionOutOfTheRootMissing()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "A junction is Windows' own.");
