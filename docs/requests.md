@@ -5,6 +5,21 @@
 The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 45. The tooling answers whether the machine has room for a heavy run now
+
+*Open · Unscheduled*
+
+- **Need** — the tooling exports a query that answers whether the machine has room for a heavy run now, judged as
+  `Invoke-HeavyRun` judges it before it starts one, so a gate starts a step beside another only where the machine
+  has room for it.
+  - The case: a project's fast gate runs its steps in turn: its documents check, 18 to 27 s, its build, 87 to 288 s,
+    its tests, about 56 s, its script tests, about 6 s, and its task programs' build, 17 to 44 s. The documents check,
+    the script tests and the task programs' build read nothing the build writes, so they could run beside it.
+  - The module keeps its reading of the machine's room to itself, and exports `Invoke-HeavyRun` and `Test-Machine`
+    alone, so a gate can't tell whether the machine has room for a second step.
+- **Current workaround** — the gate runs its steps one after another.
+- **Acceptance** — a release that exports the query, reading the room as `Invoke-HeavyRun` reads it.
+
 ## 44. `Remove-Leftover`'s help states the window its items are judged by
 
 *Answered · `1.0.0-rc.11`*
