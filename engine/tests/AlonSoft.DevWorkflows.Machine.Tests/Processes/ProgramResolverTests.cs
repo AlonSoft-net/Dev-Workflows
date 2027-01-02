@@ -108,6 +108,8 @@ public sealed class ProgramResolverTests : IDisposable
         string first = Directory.CreateDirectory(folder.Combine("first")).FullName;
         string second = Directory.CreateDirectory(folder.Combine("second")).FullName;
         File.WriteAllText(Path.Combine(first, "example"), "");
+        Assert.SkipUnless(
+            TestFileMode.TrySet(Path.Combine(first, "example"), UnixFileMode.UserRead | UnixFileMode.UserWrite), "The file system keeps no mode bits.");
         WriteProgram(Path.Combine(second, "example"));
 
         Assert.Equal(Path.Combine(second, "example"), ProgramResolver.Resolve("example", string.Join(PathSeparator, first, second), null, Windows));

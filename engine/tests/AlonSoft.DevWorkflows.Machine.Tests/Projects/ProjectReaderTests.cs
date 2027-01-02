@@ -135,9 +135,9 @@ public sealed class ProjectReaderTests : IDisposable
         string worktree = Directory.CreateDirectory(folder.Combine("unreadable")).FullName;
         string git = Path.Combine(worktree, ".git");
         File.WriteAllText(git, "gitdir: ../example\n");
-        File.SetUnixFileMode(git, UnixFileMode.None);
         try
         {
+            Assert.SkipUnless(TestFileMode.TrySet(git, UnixFileMode.None), "The file system keeps no mode bits.");
             InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => new ProjectReader().ReadProject(worktree));
 
             Assert.IsType<UnauthorizedAccessException>(failure.InnerException);

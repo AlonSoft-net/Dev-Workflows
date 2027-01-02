@@ -166,6 +166,7 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no execute bit.");
         string program = folder.Combine("example");
         File.WriteAllText(program, "#!/bin/sh\nexit 0\n");
+        Assert.SkipUnless(TestFileMode.TrySet(program, UnixFileMode.UserRead | UnixFileMode.UserWrite), "The file system keeps no mode bits.");
 
         _ = await Assert.ThrowsAsync<ProgramNotRunnableException>(
             () => new ProcessRunner().RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
