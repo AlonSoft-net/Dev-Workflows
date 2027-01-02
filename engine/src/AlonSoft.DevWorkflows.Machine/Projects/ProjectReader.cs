@@ -11,22 +11,29 @@ internal sealed class ProjectReader : IProjectReader
     /// <inheritdoc />
     public string ReadProject(string folder)
     {
-        string start = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        for (string? current = start; current is not null; current = Path.GetDirectoryName(current))
+        try
         {
-            string git = Path.Combine(current, ".git");
-            if (Directory.Exists(git))
+            string start = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            for (string? current = start; current is not null; current = Path.GetDirectoryName(current))
             {
-                return Normalize(current);
+                string git = Path.Combine(current, ".git");
+                if (Directory.Exists(git))
+                {
+                    return Normalize(current);
+                }
+
+                if (File.Exists(git))
+                {
+                    return Normalize(ReadLinkedRepository(current, git));
+                }
             }
 
-            if (File.Exists(git))
-            {
-                return Normalize(ReadLinkedRepository(current, git));
-            }
+            return Normalize(start);
         }
-
-        return Normalize(start);
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"The project the folder {folder} is in can't be read: {exception.Message}", exception);
+        }
     }
 
     // The repository a linked worktree belongs to: its gitdir's commondir's parent, or the worktree itself where the

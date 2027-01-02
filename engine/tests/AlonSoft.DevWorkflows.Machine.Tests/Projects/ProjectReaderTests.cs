@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using AlonSoft.DevWorkflows.Machine.Projects;
 using AlonSoft.DevWorkflows.Tests.Support;
 
@@ -68,6 +69,40 @@ public sealed class ProjectReaderTests : IDisposable
         Assert.Equal(
             new ProjectReader().ReadProject(repository),
             new ProjectReader().ReadProject(Path.Combine(folder.Path, "EXAMPLE")));
+    }
+
+    // A file that can't be read, as one another process holds alone, is a failure the engine names.
+    [Fact]
+    public void AGitFileThatCantBeReadIsAFailureNamingTheFolder()
+    {
+        string worktree = Directory.CreateDirectory(folder.Combine("held")).FullName;
+        File.WriteAllText(Path.Combine(worktree, ".git"), "gitdir: ../example\n");
+        using FileStream held = new(Path.Combine(worktree, ".git"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => new ProjectReader().ReadProject(worktree));
+
+        Assert.StartsWith($"The project the folder {worktree} is in can't be read: ", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public void AGitFileNoOneMayReadIsAFailureNamingTheFolder()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no mode bits.");
+        string worktree = Directory.CreateDirectory(folder.Combine("unreadable")).FullName;
+        string git = Path.Combine(worktree, ".git");
+        File.WriteAllText(git, "gitdir: ../example\n");
+        File.SetUnixFileMode(git, UnixFileMode.None);
+        try
+        {
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => new ProjectReader().ReadProject(worktree));
+
+            Assert.IsType<UnauthorizedAccessException>(failure.InnerException);
+        }
+        finally
+        {
+            File.SetUnixFileMode(git, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
     }
 
     private string MakeRepository(string name)
