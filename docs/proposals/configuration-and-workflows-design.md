@@ -653,6 +653,36 @@ maintenance and license. A library that accepts more than the subset serves wher
 before interpreting anything. A parser of the engine's own is chosen only for a concrete advantage that repays its
 implementation, tests and maintenance.
 
+### What the comparison shows
+
+Each library read the same fixtures in a probe of its own, built as Native AOT on the platforms' CI runners, with the
+engine's subset checks and binding on top. The versions are YamlDotNet 18.1.2, VYaml 1.6.2, SharpYaml 3.19.1 and
+OneYaml 1.2.3.
+
+| Criterion | YamlDotNet | VYaml | SharpYaml | OneYaml |
+| --- | --- | --- | --- | --- |
+| A process reading three fixtures, median ms on Windows, Linux and macOS | 37.6, 36.8, 37.8 | 24.5, 24.1, 25.4 | 24.8, 25.5, 23.8 | 47.3, 55.3, 39.6 |
+| Reading, checking and binding a 240 KB file in process, median ms on Windows, Linux and macOS | 22.4, 20.3, 23.9 | 11.2, 11.6, 13.5 | 11.4, 10.2, 13.1 | 35.9, 29.4, 33.1 |
+| Allocated for that file | 13.7 MiB | 8.5 MiB | 9.9 MiB | 39.1 MiB |
+| The probe's binary on Linux, and compressed | 2.7 MiB, 1.3 MiB | 1.5 MiB, 0.75 MiB | 2.6 MiB, 1.2 MiB | 2.4 MiB, 1.2 MiB |
+| Dependencies | None | An annotations package and a source generator | None on .NET 10 | A source generator |
+| Source positions | On every event | Unreliable at a collection's start | On every event | On every node, at a cost that grows with the file |
+| The constructs the subset excludes, seen before interpreting | On its events, directives included | Style, flow and directives only through a second pass of its tokenizer | On its events, directives included | On its nodes, with directives found by a lexical check |
+| Duplicate keys | Refused only through an option, and otherwise the last one wins | Refused, with no location | Refused with a location, and kept by its syntax tree | Refused, with the line, column and path |
+| Malformed input | Refused, with a location | Tab indentation accepted | Refused, with a location | Refused, with a location |
+| Nesting | 200 levels accepted | Refused past 64 levels | Refused past 64 levels | 200 levels accepted |
+| Editing a value, adding a step and removing one, with comments and order kept | Unsupported: a round trip drops the comments and indents again | Unsupported | A minimal diff, refusing any flow collection that isn't empty. Its syntax tree round-trips byte for byte | A minimal diff, through JSON pointers, flow sequences included |
+| Maintenance | Since 2012, more than 100 contributors, 157 open issues | Since 2022, 17 contributors, 20 open issues | Since 2013, version 3 rewritten, 38 contributors, 4 open issues | Since October 2026, 2 contributors, 1 open issue |
+| License | MIT | MIT | MIT, as its package declares | MIT or Apache 2.0 |
+
+- **Each library compiles for Native AOT and trimming with no warning,** and reads every fixture correctly under every
+  build on every platform.
+- **With the engine's checks on top, each library's probe refuses every construct outside the subset,** naming the file,
+  the line, the column and the property's path.
+- **The engine owns four things whichever library it uses:** the subset's checks, a scalar's typing from the schema,
+  the limits on depth and a scalar's size, and the diagnostics with their paths.
+- **Writing YAML wasn't measured,** since the probe reads configuration alone.
+
 ## Failure cases
 
 | Case | What happens |

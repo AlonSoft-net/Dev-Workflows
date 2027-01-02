@@ -773,10 +773,11 @@ process's whole run, over 30 runs after 3 warm-ups, in milliseconds, for Windows
   runtime on the machine.
 - **Memory:** the Native AOT binary's peak is 6 to 9 MiB on Windows and macOS, against 24 to 43 MiB for the JIT
   build.
-- **A first run,** after the file cache is dropped, takes 0.3 to 0.5 s for Native AOT on macOS, against 0.7 to 1.1 s
-  for the JIT build, and 12 to 52 ms on Windows and Linux.
-- **Publishing** takes 10 to 20 seconds for each platform on its runner, with no trimming or AOT warning for any
-  workload.
+- **A first run** of a Native AOT binary, after the file cache is dropped, takes 0.3 to 0.5 s on macOS, against 0.7 to
+  1.1 s for the JIT build, and 12 to 52 ms on Linux. On Windows, where the runner's cache wasn't dropped, it takes 16
+  to 36 ms.
+- **Publishing** a workload as Native AOT takes 3 to 20 seconds on each platform's runner, with no trimming or AOT
+  warning for any workload.
 - **Native dependencies:**
   - On Linux, the C library, its math library and its loader, with glibc 2.34 or later for a binary built on Ubuntu
     24.04.
@@ -940,7 +941,7 @@ holds a business or workflow rule of its own: each maps its input to an operatio
 - **The MCP server, `dev-workflows mcp`,** comes once the record commands exist. It runs over standard input and
   output, started by Claude Code with each session from the project's `.mcp.json`, which the engine renders. It stays
   running for the session, so its calls pay no start. It runs without the .NET Generic Host, which adds 8 to 13 ms to
-  each start and about 2 MiB to the binary, as [the measurements](#what-the-measurements-show) show. Claude Code's
+  each start and 2 to 2.6 MiB to the binary, as [the measurements](#what-the-measurements-show) show. Claude Code's
   permissions govern each tool. A step the rules reserve for the maintainer's word, a release or a ruleset's change,
   is a command, never a tool.
 - **Each host's workflows are generated** from the engine's definitions, minimal, each step a call to the program.

@@ -78,8 +78,9 @@ its change makes false in the same commit.
   measured on each platform's runner, for `--version`, the documents, SQLite, and an MCP session with and without the
   Generic Host, in CI run 53237040052, and the figures are in
   [the design](workflow-engine-design.md#what-the-measurements-show). Native AOT is the distribution, and SQLite, the
-  MCP SDK and the YAML libraries compile for it with no warning. The YAML libraries were compared for the
-  maintainer's choice.
+  MCP SDK and the YAML libraries compile for it with no warning. The YAML libraries were compared in the same run, with
+  their Windows timings from run 53238411217, and
+  [the comparison](configuration-and-workflows-design.md#what-the-comparison-shows) waits for the maintainer's choice.
 
 ### 2. The documents check
 
