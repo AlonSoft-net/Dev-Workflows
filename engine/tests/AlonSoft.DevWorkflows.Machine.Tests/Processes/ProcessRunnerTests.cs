@@ -115,7 +115,8 @@ public sealed class ProcessRunnerTests : IDisposable
     // A run in a terminal's foreground job reads the terminal as the job does, whether it reads it on its standard input
     // or, with its standard input elsewhere, as /dev/tty. script gives the run a terminal whose foreground the engine
     // holds, and passes it the line a shell pipes to it once the run says it's reading: util-linux's on Linux, and BSD's
-    // on macOS, which loses what .NET's redirected standard input gives it.
+    // on macOS. The pipe stays open until the run ends, since BSD script ends the terminal's session once its input
+    // ends, which can come before the run reads.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -131,7 +132,15 @@ public sealed class ProcessRunnerTests : IDisposable
             + (inputElsewhere ? " < /dev/null" : "");
         string scripted = OperatingSystem.IsMacOS() ? "/usr/bin/script -q /dev/null /bin/sh -c \"$1\"" : "/usr/bin/script -qec \"$1\" /dev/null";
         ProcessStartInfo start = new(
-            "/bin/sh", ["-c", $"{{ while [ ! -f \"$2\" ]; do sleep 0.05; done; echo 'example line'; }} | {scripted}", "sh", command, ready])
+            "/bin/sh",
+            [
+                "-c",
+                $"{{ while [ ! -f \"$2\" ]; do sleep 0.05; done; echo 'example line'; while [ ! -f \"$3\" ]; do sleep 0.05; done; }} | {scripted}",
+                "sh",
+                command,
+                ready,
+                report,
+            ])
         {
             RedirectStandardOutput = true,
         };
