@@ -66,11 +66,34 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
 
             Assert.NotEmpty(statements);
             Assert.All(statements, statement => Assert.True(
-                Adding().IsMatch(statement)
+                OnlyAdds(statement)
                     || (migration.Step.Version == 1 && statement.StartsWith("INSERT INTO machine_store ", StringComparison.Ordinal)),
                 $"Migration {migration.Step.Version} holds a statement that doesn't only add: {statement}"));
         });
     }
+
+    // What an older engine's writes could break, or what it would miss, beside what it reads.
+    [Theory]
+    [InlineData("CREATE UNIQUE INDEX example_value ON example (value)")]
+    [InlineData("ALTER TABLE example ADD COLUMN value TEXT UNIQUE")]
+    [InlineData("ALTER TABLE example ADD COLUMN value INTEGER CHECK (value > 0)")]
+    [InlineData("ALTER TABLE example ADD COLUMN other INTEGER REFERENCES example (id)")]
+    [InlineData("ALTER TABLE example ADD COLUMN other INTEGER primary key")]
+    [InlineData("CREATE TRIGGER example_check BEFORE INSERT ON example BEGIN SELECT 1; END")]
+    [InlineData("DROP TABLE example")]
+    [InlineData("ALTER TABLE example RENAME COLUMN value TO other")]
+    public void AStatementThatConstrainsOrChangesWhatIsThereIsNoAddition(string statement) => Assert.False(OnlyAdds(statement));
+
+    [Theory]
+    [InlineData("CREATE TABLE example (id INTEGER PRIMARY KEY, value TEXT UNIQUE)")]
+    [InlineData("CREATE INDEX example_value ON example (value)")]
+    [InlineData("ALTER TABLE example ADD COLUMN value TEXT")]
+    [InlineData("ALTER TABLE example ADD COLUMN value INTEGER NOT NULL DEFAULT 0")]
+    public void ANewTableAnIndexOrAnUnconstrainedColumnIsAnAddition(string statement) => Assert.True(OnlyAdds(statement));
+
+    // A new table, whatever its constraints, since no older engine writes to it; an index that constrains nothing; or
+    // a column no constraint binds an older engine's rows to.
+    private static bool OnlyAdds(string statement) => Adding().IsMatch(statement) && !Constraining().IsMatch(statement);
 
     [Fact]
     public void AnInterruptedMigrationLeavesTheDatabaseAsItWas()
@@ -278,8 +301,11 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"^(CREATE TABLE \w+ \(|CREATE (UNIQUE )?INDEX \w+ ON \w+ |ALTER TABLE \w+ ADD COLUMN )")]
+    [GeneratedRegex(@"^(CREATE TABLE \w+ \(|CREATE INDEX \w+ ON \w+ |ALTER TABLE \w+ ADD COLUMN )")]
     private static partial Regex Adding();
+
+    [GeneratedRegex(@"^ALTER TABLE .*\b(UNIQUE|CHECK|REFERENCES|PRIMARY)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Constraining();
 
     private void AssertMovedAside(MachineStoreOpening opening, string problemStart)
     {
