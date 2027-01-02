@@ -202,11 +202,6 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
                 }
 
                 resolved = RepositoryPath.Resolve(string.Empty, Uri.UnescapeDataString(path));
-
-                if (!RepositoryPath.IsWithinRoot(resolved))
-                {
-                    return new Problem(DocumentProblemKind.MissingPath, $", and {path} doesn't exist");
-                }
             }
             else if (LinkTarget.HasScheme(target))
             {
@@ -234,8 +229,10 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
                 }
             }
 
-            // A null character is in no path, on any system or in git.
-            RepositoryEntryKind kind = resolved.Contains('\0', StringComparison.Ordinal) ? RepositoryEntryKind.None : reader.ReadEntryKind(resolved);
+            // A link resolves within the root's folder alone, and a null character is in no path, on any system or in git.
+            RepositoryEntryKind kind = !RepositoryPath.IsWithinRoot(resolved) || resolved.Contains('\0', StringComparison.Ordinal)
+                ? RepositoryEntryKind.None
+                : reader.ReadEntryKind(resolved);
 
             if (kind == RepositoryEntryKind.None)
             {

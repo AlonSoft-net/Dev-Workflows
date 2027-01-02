@@ -65,6 +65,42 @@ public sealed class ProgramTests
     }
 
     [Fact]
+    public async Task DocumentsCheckFindsALinkClimbingOutOfTheRootMissing()
+    {
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        string target = $"../../{Path.GetFileName(outside.Folder)}/README.md";
+        repository.Write("docs/guide.md", $"# Guide\n\n[outside]({target}#L1)\n");
+        repository.Commit("documents");
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+        Assert.Equal((1, $"docs/guide.md:3 links to {target}#L1, and {target} doesn't exist\n1 documents, 1 links, 1 problems\n", ""), (exitCode, output, error));
+    }
+
+    [Theory]
+    [InlineData("README.md", "/")]
+    [InlineData("README.md", "./")]
+    [InlineData("docs/guide.md", "/")]
+    [InlineData("docs/guide.md", "./")]
+    [InlineData("docs/guide.md", "../")]
+    public async Task DocumentsCheckFindsALinkThroughADriveMissing(string document, string prefix)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "A drive names a path on Windows alone.");
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        string target = prefix + Path.Combine(outside.Folder, "README.md").Replace('\\', '/').Replace(" ", "%20", StringComparison.Ordinal);
+        repository.Write(document, $"# Document\n\n[outside]({target}#L1)\n");
+        repository.Commit("documents");
+
+        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+
+        Assert.Equal((1, $"{document}:3 links to {target}#L1, and {target} doesn't exist\n1 documents, 1 links, 1 problems\n", ""), (exitCode, output, error));
+    }
+
+    [Fact]
     public async Task DocumentsCheckReadsEachHistoryLinkPastOnesGitCantAnswer()
     {
         const string Address = "https://github.com/sample-org/sample";

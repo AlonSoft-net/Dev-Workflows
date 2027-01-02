@@ -51,14 +51,18 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
             return RepositoryEntryKind.None;
         }
 
-        string full = FullPathOf(path);
-        return File.Exists(full) ? RepositoryEntryKind.File : Directory.Exists(full) ? RepositoryEntryKind.Folder : RepositoryEntryKind.None;
+        string? full = FullPathWithinRoot(path);
+        return full is null ? RepositoryEntryKind.None
+            : File.Exists(full) ? RepositoryEntryKind.File
+            : Directory.Exists(full) ? RepositoryEntryKind.Folder
+            : RepositoryEntryKind.None;
     }
 
     /// <inheritdoc />
     public async ValueTask<RepositoryContent> ReadFileAsync(string path, CancellationToken cancellationToken)
     {
-        string full = FullPathOf(path);
+        ArgumentNullException.ThrowIfNull(path);
+        string full = FullPathWithinRoot(path) ?? throw new RepositoryReadException($"{path} resolves outside the root {rootPath}, where no file of the repository is.");
 
         try
         {
@@ -183,7 +187,17 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
         }
     }
 
-    private string FullPathOf(string path) => Path.GetFullPath(Path.Combine(rootPath, path));
+    // The full path of a path relative to the root, or null where it resolves outside the root's folder, as a drive or a
+    // rooted segment does on Windows, where combining the two takes the path alone.
+    private string? FullPathWithinRoot(string path)
+    {
+        string full = Path.GetFullPath(Path.Combine(rootPath, path));
+        string relative = Path.GetRelativePath(rootPath, full);
+        bool outside = Path.IsPathRooted(relative)
+            || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        return outside ? null : full;
+    }
 
     // The files git holds under the root, tracked or untracked and not ignored, that exist.
     private async Task<IReadOnlyList<string>> ListTrackedAsync(string extension, CancellationToken cancellationToken)
@@ -211,7 +225,7 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
             string path = Encoding.UTF8.GetString(entry);
 
             // A tracked file deleted from the working tree is listed too, and left out, and a conflicted one once.
-            if (Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) && seen.Add(path) && File.Exists(FullPathOf(path)))
+            if (Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) && seen.Add(path) && FullPathWithinRoot(path) is { } full && File.Exists(full))
             {
                 files.Add(path);
             }

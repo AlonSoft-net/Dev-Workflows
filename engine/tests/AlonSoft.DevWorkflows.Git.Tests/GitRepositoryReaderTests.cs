@@ -191,6 +191,24 @@ public sealed class GitRepositoryReaderTests
     }
 
     [Fact]
+    public async Task APathOutsideTheRootsFolderNamesNothingAndIsNotRead()
+    {
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("README.md", "# Outside");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample");
+        await using IRepositoryReader reader = await OpenAsync(repository.Folder);
+        string[] paths = [$"../{Path.GetFileName(outside.Folder)}/README.md", Path.Combine(outside.Folder, "README.md")];
+
+        foreach (string path in paths)
+        {
+            Assert.Equal(RepositoryEntryKind.None, reader.ReadEntryKind(path));
+            RepositoryReadException refusal = await Assert.ThrowsAsync<RepositoryReadException>(async () => await reader.ReadFileAsync(path, TestContext.Current.CancellationToken));
+            Assert.Equal($"{path} resolves outside the root {repository.Folder}, where no file of the repository is.", refusal.Message);
+        }
+    }
+
+    [Fact]
     public async Task ReadsTheOriginsUrlAndNoneWhereTheRepositoryHasNoOrigin()
     {
         using GitTestRepository repository = GitTestRepository.Create();

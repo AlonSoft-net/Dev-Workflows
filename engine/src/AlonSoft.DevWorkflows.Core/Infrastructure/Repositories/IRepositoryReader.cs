@@ -24,13 +24,13 @@ public interface IRepositoryReader : IAsyncDisposable
     /// <returns>Each file's path.</returns>
     ValueTask<IReadOnlyList<string>> ListFilesAsync(string extension, IReadOnlySet<string> skippedFolders, CancellationToken cancellationToken);
 
-    /// <summary>Whether a path names a file, a folder or nothing.</summary>
-    /// <param name="path">The path.</param>
+    /// <summary>Whether a path names a file, a folder or nothing. A path that resolves outside the root's folder names nothing.</summary>
+    /// <param name="path">The path, relative to the root.</param>
     /// <returns>What the path names.</returns>
     RepositoryEntryKind ReadEntryKind(string path);
 
-    /// <summary>Reads a file's bytes.</summary>
-    /// <param name="path">The file's path.</param>
+    /// <summary>Reads a file's bytes, refusing a path outside the root's folder.</summary>
+    /// <param name="path">The file's path, relative to the root.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The file's content, which the caller disposes.</returns>
     ValueTask<RepositoryContent> ReadFileAsync(string path, CancellationToken cancellationToken);
