@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Features.Documents;
 
@@ -36,6 +37,21 @@ public sealed class MarkdownLinkParserTests
     public void LeavesOutTheLinksOfCodeBlocksAndCountsLinesPastThem()
     {
         Assert.Equal("4:after.md", Links("```\n[in](code.md)\n```\n\n[after](after.md)\n\n    [indented](indented.md)"));
+    }
+
+    [Theory]
+    [InlineData("w <a x ")]
+    [InlineData("w <img x ")]
+    public void ReadsTagsNoneOfWhichClosesInTimeLinearInTheProse(string repeated)
+    {
+        // 280 KB, which a search from each tag to the prose's end took 15 s over.
+        string markdown = string.Concat(Enumerable.Repeat(repeated, 280 * 1024 / repeated.Length));
+        Stopwatch clock = Stopwatch.StartNew();
+
+        string links = Links(markdown);
+
+        Assert.Equal(string.Empty, links);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Reading 280 KB of unclosed tags took {clock.Elapsed}.");
     }
 
     private static string Links(string markdown)

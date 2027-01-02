@@ -448,6 +448,11 @@ internal static class MarkdownLinkParser
     {
         int at = 0;
 
+        // Where a search for each attribute found none, up to the end of the tag it searched. A later element of the
+        // same kind that opens before there searches a part of the same tag, and finds none either, so each part of the
+        // prose is searched once for each attribute.
+        HtmlSearch searched = new(-1, -1);
+
         while (at < prose.Length)
         {
             int opening = prose[at..].IndexOf((byte)'<');
@@ -459,7 +464,7 @@ internal static class MarkdownLinkParser
 
             opening += at;
 
-            if (TryMatchHtmlLink(prose, opening, out int valueStart, out int valueEnd, out int end))
+            if (TryMatchHtmlLink(prose, opening, ref searched, out int valueStart, out int valueEnd, out int end))
             {
                 links.Add(new MarkdownLink(WebUtility.HtmlDecode(MarkdownText.Decode(prose[valueStart..valueEnd])), map.LineOf(opening)));
                 at = end;
@@ -472,23 +477,31 @@ internal static class MarkdownLinkParser
     }
 
     // Matches an a element's href or an img element's src at the element's opening bracket.
-    private static bool TryMatchHtmlLink(ReadOnlySpan<byte> prose, int opening, out int valueStart, out int valueEnd, out int end)
+    private static bool TryMatchHtmlLink(ReadOnlySpan<byte> prose, int opening, ref HtmlSearch searched, out int valueStart, out int valueEnd, out int end)
     {
         valueStart = valueEnd = end = 0;
         int at = opening + 1;
         ReadOnlySpan<byte> attribute;
+        bool isAnchor;
 
         if (at < prose.Length && (prose[at] | 0x20) == 'a')
         {
             attribute = "href"u8;
+            isAnchor = true;
             at++;
         }
         else if (at + 2 < prose.Length && (prose[at] | 0x20) == 'i' && (prose[at + 1] | 0x20) == 'm' && (prose[at + 2] | 0x20) == 'g')
         {
             attribute = "src"u8;
+            isAnchor = false;
             at += 3;
         }
         else
+        {
+            return false;
+        }
+
+        if (opening < (isAnchor ? searched.HrefTo : searched.SrcTo))
         {
             return false;
         }
@@ -501,19 +514,16 @@ internal static class MarkdownLinkParser
         }
 
         // The attribute starts after whitespace, at the first place within the tag its value can be read.
-        for (int candidate = at + space; candidate <= prose.Length; candidate += MarkdownText.CharacterLength(prose, candidate))
+        int candidate = at + space;
+
+        while (true)
         {
             if (TryMatchAttribute(prose, candidate, attribute, out valueStart, out valueEnd, out end))
             {
                 return true;
             }
 
-            if (candidate >= prose.Length || prose[candidate] == '>')
-            {
-                return false;
-            }
-
-            // The next candidate follows whitespace.
+            // The next candidate follows whitespace, within the tag.
             while (candidate < prose.Length && prose[candidate] != '>' && !MarkdownText.IsWhitespace(prose, candidate))
             {
                 candidate += MarkdownText.CharacterLength(prose, candidate);
@@ -521,12 +531,16 @@ internal static class MarkdownLinkParser
 
             if (candidate >= prose.Length || prose[candidate] == '>')
             {
+                searched = isAnchor ? searched with { HrefTo = candidate } : searched with { SrcTo = candidate };
                 return false;
             }
-        }
 
-        return false;
+            candidate += MarkdownText.CharacterLength(prose, candidate);
+        }
     }
+
+    // Where a search for each attribute of an HTML link found none: the end of the tag it searched.
+    private readonly record struct HtmlSearch(int HrefTo, int SrcTo);
 
     private static bool TryMatchAttribute(ReadOnlySpan<byte> prose, int at, ReadOnlySpan<byte> attribute, out int valueStart, out int valueEnd, out int end)
     {
