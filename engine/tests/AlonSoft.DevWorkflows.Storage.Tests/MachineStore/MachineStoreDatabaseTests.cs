@@ -135,6 +135,20 @@ public sealed partial class MachineStoreDatabaseTests : IDisposable
         Assert.Equal(0L, TestMachineStore.ReadScalar(DatabasePath, "SELECT count(*) FROM sqlite_master WHERE name = 'example';"));
     }
 
+    // A process that connects once recovery lets go of the lock finds the fresh database with its schema. The engine's
+    // version is read as a migration records it.
+    [Fact]
+    public void ARecoveredDatabaseIsMigratedBeforeAnyOtherProcessConnects()
+    {
+        WriteDatabaseThatFailsItsIntegrityCheck();
+        LockCheckingVersionReader versionReader = new(DatabasePath + ".lock");
+
+        MachineStoreOpening opening = new MachineStoreDatabase(DatabasePath, MachineStoreMigrations.All, versionReader, TimeProvider.System).Prepare();
+
+        AssertMovedAside(opening, "it failed its integrity check: ");
+        Assert.True(versionReader.FirstReadHeldAlone, "The fresh database was migrated once recovery let go of its lock.");
+    }
+
     // SQLite removes a WAL it can't read once its last connection ends, so what matters is that none joins the fresh
     // database.
     [Fact]

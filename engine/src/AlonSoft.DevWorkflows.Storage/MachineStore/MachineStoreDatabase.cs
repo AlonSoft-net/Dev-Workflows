@@ -13,8 +13,9 @@ namespace AlonSoft.DevWorkflows.Storage.MachineStore;
 /// </summary>
 /// <remarks>
 /// Each connection holds the lock file beside the database, <c>machine.db.lock</c>, shared with every other connection
-/// while it's open. Recovery holds that file alone while it moves the database aside, so it never moves a database
-/// another process has open, and no process connects while the database and its WAL are apart.
+/// while it's open. Recovery holds that file alone while it moves the database aside and migrates the fresh one, so it
+/// never moves a database another process has open, and no process connects while the database and its WAL are apart,
+/// or to a fresh database without its schema.
 /// </remarks>
 internal sealed class MachineStoreDatabase
 {
@@ -105,8 +106,7 @@ internal sealed class MachineStoreDatabase
 
         using (SqliteConnection connection = Connect())
         {
-            Execute(connection, "PRAGMA journal_mode = WAL;");
-            Migrate(connection);
+            Initialize(connection);
         }
 
         return new MachineStoreOpening(path, movedAside, movedAside is null ? null : problem);
@@ -206,7 +206,8 @@ internal sealed class MachineStoreDatabase
     }
 
     // Moves the database aside and starts afresh, unless another process recovered it first, while it holds the lock
-    // file alone, so no other process has the database open. Gives the path it was moved to, and why, or nulls where
+    // file alone, so no other process has the database open, and migrates the fresh one before it lets go, so no
+    // process connects to a database without its schema. Gives the path it was moved to, and why, or nulls where
     // another process recovered it.
     private (string? MovedAside, string? Problem) Recover(string found)
     {
@@ -247,7 +248,18 @@ internal sealed class MachineStoreDatabase
                 exception);
         }
 
+        using (SqliteConnection fresh = Connect(sharesUse: false))
+        {
+            Initialize(fresh);
+        }
+
         return (movedAside, problem);
+    }
+
+    private void Initialize(SqliteConnection connection)
+    {
+        Execute(connection, "PRAGMA journal_mode = WAL;");
+        Migrate(connection);
     }
 
     // Takes each migration the database lacks, in a transaction of its own that reads the schema again, since another
