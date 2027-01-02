@@ -38,6 +38,16 @@ internal static unsafe partial class Kernel32
     public const int ErrorBadFormat = 193;
     public const int ErrorMachineTypeMismatch = 216;
 
+    /// <summary><c>SEM_FAILCRITICALERRORS</c>: Windows gives the caller an error rather than show a dialog for it.</summary>
+    public const uint FailCriticalErrors = 0x0001;
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint GetThreadErrorMode();
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetThreadErrorMode(uint newMode, out uint oldMode);
+
     [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
     public static partial nint CreateJobObject(nint jobAttributes, nint name);
 

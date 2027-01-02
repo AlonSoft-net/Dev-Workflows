@@ -219,6 +219,32 @@ public sealed class ProcessRunnerTests : IDisposable
             () => new ProcessRunner().RunAsync(new ProcessLaunch(program, []), TestContext.Current.CancellationToken));
     }
 
+    // A process a console starts has Windows' default error mode, under which a file Windows can't run raises a dialog
+    // that holds its start until someone answers it. The run fails at once instead, and 30 s ends a start held so.
+    [Fact]
+    public async Task AProgramTheSystemCantRunFailsAtOnceWhereWindowsWouldAskAboutIt()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows alone asks about a program it can't run.");
+        string program = folder.Combine("example.exe");
+        File.WriteAllText(program, "no program the system runs");
+        string report = folder.Combine("run.txt");
+        using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(30));
+
+        using Process probe = Process.Start(TestProbe.Program, ["run", report, "default-error-mode", program]);
+        try
+        {
+            await probe.WaitForExitAsync(bounded.Token);
+        }
+        catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            probe.Kill();
+            Assert.Fail("The run's start was still held after 30 s, as Windows' dialog for a program it can't run holds it.");
+        }
+
+        Assert.StartsWith("failed The run's process couldn't start", File.ReadAllText(report), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AProgramNoOneMayRunIsFoundAndNotRunnable()
     {

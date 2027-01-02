@@ -223,19 +223,37 @@ internal static class WindowsJobRunner
                 Kernel32.StartupInfoEx startup = new() { AttributeList = attributes };
                 startup.StartupInfo.Size = Marshal.SizeOf<Kernel32.StartupInfoEx>();
 
-                fixed (char* writable = line)
-                fixed (char* block = environment)
+                // A file Windows can't run raises a dialog that holds the start until someone answers it, so the start
+                // fails at once instead. The thread's mode alone changes, so the run's process keeps the engine's own mode.
+                uint errorMode = Kernel32.GetThreadErrorMode();
+                if (!Kernel32.SetThreadErrorMode(errorMode | Kernel32.FailCriticalErrors, out _))
                 {
-                    if (!Kernel32.CreateProcess(
-                        application, writable, 0, 0, inheritHandles: true,
-                        Kernel32.ExtendedStartupInfoPresent | Kernel32.CreateUnicodeEnvironment, block, null, ref startup,
-                        out Kernel32.ProcessInformation process))
-                    {
-                        throw StartFailure($"The run's process couldn't start from the command line {commandLine}", launch);
-                    }
-
-                    return process;
+                    throw Failure("The engine's thread couldn't refuse Windows' dialogs while it starts the run's process", launch);
                 }
+
+                bool started;
+                int error;
+                Kernel32.ProcessInformation process;
+                try
+                {
+                    fixed (char* writable = line)
+                    fixed (char* block = environment)
+                    {
+                        started = Kernel32.CreateProcess(
+                            application, writable, 0, 0, inheritHandles: true,
+                            Kernel32.ExtendedStartupInfoPresent | Kernel32.CreateUnicodeEnvironment, block, null, ref startup,
+                            out process);
+                        error = Marshal.GetLastPInvokeError();
+                    }
+                }
+                finally
+                {
+                    _ = Kernel32.SetThreadErrorMode(errorMode, out _);
+                }
+
+                return started
+                    ? process
+                    : throw StartFailure($"The run's process couldn't start from the command line {commandLine}", error, launch);
             }
             finally
             {
@@ -288,9 +306,8 @@ internal static class WindowsJobRunner
     }
 
     // The failure to start the run's process, as the error names it: a program that's gone, or one Windows can't run.
-    private static EngineFailureException StartFailure(string what, ProcessLaunch launch)
+    private static EngineFailureException StartFailure(string what, int error, ProcessLaunch launch)
     {
-        int error = Marshal.GetLastPInvokeError();
         string message = $"{what}, running {launch.FileName}: {new Win32Exception(error).Message}";
         return error switch
         {
