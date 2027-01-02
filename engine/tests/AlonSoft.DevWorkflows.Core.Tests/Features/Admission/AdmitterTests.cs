@@ -146,34 +146,32 @@ public sealed class AdmitterTests
         int reads = 0;
 
         // As the first admission reads the reservations, the second starts and reaches the store's write lock before the
-        // first goes on. Should the first write in a transaction of its own, the second decides before it.
+        // first goes on. Should the first write in a transaction of its own, the second decides before it. Each
+        // admission is told apart by the context it runs in, which the second holds from its start: the first learns of
+        // the second's task only once the second has reached the store.
         machine.Reservations.Reading = () =>
         {
             if (Interlocked.Increment(ref reads) == 1)
             {
+                Task<AdmissionDecision> started;
                 using (ExecutionContext.SuppressFlow())
                 {
-                    second = Task.Run(() => admitter.TryAdmitAsync(Key, cancellation), cancellation);
+                    started = Task.Run(() => admitter.TryAdmitAsync(Key, cancellation), cancellation);
                 }
 
                 Assert.True(secondWaits.Wait(TimeSpan.FromSeconds(30), cancellation), "The second admission never reached the store.");
+                Volatile.Write(ref second, started);
             }
         };
         machine.Reservations.WaitingToWrite = () =>
         {
-            Task<AdmissionDecision>? started = Volatile.Read(ref second);
-            if (started is null)
-            {
-                return;
-            }
-
-            if (inFirst.Value)
-            {
-                Assert.True(started.Wait(TimeSpan.FromSeconds(30), cancellation), "The second admission never decided.");
-            }
-            else
+            if (!inFirst.Value)
             {
                 secondWaits.Set();
+            }
+            else if (Volatile.Read(ref second) is { } started)
+            {
+                Assert.True(started.Wait(TimeSpan.FromSeconds(30), cancellation), "The second admission never decided.");
             }
         };
 
