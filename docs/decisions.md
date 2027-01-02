@@ -25,9 +25,172 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The dependency design, the configuration design and the MontaFlow identity are approved, with amendments
+
+*January 2, 2027 · Decided by the maintainer, on the session's proposals · Accepted · In force*
+
+- **Decision:** the engine's revised implementation direction is approved, with these amendments. The decision
+  extends [the configurable workflows
+  decision](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs) and
+  [dependency management's](#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees),
+  whose requirements hold where it doesn't supersede them.
+  - **Dependency management:** native NuGet lock files record the portable dependency graph and each applicable
+    platform's graph, and the generated lock files' duplication is accepted.
+    - An engine-generated manifest holds only what NuGet doesn't establish on its own and no authoritative source
+      establishes reliably.
+    - Engine operations generate, update, validate and inspect the dependency information. An update makes every
+      direct, transitive, platform, SDK, compiler and native toolchain change reviewable.
+    - Protected gate and release builds restore into isolated package folders that start empty. Integrity is
+      established before any build or publish consumes what was restored, restore, verification and compilation stay
+      separate where that's needed, and no later implicit restore changes verified inputs.
+    - Ordinary development uses populated caches, whose trust boundaries are defined explicitly. A verification from a
+      development environment never satisfies a requirement for a protected build environment. Validating a populated
+      cache is investigated for its cost and necessity before it adds work to ordinary development.
+    - **Signatures:** accept mode, where requiring signatures can't give consistent, supported behavior. NuGet's
+      signature verification on macOS, which Microsoft recommends leaving disabled, is never a mandatory production
+      requirement. The integrity guarantees come from the approved dependency information and content verification.
+      Stronger signature requirements are investigated where a platform supports them reliably, and the guarantees
+      each platform gives are documented.
+    - **Still to resolve:** whether each runtime pack downloaded is needed, each platform's exact restore
+      requirements, the native compiler's, linker's and SDK's requirements, provisioning the toolchains independently
+      of a runner's defaults, NU1004 on each supported developer machine, and telling an expected negative probe
+      result from a probe's own failure. Restricting Native AOT to platform-specific builds is verified to keep the
+      compatibility and analysis checks.
+    - No other project takes this policy without a design of its own and its approval.
+  - **Native AOT and SQLite:** linking SQLite statically into the Native AOT executable is investigated for each
+    platform's support, the distribution's size, start and execution, the build's complexity, dependency integrity,
+    licensing and maintenance, and the chosen SQLite provider's compatibility.
+    - One self-contained executable is preferred where it's technically and operationally justified.
+    - Where a separate native library stays, the distribution, the pin, the signed manifest, the install, cache
+      verification and recovery cover every executable dependency.
+    - The whole distribution is verified before any part of it runs, and installing or replacing it is atomic.
+  - **The trust model:** its architectural direction is approved, and its final approval waits for a revised
+    proposal.
+    - **Root authority:** root keys are kept offline, independent of development and release-signing keys, and root
+      operations are exceptional. A two-of-three threshold for root changes is investigated, with keys stored
+      independently and recovery from a key's loss or compromise. Several keys needn't mean several people.
+    - **Release signing:** ordinary releases are signed by a separately authorized release key, kept apart from Git
+      commit and tag signing. A root's rotation is verified under both the previous and the replacement root.
+    - **What the design accounts for:** trust's first establishment, a key's replacement, loss and compromise,
+      revocation, expiration, rollback, stale trust information, recovery after long periods offline, and a machine
+      that skipped several root revisions. Established TUF infrastructure is weighed before equivalent mechanisms
+      are built.
+    - **Initial trust:** a fingerprint in a release's own README doesn't establish that release's authority. A clean
+      machine and a project's first adoption get a bootstrap established independently, and a previously trusted
+      project pin may establish trust where it applies. The authority and the assumptions behind each initial trust
+      are documented.
+    - **Release authenticity:** a host-independent release signature is the preferred authority, and a host's
+      provenance and attestations are additional evidence wherever they exist. The evidence is verified against
+      expectations established independently: the repository's identity, the exact source commit, the authorized
+      build workflow and its revision, the build's inputs and configuration, the platform and toolchain, the required
+      verification, the artifacts' digests, and the release's identity and purpose.
+    - **Authorization:** a valid signature counts only where its signer is authorized for the operation and the
+      signed statement meets the operation's requirements. A release's authorization stays independent of the
+      candidate and the environment it runs in.
+    - **Offline operation:** running an installation already trusted, installing an artifact against an established
+      pin, adopting a new release, updating the trusted authorities, and a protected release or publishing operation
+      are distinct, each with its freshness, expiration and revocation requirements. Running an installation already
+      trusted contacts no remote service.
+    - **Delivery:** the full model develops beside the other stages. The install's integrity is built and
+      demonstrated before any executable artifact is distributed for consumption, and ordinary development takes no
+      unnecessary approval ceremony.
+  - **Configuration and workflows:** [the detailed design](proposals/configuration-and-workflows-design.md) is
+    approved, with amendments.
+    - Execution order, a dependency's satisfaction, required outputs and required verification guarantees are
+      distinct. A disabled or inapplicable step may satisfy an ordering dependency where that's appropriate, and never
+      a requirement for an output or a guarantee it didn't produce. Planning validates these wherever it can.
+    - An earlier success establishes that the operation completed against its recorded inputs. Before another
+      operation uses its outputs, their existence, identity, integrity and applicability are established, and a
+      missing, changed or invalid output is regenerated. Reuse never repeats an external side effect or bypasses
+      authorization.
+    - Identical resolved inputs produce an identical plan. The inputs are the repository's state, the policies, the
+      capabilities, the dependency information, earlier results and every other declared planning input, beyond the
+      configuration. Planning never depends on the machine's passing load, and planning and inspection have no
+      execution side effects.
+    - Every documented configuration example is accepted by the schema and the parser, and is one of the
+      configuration's automated tests. The list edits are written in the subset the reader accepts.
+    - A project that skipped engine releases migrates through explicit tooling that applies each successive schema
+      migration, with no intermediate release installed. One schema is active in normal operation.
+    - An extension's permissions are enforced as the design sets out. A process boundary isolates dependencies and
+      establishes no permission isolation of its own. Declared, granted and enforceable permissions are distinct, for
+      external commands, the file system, credentials, the network and protected operations, and an untrusted
+      configuration or extension never gains authority by declaring it.
+    - The integration workflow with `documents.check` is an architectural and operational MVP. It stands for complete
+      integration verification only once every applicable requirement is built.
+  - **The product's identity:** MontaFlow, a development orchestration engine, is the preferred identity: the command
+    `montaflow`, the configuration `montaflow.yaml`, the root namespace `AlonSoft.MontaFlow` and the repository
+    MontaFlow.
+    - The identity is consistent throughout the architecture, with no permanent compatibility name or alias.
+    - The remaining practical naming conflicts are investigated, with the formal clearance appropriate before public
+      distribution.
+    - Naming and distribution decisions are kept apart from the engine's independent development.
+  - **Priorities:** the distribution's measurements, the documents' verification, resource admission, the machine
+    store, dependency management, and configuration and workflows go on wherever they're technically independent,
+    and resource admission keeps a high priority.
+    - The trust model and the identity never hold back independent work.
+    - Ordinary development, integration, protected verification and release keep their distinct requirements, and
+      release integrity's cost never enters every ordinary development operation.
+    - No release or public distribution is authorized.
+  - **Design for the vision, build for the need:** the architecture accommodates MontaFlow's complete long-term vision,
+    and the implementation goes on through meaningful capabilities, each usable on its own.
+    - Boundaries and contracts are established early, and an abstraction only where the architecture justifies it.
+      Nothing of a future capability is built speculatively, and no temporary solution adds architectural debt.
+    - Simple scenarios stay simple, and complexity grows with a project's needs. Extensibility never costs
+      performance, correctness or maintainability.
+    - The architecture evolves with experience, and an earlier decision is reconsidered where implementation,
+      measurements or new requirements show a better approach.
+    - **Choosing an MVP:** by its frequency of use, its effect on development time, the operational problems it
+      solves, its value to several projects, its architectural dependencies, and the work and waiting it removes.
+      The first priorities are fast local runs of single operations, the documents' verification, resource admission
+      across concurrent projects, the affected set and incremental verification, reusing valid verification results,
+      local integration and landing, configurable workflows with a project's customization, and preparing and
+      verifying a candidate. Configuration's and workflow composition's foundations come early, since the others
+      depend on their contracts, and the order changes where dependencies or measurements justify it.
+    - **An MVP:** each substantial capability has one, identified by the problem it solves, its smallest useful
+      scenario, the foundations it needs, the guarantees it keeps, how its effect is measured, and what later
+      increments bring. It's production quality within its supported scope. Incomplete functionality is acceptable
+      where it's identified, and compromised correctness, integrity or architecture isn't. A technically functional
+      foundation is an implementation milestone, and an operational MVP also gives its users meaningful value.
+      Defining or delivering an increment adds no administrative requirement.
+    - **The long-term vision:** advanced workflow composition, reusable operations and workflow libraries, more hosts
+      and execution environments, project policies and extensions, coordination across projects, visual workflow
+      composition with drag-and-drop editing, execution visualization, historical analysis and performance
+      optimization, and more automation and agent integrations. These inform the architecture and are no
+      prerequisite of the first MVP.
+    - **Complete scenarios are measured** beside each operation's benchmarks: correcting a small defect, building a
+      small feature, changing documentation, integrating several related changes, working across several projects at
+      once, and preparing and releasing a candidate, each with its execution, waiting, repeated work, approvals and
+      administrative overhead. The infrastructure shows, as it evolves, that it improves development.
+    - **The guiding principle:** MontaFlow makes managing any number of projects feel as close as possible to managing
+      one, and its sophistication shows in what developers accomplish with minimal effort.
+- **Why:** a design that knows its destination avoids architectural limits, rewrites and temporary solutions, and
+  MVPs chosen by today's problems deliver value continuously. Requiring signatures can't behave consistently on every
+  platform, so integrity rests on the dependency information and content verification. A release's own README can't
+  vouch for that release, and a signature proves who signed, never that the signer was authorized. Configuration alone
+  doesn't fix a plan's inputs, and a process boundary alone doesn't isolate permissions. MontaFlow is free on the
+  package registries and code hosts that were searched, where Monta is an EV charging platform's command and mark.
+- **Alternatives:**
+  - one lock file holding every platform's runtime identifiers, which made each restore download every platform's
+    packs;
+  - NuGet's signature verification required on every platform, macOS included;
+  - a fingerprint in the release's README as the first trust;
+  - a step that's disabled satisfying every kind of dependency;
+  - migrating a project's configuration through each intermediate engine release;
+  - the names `dev-workflows` and `AlonSoft.DevWorkflows`, and Monta, with a compatibility alias for an old name.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md),
+  [the configuration and workflows design](proposals/configuration-and-workflows-design.md) and
+  [their implementation plan](proposals/workflow-engine-implementation-plan.md)
+- **Supersedes:** in part:
+  - [The workflow engine design is approved, with
+    amendments](#the-workflow-engine-design-is-approved-with-amendments): the names `AlonSoft.DevWorkflows` and
+    `dev-workflows`;
+  - [The engine is built around configurable workflows, and each project configures what it
+    needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs): the entry
+    point's name, `dev-workflows.yaml`.
+
 ## The engine is built around configurable workflows, and each project configures what it needs
 
-*January 2, 2027 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+*January 2, 2027 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on January 2, 2027, by [The dependency design, the configuration design and the MontaFlow identity are approved, with amendments](#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments): the entry point's name, `dev-workflows.yaml`*
 
 - **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) is restructured around configurable
   workflows, the engine's central execution infrastructure. [The configuration and workflows
@@ -437,7 +600,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The workflow engine design is approved, with amendments
 
-*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 31, 2026, by [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design): the wider product that consumes the engine, and the engine's integration with it · Superseded in part on January 2, 2027, by [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments): the install, the stages' order, the PowerShell retired in the last stage, the coexistence with the PowerShell tooling, and item 84 revised before it lands*
+*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 31, 2026, by [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design): the wider product that consumes the engine, and the engine's integration with it · Superseded in part on January 2, 2027, by [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments): the install, the stages' order, the PowerShell retired in the last stage, the coexistence with the PowerShell tooling, and item 84 revised before it lands · Superseded in part on January 2, 2027, by [The dependency design, the configuration design and the MontaFlow identity are approved, with amendments](#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments): the names `AlonSoft.DevWorkflows` and `dev-workflows`*
 
 - **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) is approved: the tooling moves to
   one .NET program, `dev-workflows`, in stages, with its records kept as data, its documents rendered from them, and
@@ -6673,6 +6836,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The dependency design, the configuration design and the MontaFlow identity are approved, with amendments](#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
 - [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
 - [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)
 - [Dependency management keeps its locked restores until a replacement shows equal or stronger guarantees](#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees)
