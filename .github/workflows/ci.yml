@@ -2,7 +2,8 @@ name: CI
 run-name: ${{ inputs.reason }}
 
 # The admission measurement's probe: this branch's one job, which measures admission against 1.x's Invoke-HeavyRun on a
-# runner whose load it controls, and uploads the trials.
+# runner whose load it controls, with the engine's own documents check as the measured check, and uploads the trials.
+# The documents check reads the repository's history, so the checkout holds all of it.
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +23,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Read the SDK pin
         id: pin
@@ -47,7 +50,7 @@ jobs:
       - name: Measure
         shell: pwsh
         run: |
-          ./probe/measure.ps1 -Output "$env:RUNNER_TEMP/admission-measure.json" -CheckPairs 0 -BatchPairs 3 -RampPairs 3 -OneXShare 0.5 -BigShare 0.6
+          ./probe/measure.ps1 -Output "$env:RUNNER_TEMP/admission-measure.json" -Workload documents -LoadShare 0 -CheckPairs 5 -BatchPairs 3 -RampPairs 0 -OneXShare 0.8 -BigShare 0.75
           ./probe/summarize.ps1 -Results "$env:RUNNER_TEMP/admission-measure.json" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

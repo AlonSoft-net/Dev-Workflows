@@ -14,7 +14,7 @@ function Get-Percentile([double[]] $Values, [double] $Percent) {
 ""
 "$($data.Machine.Os); image $($data.Machine.Image); $($data.Machine.Processor); $($data.Machine.Processors) processors; synthetic load share $($data.Machine.LoadShare)"
 ""
-"Measured demand: " + (($data.Measured | ForEach-Object { "$($_.Operation) run $($_.Run) $($_.Share)" }) -join '; ')
+"Measured demand: " + (($data.Measured | ForEach-Object { $_.Runs ? "$($_.Operation), as the engine measured it over $($_.Runs) runs: $($_.Processors) processors, $($_.MemoryMb) MB" : "$($_.Operation) run $($_.Run) $($_.Share)" }) -join '; ')
 foreach ($kind in 'check', 'batch') {
     $field = $kind -eq 'check' ? 'WaitMs' : 'MakespanMs'
     ""
@@ -36,6 +36,13 @@ foreach ($kind in 'check', 'batch') {
             "| $mode | $($values.Count) | $(Get-Percentile $values 50) | $(Get-Percentile $values 10) | $(Get-Percentile $values 90) |"
         }
     }
+}
+$said = @($data.Trials | Where-Object { $_.Kind -eq 'check' -and $_.Mode -eq 'admission' -and $_.Said })
+if ($said.Count -gt 0) {
+    ""
+    "## What admission said in the check trials"
+    ""
+    foreach ($trial in $said) { "- Pair $($trial.Pair): $(($trial.Said -replace '\s+', ' ').Trim())" }
 }
 $ramps = @($data.Trials | Where-Object Kind -eq 'ramp')
 if ($ramps.Count -gt 0) {

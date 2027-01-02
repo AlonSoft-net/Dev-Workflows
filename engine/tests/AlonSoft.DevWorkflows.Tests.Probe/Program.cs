@@ -176,6 +176,21 @@ switch (args[0])
         return await AlonSoft.DevWorkflows.Tests.Probe.Admission.HoldAsync(
             args[1], new AlonSoft.DevWorkflows.Core.Features.Admission.OperationKey(args[2], args[3], ""), double.Parse(args[4], CultureInfo.InvariantCulture));
 
+    // Runs the program given with the arguments after it, its standard output written to the report's path with ".out"
+    // after it, writes when it started and ended, and 0 for the processor time it doesn't read, as duty writes its own,
+    // and exits with the program's code.
+    case "stamp":
+    {
+        long startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        using Process stamped = Process.Start(new ProcessStartInfo(args[2], args[3..]) { RedirectStandardOutput = true })!;
+        string output = stamped.StandardOutput.ReadToEnd();
+        stamped.WaitForExit();
+        long endedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        File.WriteAllText(report + ".out", output);
+        File.WriteAllText(report, string.Create(CultureInfo.InvariantCulture, $"{startedAt} {endedAt} 0"));
+        return stamped.ExitCode;
+    }
+
     // Exits with the exit code given.
     case "exit":
         return int.Parse(args[2], CultureInfo.InvariantCulture);

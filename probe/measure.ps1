@@ -10,6 +10,9 @@
 #   until it ends, and one that fits starts at once. It holds the share given with -OneXShare: at 0.8, over the
 #   three-quarters under which admission lets a run alone on the machine start whatever its demand.
 # Each workload's output is checked before its time counts. Writes every trial, with the load it saw, as JSON.
+# With -Workload documents, the small check is the engine's own documents check of the repository, whose demand the
+# engine measures on its first runs, and -LoadShare 0 gives the check trials the greatest load beside which that demand
+# fits, with a tenth to spare.
 param(
     [Parameter(Mandatory)] [string] $Output,
     [int] $CheckPairs = 5,
@@ -22,7 +25,8 @@ param(
     [int] $BatchLoadMilliseconds = 60000,
     [switch] $SkipOneX,
     [double] $OneXShare = 0.8,
-    [double] $BigShare = 0.75
+    [double] $BigShare = 0.75,
+    [ValidateSet('duty', 'documents')] [string] $Workload = 'duty'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -70,17 +74,32 @@ function Read-BusyNow {
 function Format-Number([double] $Value) { $Value.ToString($invariant) }
 
 function Start-Check([string] $Mode, [string] $Operation, [string] $Name, [double] $Processors, [int] $Milliseconds = $checkMilliseconds, [int] $Delay = 0) {
+    $kind = $Operation -eq 'documents.check' ? 'documents' : 'duty'
     Start-Process -FilePath $pwsh -PassThru -NoNewWindow -ArgumentList @(
-        '-NoProfile', '-File', "$PSScriptRoot/check.ps1", $Mode, $Operation, "$work/runs/$Name", $Milliseconds, (Format-Number $Processors), $Delay)
+        '-NoProfile', '-File', "$PSScriptRoot/check.ps1", $Mode, $Operation, "$work/runs/$Name", $Milliseconds, (Format-Number $Processors), $Delay, '-Workload', $kind)
+}
+
+# The demand the engine measured for the operation: the largest share of the processors its recorded runs kept busy.
+function Read-MeasuredDemand([string] $Operation) {
+    $query = "select max(1.0 * processor_time_ticks / wall_time_ticks), max(peak_memory_bytes), count(*) from operation_demand where operation = ?"
+    $read = python3 -c "import sqlite3, sys; print(*sqlite3.connect(sys.argv[1]).execute(sys.argv[2], (sys.argv[3],)).fetchone())" $env:DEV_WORKFLOWS_MACHINE_STORE $query $Operation
+    if ($LASTEXITCODE -ne 0) { throw "The machine store's demand for $Operation couldn't be read." }
+    $processors, $memory, $runs = $read -split ' '
+    [pscustomobject]@{ Operation = $Operation; Processors = [Math]::Round([double]$processors, 3); MemoryMb = [Math]::Round([double]$memory / 1MB, 1); Runs = [int]$runs }
 }
 
 # The check's times, once its exit code and its work are as asked: it ran its whole wall time, and kept busy no more
 # than twice the processors it was to, and at least a tenth of them, which a machine already busy may leave it.
+# A documents check's processor time isn't read, and it passes, as it does in the gate.
 function Read-Check([string] $Name, [double] $Processors) {
     $report = "$work/runs/$Name"
     $check = Get-Content "$report.check.json" -Raw | ConvertFrom-Json
     if ($check.ExitCode -ne 0) { throw "Check $Name exited with $($check.ExitCode): $($check.Said)" }
     $started, $ended, $ticks = (Get-Content $report -Raw).Trim() -split ' ' | ForEach-Object { [long]$_ }
+    if ($check.Operation -eq 'documents.check') {
+        return [pscustomobject]@{ Asked = $check.Asked; Started = $started; Ended = $ended; WaitMs = $started - $check.Asked; Share = $null; Said = $check.Said }
+    }
+
     $share = ($ticks / 10000) / ($ended - $started)
     if ($ended - $started -lt $checkMilliseconds -or $share -gt $Processors * 2 + 0.1 -or $share -lt $Processors / 10) {
         throw "Check $Name kept $share processors busy for $($ended - $started) ms, where it was to keep $Processors for $checkMilliseconds ms."
@@ -134,6 +153,21 @@ $measured = foreach ($run in 1..2) {
     }
 }
 
+# The documents check stands for the small check, with the demand the engine measured for it on its first runs, and
+# the load, where none is given, is the greatest beside which that demand fits with a tenth to spare.
+$small = 'example.small'
+if ($Workload -eq 'documents') {
+    $small = 'documents.check'
+    foreach ($run in 1..3) { Wait-Checks @(Start-Check admission $small "measure-documents-$run" 1) }
+    $documentsDemand = Read-MeasuredDemand $small
+    $smallProcessors = $documentsDemand.Processors
+    $measured = @($measured) + @($documentsDemand)
+    if ($LoadShare -le 0) {
+        $LoadShare = [Math]::Round([Math]::Min(0.95, 1 - 1.1 * $smallProcessors / $processors), 3)
+        $machine.LoadShare = $LoadShare
+    }
+}
+
 $trials = [System.Collections.Generic.List[object]]::new()
 foreach ($pair in ($CheckPairs -gt 0 ? 1..$CheckPairs : @())) {
     $modes = $pair % 2 -eq 1 ? @('admission', 'heavy') : @('heavy', 'admission')
@@ -142,7 +176,7 @@ foreach ($pair in ($CheckPairs -gt 0 ? 1..$CheckPairs : @())) {
         $load = Start-Load "$name-load" $CheckLoadMilliseconds
         $busyBefore = Read-BusyNow
         $times = Read-ProcessorTimes
-        Wait-Checks @(Start-Check $mode example.small $name $smallProcessors)
+        Wait-Checks @(Start-Check $mode $small $name $smallProcessors)
         $busyDuring = Measure-Busy $times (Read-ProcessorTimes)
         $loadRun = Complete-Load $load
         $check = Read-Check $name $smallProcessors
@@ -154,7 +188,7 @@ foreach ($pair in ($CheckPairs -gt 0 ? 1..$CheckPairs : @())) {
 }
 
 # The room the load leaves for small checks: how many fit, each under what is free beside the load and those before it.
-$smallDemand = ($measured | Where-Object Operation -eq 'example.small' | Measure-Object -Property Share -Maximum).Maximum
+$smallDemand = $Workload -eq 'documents' ? $smallProcessors : ($measured | Where-Object Operation -eq 'example.small' | Measure-Object -Property Share -Maximum).Maximum
 $room = 0
 while ($LoadShare -gt 0 -and ($room + 1) * $smallDemand -lt $processors * (1 - $LoadShare)) { $room++ }
 
@@ -172,7 +206,7 @@ foreach ($pair in 1..$BatchPairs) {
         $load = Start-Load "$name-load" $BatchLoadMilliseconds
         $busyBefore = Read-BusyNow
         $times = Read-ProcessorTimes
-        Wait-Checks @(1..$Batch | ForEach-Object { Start-Check $mode example.small "$name-$_" $smallProcessors })
+        Wait-Checks @(1..$Batch | ForEach-Object { Start-Check $mode $small "$name-$_" $smallProcessors })
         $busyDuring = Measure-Busy $times (Read-ProcessorTimes)
         $loadRun = Complete-Load $load
         $checks = 1..$Batch | ForEach-Object { Read-Check "$name-$_" $smallProcessors }
@@ -219,7 +253,7 @@ if (-not $SkipOneX) {
     Start-Sleep -Seconds 3
     $busyBefore = Read-BusyNow
     $big = Start-Check admission example.big 'onex-big' $bigProcessors
-    Wait-Checks @(Start-Check admission example.small 'onex-small' $smallProcessors)
+    Wait-Checks @(Start-Check admission $small 'onex-small' $smallProcessors)
     Wait-Checks @($big)
     while (-not (Test-Path "$heavyReport.check.json")) { Start-Sleep -Milliseconds 100 }
     $heavyStarted, $heavyEnded, $heavyTicks = (Get-Content $heavyReport -Raw).Trim() -split ' ' | ForEach-Object { [long]$_ }
