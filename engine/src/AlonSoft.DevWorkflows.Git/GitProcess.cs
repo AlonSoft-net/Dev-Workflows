@@ -75,6 +75,28 @@ internal static class GitProcess
         }
     }
 
+    /// <summary>The most characters of git's error output a message quotes.</summary>
+    public const int QuotedLength = 2000;
+
+    /// <summary>
+    /// Quotes git's error output in a message: its whitespace made single spaces, and cut after
+    /// <see cref="QuotedLength"/> characters, saying so, since git can write megabytes of it.
+    /// </summary>
+    /// <param name="errorOutput">The error output.</param>
+    /// <returns>The quote.</returns>
+    public static string Quote(string errorOutput)
+    {
+        ArgumentNullException.ThrowIfNull(errorOutput);
+
+        // Whitespace made single spaces shortens text by less than four times, in any but a run of blank output.
+        string head = errorOutput.Length > QuotedLength * 4 ? errorOutput[..(QuotedLength * 4)] : errorOutput;
+        string spaced = string.Join(' ', head.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        return spaced.Length <= QuotedLength && head.Length == errorOutput.Length
+            ? spaced
+            : $"{spaced[..Math.Min(spaced.Length, QuotedLength)]}… (cut here, of {errorOutput.Length} characters git wrote)";
+    }
+
     /// <summary>Runs git to its end, and gives its exit code, its output's bytes and its error output.</summary>
     /// <param name="folder">The folder git runs in.</param>
     /// <param name="cancellationToken">Cancels the run, and stops git.</param>
@@ -107,8 +129,8 @@ internal static class GitProcess
 /// <param name="Error">Its error output.</param>
 internal sealed record GitRun(int ExitCode, byte[] Output, string Error)
 {
-    /// <summary>The error output with its whitespace made single spaces, as a message quotes it.</summary>
-    public string ErrorText => string.Join(' ', Error.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    /// <summary>The error output as a message quotes it, as <see cref="GitProcess.Quote"/> gives it.</summary>
+    public string ErrorText => GitProcess.Quote(Error);
 
     /// <summary>The output as text, without the line break that ends it.</summary>
     public string OutputText => Encoding.UTF8.GetString(Output).TrimEnd('\n', '\r');

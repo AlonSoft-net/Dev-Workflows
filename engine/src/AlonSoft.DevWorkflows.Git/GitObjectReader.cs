@@ -254,7 +254,7 @@ internal sealed class GitObjectReader : IAsyncDisposable
             // Git closes its output as it ends, and its error output with it.
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
             string message = await error.ConfigureAwait(false);
-            throw new RepositoryReadException($"git cat-file in {rootPath} ended, exiting with {process.ExitCode}, before its answer: {message.Trim()}");
+            throw new RepositoryReadException($"git cat-file in {rootPath} ended, exiting with {process.ExitCode}, before its answer: {GitProcess.Quote(message)}");
         }
 
         buffered += read;

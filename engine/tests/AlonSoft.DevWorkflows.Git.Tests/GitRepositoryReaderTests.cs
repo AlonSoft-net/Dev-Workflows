@@ -203,6 +203,19 @@ public sealed class GitRepositoryReaderTests
     }
 
     [Fact]
+    public void GitsErrorOutputIsQuotedInPartAndSaysWhereItsCut()
+    {
+        string written = string.Concat(Enumerable.Repeat("error: a loop\n", 800_000));
+
+        string quoted = new GitRun(128, [], written).ErrorText;
+
+        Assert.True(quoted.Length < 2100, $"The quote holds {quoted.Length} characters.");
+        Assert.EndsWith($"… (cut here, of {written.Length} characters git wrote)", quoted, StringComparison.Ordinal);
+        Assert.StartsWith("error: a loop error: a loop", quoted, StringComparison.Ordinal);
+        Assert.Equal("fatal: short and whole", new GitRun(128, [], "fatal: short\n  and whole\n").ErrorText);
+    }
+
+    [Fact]
     public async Task APathWithANullCharacterNamesNothing()
     {
         using GitTestRepository repository = GitTestRepository.Create();
