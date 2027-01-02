@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
@@ -125,7 +124,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
             throw new IOException($"{full} holds {length} bytes, more than a file the engine reads can.");
         }
 
-        byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max((int)length, 1));
+        byte[] rented = RepositoryContent.Pool.Rent(Math.Max((int)length, 1));
         int read = 0;
 
         try
@@ -144,7 +143,7 @@ internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing
         }
         catch
         {
-            ArrayPool<byte>.Shared.Return(rented);
+            RepositoryContent.Pool.Return(rented);
             throw;
         }
 

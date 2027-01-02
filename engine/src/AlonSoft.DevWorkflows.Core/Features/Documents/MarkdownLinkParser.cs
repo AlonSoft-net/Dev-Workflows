@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Net;
+using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 
 namespace AlonSoft.DevWorkflows.Core.Features.Documents;
 
@@ -47,7 +48,7 @@ internal static class MarkdownLinkParser
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(code);
 
-        byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max(text.Length + lines.Count, 1));
+        byte[] rented = RepositoryContent.Pool.Rent(Math.Max(text.Length + lines.Count, 1));
         int[] proseStarts = ArrayPool<int>.Shared.Rent(Math.Max(lines.Count, 1));
         int[] proseLines = ArrayPool<int>.Shared.Rent(Math.Max(lines.Count, 1));
 
@@ -84,7 +85,7 @@ internal static class MarkdownLinkParser
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(rented);
+            RepositoryContent.Pool.Return(rented);
             ArrayPool<int>.Shared.Return(proseStarts);
             ArrayPool<int>.Shared.Return(proseLines);
         }

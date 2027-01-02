@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Text;
 using System.Diagnostics;
 using System.Text;
@@ -63,7 +62,7 @@ internal sealed class GitObjectReader : IAsyncDisposable
                 throw new RepositoryReadException($"git cat-file in {rootPath} gave no content of {info.Size} bytes for {objectId}, which it listed.");
             }
 
-            byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max((int)info.Size, 1));
+            byte[] rented = RepositoryContent.Pool.Rent(Math.Max((int)info.Size, 1));
 
             try
             {
@@ -78,7 +77,7 @@ internal sealed class GitObjectReader : IAsyncDisposable
             }
             catch
             {
-                ArrayPool<byte>.Shared.Return(rented);
+                RepositoryContent.Pool.Return(rented);
                 throw;
             }
 

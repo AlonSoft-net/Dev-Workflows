@@ -690,7 +690,7 @@ internal ref struct BlockScanner
             length += end - start + 1;
         }
 
-        byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+        byte[] rented = Infrastructure.Repositories.RepositoryContent.Pool.Rent(length);
 
         try
         {
@@ -707,7 +707,7 @@ internal ref struct BlockScanner
         }
         finally
         {
-            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+            Infrastructure.Repositories.RepositoryContent.Pool.Return(rented);
         }
     }
 
