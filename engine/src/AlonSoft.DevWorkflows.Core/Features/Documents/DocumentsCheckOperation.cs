@@ -41,8 +41,12 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
         OperationEffect.Verification,
         [
             new DeclaredInput(DeclaredInputKind.Files, "**/*.md"),
-            new DeclaredInput(DeclaredInputKind.ReferencedFiles, "the files and folders the documents link to"),
-            new DeclaredInput(DeclaredInputKind.History, "the refs the documents link into the repository at"),
+            new DeclaredInput(DeclaredInputKind.ReferencedFiles, "the files and folders the documents link to, ignored ones and ones above the root among them"),
+            new DeclaredInput(DeclaredInputKind.History, "the tags and commits the documents link into the repository at"),
+            new DeclaredInput(DeclaredInputKind.RepositoryState, "refs/remotes/origin/*, which a branch a link names is read through, and the origin remote's URL, which names the repository where none is given"),
+            new DeclaredInput(DeclaredInputKind.Parameters, "root, repository, release, branches, pinnedPaths, excludedFolders"),
+            new DeclaredInput(DeclaredInputKind.Environment, "git's system and global settings, such as core.excludesFile, which decide the documents listed"),
+            new DeclaredInput(DeclaredInputKind.ImplementationVersion, "the engine's version"),
         ]);
 
     private const string HistoryName = "the repository";
@@ -61,22 +65,28 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
 
             await using (reader.ConfigureAwait(false))
             {
-                Check check = new(reader, input);
+                string repository = input.Repository.Length > 0
+                    ? input.Repository
+                    : GitHubRemote.ReadRepository(await reader.ReadOriginUrlAsync(cancellationToken).ConfigureAwait(false)) ?? string.Empty;
+                Check check = new(reader, input, repository);
                 return await check.RunAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (RepositoryReadException exception)
         {
-            DocumentsCheckErrorKind kind = exception.Reason == RepositoryReadFailure.RootNotFound
-                ? DocumentsCheckErrorKind.RootNotFound
-                : DocumentsCheckErrorKind.RepositoryUnreadable;
+            DocumentsCheckErrorKind kind = exception.Reason switch
+            {
+                RepositoryReadFailure.RootNotFound => DocumentsCheckErrorKind.RootNotFound,
+                RepositoryReadFailure.ReaderUnavailable => DocumentsCheckErrorKind.GitUnavailable,
+                _ => DocumentsCheckErrorKind.RepositoryUnreadable,
+            };
             return new DocumentsCheckResult(0, 0, [], new DocumentsCheckError(kind, exception.Message));
         }
     }
 
     // One run of the check over one repository: its documents, what's been read of the files they link to and of the
     // history, and the problems found.
-    private sealed class Check(IRepositoryReader reader, DocumentsCheckInput input)
+    private sealed class Check(IRepositoryReader reader, DocumentsCheckInput input, string repository)
     {
         private readonly string[] pinned = [.. input.PinnedPaths.Select(NormalizePinnedPath)];
         private readonly HashSet<string> pinnedNamed = new(StringComparer.Ordinal);
@@ -173,13 +183,13 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
             string? fragment;
             long lastLine;
 
-            if (linked is not null && input.Repository.Length > 0 && linked.Repository.Equals(input.Repository, StringComparison.OrdinalIgnoreCase))
+            if (linked is not null && repository.Length > 0 && linked.Repository.Equals(repository, StringComparison.OrdinalIgnoreCase))
             {
                 if (isPinned && (input.Release.Length == 0 || linked.Reference != input.Release))
                 {
                     return new Problem(
                         DocumentProblemKind.PinnedRef,
-                        $", and a pinned document links into {input.Repository} at its release, {input.Release}, alone");
+                        $", and a pinned document links into {repository} at its release, {input.Release}, alone");
                 }
 
                 path = linked.Path;
@@ -192,6 +202,11 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
                 }
 
                 resolved = RepositoryPath.Resolve(string.Empty, Uri.UnescapeDataString(path));
+
+                if (!RepositoryPath.IsWithinRoot(resolved))
+                {
+                    return new Problem(DocumentProblemKind.MissingPath, $", and {path} doesn't exist");
+                }
             }
             else if (LinkTarget.HasScheme(target))
             {
@@ -215,11 +230,12 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
                     string exception = pins.Any(pin => pin != document.Path) ? "within the pinned folder that holds it" : "to an anchor of its own";
                     return new Problem(
                         DocumentProblemKind.PinnedRelative,
-                        $" relatively, where a pinned document links into {input.Repository} absolutely, at its release, {input.Release}, except {exception}");
+                        $" relatively, where a pinned document links into {repository} absolutely, at its release, {input.Release}, except {exception}");
                 }
             }
 
-            RepositoryEntryKind kind = reader.ReadEntryKind(resolved);
+            // A null character is in no path, on any system or in git.
+            RepositoryEntryKind kind = resolved.Contains('\0', StringComparison.Ordinal) ? RepositoryEntryKind.None : reader.ReadEntryKind(resolved);
 
             if (kind == RepositoryEntryKind.None)
             {
@@ -281,10 +297,20 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
         {
             string reference = linked.Reference;
 
+            if (!ReferenceName.IsServed(reference))
+            {
+                return new Problem(DocumentProblemKind.MissingRef, $", and {HistoryName}'s history doesn't hold {reference}");
+            }
+
+            if (!reader.HoldsHistory)
+            {
+                throw new RepositoryReadException(
+                    $"{reader.RootPath} is in no git repository, so {repository}'s history can't be read at {reference}, where a link names it");
+            }
+
             if (!commits.TryGetValue(reference, out string? commit))
             {
-                // A ref that starts with a dash would be read as an option, and names no commit.
-                commit = reference.StartsWith('-') ? null : await reader.ReadCommitAsync(reference, cancellationToken).ConfigureAwait(false);
+                commit = await reader.ReadCommitAsync(reference, cancellationToken).ConfigureAwait(false);
                 commits[reference] = commit;
             }
 
@@ -293,7 +319,13 @@ internal sealed class DocumentsCheckOperation(IRepositorySource source) : IOpera
                 return new Problem(DocumentProblemKind.MissingRef, $", and {HistoryName}'s history doesn't hold {reference}");
             }
 
-            string objectPath = Uri.UnescapeDataString(linked.Path).TrimEnd('/');
+            string objectPath = RepositoryPath.Resolve(string.Empty, Uri.UnescapeDataString(linked.Path));
+
+            if (!RepositoryPath.IsWithinRoot(objectPath))
+            {
+                return new Problem(DocumentProblemKind.MissingPath, $", and {linked.Path} doesn't exist at {reference}");
+            }
+
             string key = $"{commit}:{objectPath}";
             bool wantsAnchors = !string.IsNullOrEmpty(linked.Fragment) && linked.Path.EndsWith(".md", StringComparison.Ordinal);
             bool readContent = lastLine > 0 || (wantsAnchors && !historyAnchors.ContainsKey(key));

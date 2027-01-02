@@ -1,16 +1,23 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 
 namespace AlonSoft.DevWorkflows.Git;
 
 /// <summary>
-/// Runs git in a folder's repository, whatever repository the caller's environment names for git, with its messages in
-/// English and each path written as it is.
+/// Runs git in a folder's repository, whatever repository, objects, namespace or settings the caller's environment
+/// names for git, with its messages in English and each path written as it is.
 /// </summary>
 internal static class GitProcess
 {
-    // The variables that point git at a repository other than the folder's.
-    private static readonly string[] RepositoryVariables = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"];
+    // The variables that point git at a repository, objects or a namespace other than the folder's, or give it settings
+    // the repository's configuration doesn't hold.
+    private static readonly string[] RepositoryVariables =
+    [
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+    ];
 
     /// <summary>Creates what starts git in a folder with the arguments given, its streams redirected.</summary>
     /// <param name="folder">The folder git runs in.</param>
@@ -47,6 +54,26 @@ internal static class GitProcess
         return start;
     }
 
+    /// <summary>Starts git in a folder with the arguments given, its streams redirected.</summary>
+    /// <param name="folder">The folder git runs in.</param>
+    /// <param name="arguments">The arguments after the folder and the settings.</param>
+    /// <param name="redirectInput">Whether the caller writes git's input.</param>
+    /// <returns>The process.</returns>
+    /// <exception cref="RepositoryReadException">Git didn't start.</exception>
+    public static Process Start(string folder, IEnumerable<string> arguments, bool redirectInput = false)
+    {
+        try
+        {
+            return Process.Start(CreateStart(folder, arguments, redirectInput))
+                ?? throw new RepositoryReadException(RepositoryReadFailure.ReaderUnavailable, $"git didn't start in {folder}.");
+        }
+        catch (Win32Exception exception)
+        {
+            throw new RepositoryReadException(
+                RepositoryReadFailure.ReaderUnavailable, $"git didn't start in {folder}, where it reads the repository: {exception.Message}", exception);
+        }
+    }
+
     /// <summary>Runs git to its end, and gives its exit code, its output's bytes and its error output.</summary>
     /// <param name="folder">The folder git runs in.</param>
     /// <param name="cancellationToken">Cancels the run, and stops git.</param>
@@ -54,8 +81,7 @@ internal static class GitProcess
     /// <returns>What git gave.</returns>
     public static async Task<GitRun> RunAsync(string folder, CancellationToken cancellationToken, params string[] arguments)
     {
-        using Process process = Process.Start(CreateStart(folder, arguments))
-            ?? throw new InvalidOperationException($"git didn't start in {folder}.");
+        using Process process = Start(folder, arguments);
 
         try
         {

@@ -83,7 +83,11 @@ public enum DocumentsCheckErrorKind
     [JsonStringEnumMemberName("root-not-found")]
     RootNotFound,
 
-    /// <summary>Git couldn't read the repository the root is in.</summary>
+    /// <summary>The repository the root is in, its history or a file it holds, couldn't be read.</summary>
     [JsonStringEnumMemberName("repository-unreadable")]
     RepositoryUnreadable,
+
+    /// <summary>Git, which reads the repository, didn't start.</summary>
+    [JsonStringEnumMemberName("git-unavailable")]
+    GitUnavailable,
 }

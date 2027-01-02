@@ -32,6 +32,16 @@ public sealed class RepositoryReadException : Exception
         Reason = reason;
     }
 
+    /// <summary>Creates the exception with its reason, its message and the exception that caused it.</summary>
+    /// <param name="reason">Why the repository couldn't be read.</param>
+    /// <param name="message">What was wrong, naming where.</param>
+    /// <param name="innerException">The exception that caused it.</param>
+    public RepositoryReadException(RepositoryReadFailure reason, string message, Exception innerException)
+        : base(message, innerException)
+    {
+        Reason = reason;
+    }
+
     /// <summary>Why the repository couldn't be read.</summary>
     public RepositoryReadFailure Reason { get; } = RepositoryReadFailure.Unreadable;
 }
@@ -39,9 +49,12 @@ public sealed class RepositoryReadException : Exception
 /// <summary>Why a repository couldn't be read.</summary>
 public enum RepositoryReadFailure
 {
-    /// <summary>Git couldn't read it.</summary>
+    /// <summary>It, its history or a file it holds couldn't be read.</summary>
     Unreadable,
 
     /// <summary>Its root isn't a folder that exists.</summary>
     RootNotFound,
+
+    /// <summary>What reads it didn't start.</summary>
+    ReaderUnavailable,
 }

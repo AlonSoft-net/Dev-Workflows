@@ -1,5 +1,6 @@
 using AlonSoft.DevWorkflows.Contracts.Documents;
 using AlonSoft.DevWorkflows.Core.Features.Documents;
+using AlonSoft.DevWorkflows.Core.Features.Operations;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 using AlonSoft.DevWorkflows.Tests.Support.Repositories;
 
@@ -18,6 +19,10 @@ public sealed class DocumentsCheckOperationTests
 
         Assert.Equal("documents.check", operation.Definition.Identifier);
         Assert.Contains(operation.Definition.Inputs, input => input.Pattern == "**/*.md");
+        Assert.Equal(
+            [DeclaredInputKind.Files, DeclaredInputKind.ReferencedFiles, DeclaredInputKind.History, DeclaredInputKind.RepositoryState,
+                DeclaredInputKind.Parameters, DeclaredInputKind.Environment, DeclaredInputKind.ImplementationVersion],
+            operation.Definition.Inputs.Select(input => input.Kind));
     }
 
     [Fact]
@@ -149,7 +154,7 @@ public sealed class DocumentsCheckOperationTests
                 $"[a]({Address}/blob/main/docs/guide.md#using-it) [b]({Address}/tree/main/docs) [c]({Address}/blob/v0.9.0/old.md#kept) [d]({Address}/blob/1111111111111111111111111111111111111111/old.md)",
                 $"[e]({Address}/blob/main/old.md) [f]({Address}/blob/main/docs/guide.md#no-such) [g]({Address}/tree/main/missing)",
                 $"[h]({Address}/blob/v0.9.0/docs/guide.md) [i]({Address}/blob/v0.9.0/old.md#gone) [j]({Address}/blob/v0.8.0/old.md)",
-                $"[k]({Address}/blob/v0.9.0/tool.ps1#L2) [l]({Address}/blob/v0.9.0/tool.ps1#L3) [m]({Address}/tree/v0.9.0/) [n]({Address}/blob/-v/old.md)"));
+                $"[k]({Address}/blob/v0.9.0/tool.ps1#L2) [l]({Address}/blob/v0.9.0/tool.ps1#L3) [m]({Address}/tree/v0.9.0/) [n]({Address}/blob/v0.9.0~1/old.md)"));
 
         DocumentsCheckResult result = await CheckAsync(repository, "sample-org/sample");
 
@@ -162,9 +167,9 @@ public sealed class DocumentsCheckOperationTests
             $"README.md:3 links to {Address}/blob/v0.9.0/old.md#gone, and its document at v0.9.0 doesn't have a heading or id #gone",
             $"README.md:3 links to {Address}/blob/v0.8.0/old.md, and the repository's history doesn't hold v0.8.0",
             $"README.md:4 links to {Address}/blob/v0.9.0/tool.ps1#L3, and its document at v0.9.0 has 2 lines, fewer than line 3",
-            $"README.md:4 links to {Address}/blob/-v/old.md, and the repository's history doesn't hold -v");
+            $"README.md:4 links to {Address}/blob/v0.9.0~1/old.md, and the repository's history doesn't hold v0.9.0~1");
 
-        // Each ref is read once, and a ref that opens with a dash never, since git would read it as an option.
+        // Each ref is read once, and one GitHub serves no branch, tag or commit at never.
         Assert.Equal(["v0.9.0", "1111111111111111111111111111111111111111", "v0.8.0"], repository.RefsRead);
     }
 
@@ -242,6 +247,108 @@ public sealed class DocumentsCheckOperationTests
 
         Assert.Equal(new DocumentsCheckError(expected, "The root /example isn't readable."), result.Error);
         Assert.False(result.Passed);
+    }
+
+    [Theory]
+    [InlineData("HEAD@{99999}")]
+    [InlineData("main@{upstream}")]
+    [InlineData("HEAD@{1.year.ago}")]
+    [InlineData("v0.9.0^")]
+    [InlineData("v0.9.0~1")]
+    [InlineData("v0.9.0:old.md")]
+    [InlineData("v0..9")]
+    [InlineData(".hidden")]
+    [InlineData("v0.9.0.lock")]
+    [InlineData("v0.9.")]
+    [InlineData("@")]
+    public async Task ARefGitHubServesNoneAtIsMissingAndNeverReadFromTheHistory(string reference)
+    {
+        InMemoryRepository repository = new InMemoryRepository()
+            .WithCommit("1111111111111111111111111111111111111111", new Dictionary<string, string> { ["old.md"] = "# Old" }, "v0.9.0", reference)
+            .With("README.md", $"[a]({Address}/blob/{reference}/old.md)");
+
+        DocumentsCheckResult result = await CheckAsync(repository, "sample-org/sample");
+
+        AssertProblems(result, $"README.md:1 links to {Address}/blob/{reference}/old.md, and the repository's history doesn't hold {reference}");
+        Assert.Empty(repository.RefsRead);
+    }
+
+    [Fact]
+    public async Task ALinkIntoTheRepositoryThatClimbsOutOfItIsMissingAndOneWithADotIsReadFromTheRoot()
+    {
+        InMemoryRepository repository = new InMemoryRepository()
+            .WithCommit("1111111111111111111111111111111111111111", new Dictionary<string, string> { ["old.md"] = "# Old", ["../README.md"] = "# Outside" }, "v0.9.0")
+            .With("README.md", "# Sample")
+            .With("../outside.md", "# Outside, where no link into the repository reaches")
+            .With("docs/guide.md", string.Join('\n',
+                $"[a]({Address}/blob/v0.9.0/../README.md) [b]({Address}/blob/main/../outside.md) [c]({Address}/blob/v0.9.0/./old.md)",
+                $"[d]({Address}/blob/main/./README.md) [e]({Address}/blob/v0.9.0/docs/../old.md)"));
+
+        DocumentsCheckResult result = await CheckAsync(repository, "sample-org/sample");
+
+        AssertProblems(
+            result,
+            $"docs/guide.md:1 links to {Address}/blob/v0.9.0/../README.md, and ../README.md doesn't exist at v0.9.0",
+            $"docs/guide.md:1 links to {Address}/blob/main/../outside.md, and ../outside.md doesn't exist");
+    }
+
+    [Fact]
+    public async Task ALinkToAPathWithANullCharacterIsMissing()
+    {
+        InMemoryRepository repository = new InMemoryRepository()
+            .With("README.md", $"[a](a%00b.md) [b]({Address}/blob/main/a%00b.md)");
+
+        DocumentsCheckResult result = await CheckAsync(repository, "sample-org/sample");
+
+        AssertProblems(
+            result,
+            "README.md:1 links to a%00b.md, and a%00b.md doesn't exist",
+            $"README.md:1 links to {Address}/blob/main/a%00b.md, and a%00b.md doesn't exist");
+    }
+
+    [Fact]
+    public async Task AHistoryLinkWhereTheRootIsInNoRepositoryIsARefusalNamingTheRepository()
+    {
+        InMemoryRepository repository = new InMemoryRepository { HoldsHistory = false }
+            .With("README.md", $"[a]({Address}/blob/v0.9.0/old.md)");
+
+        DocumentsCheckResult result = await CheckAsync(repository, "sample-org/sample");
+
+        Assert.Equal(
+            new DocumentsCheckError(
+                DocumentsCheckErrorKind.RepositoryUnreadable,
+                "/example is in no git repository, so sample-org/sample's history can't be read at v0.9.0, where a link names it"),
+            result.Error);
+        Assert.Empty(repository.RefsRead);
+    }
+
+    [Theory]
+    [InlineData("https://github.com/sample-org/sample.git")]
+    [InlineData("https://user:token@github.com/sample-org/sample")]
+    [InlineData("git@github.com:sample-org/sample.git")]
+    [InlineData("ssh://git@github.com/sample-org/sample/")]
+    public async Task ARootGivenNoRepositoryIsItsOriginsOnGitHub(string originUrl)
+    {
+        InMemoryRepository repository = new InMemoryRepository { OriginUrl = originUrl }
+            .With("README.md", $"[a]({Address}/blob/main/missing.md)");
+
+        DocumentsCheckResult result = await CheckAsync(repository);
+
+        AssertProblems(result, $"README.md:1 links to {Address}/blob/main/missing.md, and missing.md doesn't exist");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://example.com/sample-org/sample.git")]
+    [InlineData("https://github.com/sample-org")]
+    public async Task ARootGivenNoRepositoryWhoseOriginNamesNoneOnGitHubLeavesEveryGitHubLinkAlone(string? originUrl)
+    {
+        InMemoryRepository repository = new InMemoryRepository { OriginUrl = originUrl }
+            .With("README.md", $"[a]({Address}/blob/main/missing.md)");
+
+        DocumentsCheckResult result = await CheckAsync(repository);
+
+        Assert.Equal((1, 0), (result.Links, result.Problems.Count));
     }
 
     private static Task<DocumentsCheckResult> CheckAsync(

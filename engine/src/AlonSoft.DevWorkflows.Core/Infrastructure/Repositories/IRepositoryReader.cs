@@ -10,6 +10,9 @@ public interface IRepositoryReader : IAsyncDisposable
     /// <summary>The root's full path, as a message names it.</summary>
     string RootPath { get; }
 
+    /// <summary>Whether the root is in a git repository, whose history can be read.</summary>
+    bool HoldsHistory { get; }
+
     /// <summary>
     /// Lists the files under the root with an extension: in a git working tree, each git tracks or doesn't ignore, and that
     /// exists; elsewhere, each file, past the folders named and links to folders, in folders whose names start with a dot
@@ -40,6 +43,11 @@ public interface IRepositoryReader : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The commit's ID, or null where the history holds no such ref.</returns>
     ValueTask<string?> ReadCommitAsync(string reference, CancellationToken cancellationToken);
+
+    /// <summary>Reads the URL of the repository's origin remote.</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The URL, or null where the root is in no repository, or its repository has no origin.</returns>
+    ValueTask<string?> ReadOriginUrlAsync(CancellationToken cancellationToken);
 
     /// <summary>Reads what a path names at a commit, and the content of a file where it's asked for.</summary>
     /// <param name="commit">The commit's ID.</param>

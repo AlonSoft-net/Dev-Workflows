@@ -17,16 +17,43 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     public string RootPath => rootPath;
 
     /// <inheritdoc />
+    public bool HoldsHistory => inRepository;
+
+    /// <summary>The ID of the process that reads the history, once it has started.</summary>
+    internal int? HistoryProcessId => objects.IsValueCreated ? objects.Value.ProcessId : null;
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListFilesAsync(string extension, IReadOnlySet<string> skippedFolders, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(extension);
         ArgumentNullException.ThrowIfNull(skippedFolders);
-        return inWorkTree ? await ListTrackedAsync(extension, cancellationToken).ConfigureAwait(false) : Walk(extension, skippedFolders);
+
+        if (inWorkTree)
+        {
+            return await ListTrackedAsync(extension, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            return Walk(extension, skippedFolders);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new RepositoryReadException($"The files under {rootPath} couldn't be listed: {exception.Message}", exception);
+        }
     }
 
     /// <inheritdoc />
     public RepositoryEntryKind ReadEntryKind(string path)
     {
+        ArgumentNullException.ThrowIfNull(path);
+
+        // A null character is in no path.
+        if (path.Contains('\0', StringComparison.Ordinal))
+        {
+            return RepositoryEntryKind.None;
+        }
+
         string full = FullPathOf(path);
         return File.Exists(full) ? RepositoryEntryKind.File : Directory.Exists(full) ? RepositoryEntryKind.Folder : RepositoryEntryKind.None;
     }
@@ -35,6 +62,38 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     public async ValueTask<RepositoryContent> ReadFileAsync(string path, CancellationToken cancellationToken)
     {
         string full = FullPathOf(path);
+
+        try
+        {
+            return await ReadAllAsync(full, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new RepositoryReadException($"{full} couldn't be read: {exception.Message}", exception);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<string?> ReadOriginUrlAsync(CancellationToken cancellationToken)
+    {
+        if (!inRepository)
+        {
+            return null;
+        }
+
+        GitRun origin = await GitProcess.RunAsync(rootPath, cancellationToken, "remote", "get-url", "origin").ConfigureAwait(false);
+
+        // Git exits with 2 where the repository has no such remote.
+        return origin.ExitCode switch
+        {
+            0 => origin.OutputText,
+            2 => null,
+            _ => throw new RepositoryReadException($"git couldn't read the origin remote of {rootPath}, exiting with {origin.ExitCode}: {origin.ErrorText}"),
+        };
+    }
+
+    private static async Task<RepositoryContent> ReadAllAsync(string full, CancellationToken cancellationToken)
+    {
         using SafeFileHandle handle = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous);
         long length = RandomAccess.GetLength(handle);
 

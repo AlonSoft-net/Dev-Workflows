@@ -24,9 +24,24 @@ public enum DeclaredInputKind
     /// <summary>Files, as a pattern relative to the repository.</summary>
     Files,
 
-    /// <summary>The files the files read reference, such as a document's link targets.</summary>
+    /// <summary>
+    /// The files the files read reference, such as a document's link targets, wherever they are: ignored ones, and ones
+    /// above the repository's root.
+    /// </summary>
     ReferencedFiles,
 
-    /// <summary>The repository's history at the refs the files read name, which a commit of it never changes.</summary>
+    /// <summary>The repository's history at the tags and commits the files read name, which no commit of it changes.</summary>
     History,
+
+    /// <summary>The repository's state outside its commits, such as its remote branches, which move as they're fetched.</summary>
+    RepositoryState,
+
+    /// <summary>The parameters the operation is given.</summary>
+    Parameters,
+
+    /// <summary>The settings of the machine and of the tools the operation runs, such as git's global settings.</summary>
+    Environment,
+
+    /// <summary>The version of the operation's implementation.</summary>
+    ImplementationVersion,
 }

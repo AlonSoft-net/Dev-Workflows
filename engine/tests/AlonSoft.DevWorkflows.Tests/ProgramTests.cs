@@ -52,21 +52,106 @@ public sealed class ProgramTests
 
         (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", root);
 
-        Assert.Equal((1, "", $"The root {root} isn't a folder that exists.\n"), (exitCode, output, error));
+        Assert.Equal((2, "", $"The root {root} isn't a folder that exists.\n"), (exitCode, output, error));
     }
 
-    // Runs the built program, as a session runs it, and waits for it to end.
-    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(params string[] arguments)
+    [Fact]
+    public async Task DocumentsCheckReadsEachHistoryLinkPastOnesGitCantAnswer()
+    {
+        const string Address = "https://github.com/sample-org/sample";
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n\n## Kept\n");
+        repository.Commit("documents");
+        repository.Git("tag", "v1.0.0");
+        repository.Write("docs/guide.md", string.Join('\n',
+            $"[a]({Address}/blob/HEAD@{{99999}}/README.md) [after a]({Address}/blob/v1.0.0/README.md#kept)",
+            $"[b]({Address}/blob/dev@{{upstream}}/README.md) [after b]({Address}/blob/v1.0.0/README.md#kept)",
+            $"[c]({Address}/blob/v1.0.0/../README.md) [after c]({Address}/blob/v1.0.0/README.md#kept)",
+            $"[d](a%00b.md) [after d]({Address}/blob/v1.0.0/README.md#gone)"));
+
+        (int exitCode, string output, string error) = await RunProgramAsync(["documents", "check", "--root", repository.Folder, "--repository", "sample-org/sample", "--json"]);
+
+        Assert.Equal((1, ""), (exitCode, error));
+        using JsonDocument contract = JsonDocument.Parse(output);
+        Assert.Equal(
+            [
+                $"docs/guide.md:1 links to {Address}/blob/HEAD@{{99999}}/README.md, and the repository's history doesn't hold HEAD@{{99999}}",
+                $"docs/guide.md:2 links to {Address}/blob/dev@{{upstream}}/README.md, and the repository's history doesn't hold dev@{{upstream}}",
+                $"docs/guide.md:3 links to {Address}/blob/v1.0.0/../README.md, and ../README.md doesn't exist at v1.0.0",
+                "docs/guide.md:4 links to a%00b.md, and a%00b.md doesn't exist",
+                $"docs/guide.md:4 links to {Address}/blob/v1.0.0/README.md#gone, and its document at v1.0.0 doesn't have a heading or id #gone",
+            ],
+            contract.RootElement.GetProperty("problems").EnumerateArray().Select(problem => problem.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public async Task DocumentsCheckWithoutGitIsARefusalInItsContract()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n");
+        string noTools = Directory.CreateDirectory(Path.Combine(repository.Folder, "no-tools")).FullName;
+
+        (int exitCode, string output, string error) = await RunProgramAsync(["documents", "check", "--root", repository.Folder, "--json"], new() { ["PATH"] = noTools });
+
+        Assert.Equal((2, ""), (exitCode, error));
+        using JsonDocument contract = JsonDocument.Parse(output);
+        JsonElement refusal = contract.RootElement.GetProperty("error");
+        Assert.Equal("git-unavailable", refusal.GetProperty("kind").GetString());
+        Assert.StartsWith($"git didn't start in {repository.Folder}, where it reads the repository: ", refusal.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DocumentsCheckOfAFolderInNoRepositoryRefusesAHistoryLinkNamingTheRepository()
+    {
+        string folder = GitTestRepository.CreatePlainFolder();
+
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "README.md"), "[a](https://github.com/sample-org/sample/blob/v1.0.0/README.md)\n");
+
+            (int exitCode, string output, string error) = await RunProgramAsync(
+                ["documents", "check", "--root", folder, "--repository", "sample-org/sample"],
+                new() { ["GIT_CEILING_DIRECTORIES"] = GitTestRepository.RepositoriesFolder });
+
+            Assert.Equal(
+                (2, "", $"{folder} is in no git repository, so sample-org/sample's history can't be read at v1.0.0, where a link names it\n"),
+                (exitCode, output, error));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // Runs the built program, as a session runs it, and waits for it to end, stopping it where the test is cancelled.
+    private static Task<(int ExitCode, string Output, string Error)> RunProgramAsync(params string[] arguments) => RunProgramAsync(arguments, []);
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string[] arguments, Dictionary<string, string> environment)
     {
         string program = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "dev-workflows.exe" : "dev-workflows");
         Assert.True(File.Exists(program), $"The built program isn't at {program}.");
 
         ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
+
+        foreach ((string name, string value) in environment)
+        {
+            start.Environment[name] = value;
+        }
+
         using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
         CancellationToken cancellation = TestContext.Current.CancellationToken;
         Task<string> output = process.StandardOutput.ReadToEndAsync(cancellation);
         Task<string> error = process.StandardError.ReadToEndAsync(cancellation);
-        await process.WaitForExitAsync(cancellation);
+
+        try
+        {
+            await process.WaitForExitAsync(cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
 
         return (process.ExitCode, (await output).ReplaceLineEndings("\n"), (await error).ReplaceLineEndings("\n"));
     }

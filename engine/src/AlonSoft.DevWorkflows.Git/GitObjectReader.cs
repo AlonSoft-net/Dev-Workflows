@@ -8,7 +8,8 @@ namespace AlonSoft.DevWorkflows.Git;
 
 /// <summary>
 /// Reads objects from a repository's history through one <c>git cat-file --batch-command</c> process: what a name
-/// resolves to, and an object's content. One read runs at a time.
+/// resolves to, and an object's content. One read runs at a time. A read that doesn't complete, cancelled or failed,
+/// leaves git's answer unread, so it stops git, and every later read refuses.
 /// </summary>
 internal sealed class GitObjectReader : IAsyncDisposable
 {
@@ -21,58 +22,55 @@ internal sealed class GitObjectReader : IAsyncDisposable
     private readonly byte[] buffer = new byte[64 * 1024];
     private int buffered;
     private int consumed;
+    private string? stopped;
 
     public GitObjectReader(string rootPath)
     {
         this.rootPath = rootPath;
-        process = Process.Start(GitProcess.CreateStart(rootPath, ["cat-file", "--batch-command"], redirectInput: true))
-            ?? throw new InvalidOperationException($"git cat-file didn't start in {rootPath}.");
+        process = GitProcess.Start(rootPath, ["cat-file", "--batch-command"], redirectInput: true);
         input = process.StandardInput.BaseStream;
         output = process.StandardOutput.BaseStream;
         error = process.StandardError.ReadToEndAsync();
     }
 
+    /// <summary>The process's ID, while it runs.</summary>
+    public int ProcessId => process.Id;
+
     /// <summary>Whether a name can be given on one line of the process's input.</summary>
     public static bool CanName(string name) => name.AsSpan().IndexOfAny('\n', '\r', '\0') < 0;
 
     /// <summary>Reads what a name resolves to: an object's ID, its type and its size, or that it's missing.</summary>
-    public async Task<GitObjectInfo> ReadInfoAsync(string name, CancellationToken cancellationToken)
-    {
-        await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
+    public Task<GitObjectInfo> ReadInfoAsync(string name, CancellationToken cancellationToken) =>
+        ReadAsync(name, async token =>
         {
-            await WriteCommandAsync($"info {name}\n", cancellationToken).ConfigureAwait(false);
-            string header = await ReadHeaderAsync(cancellationToken).ConfigureAwait(false);
-            return ParseHeader(name, header);
-        }
-        finally
-        {
-            turn.Release();
-        }
-    }
+            await WriteCommandAsync($"info {name}\n", token).ConfigureAwait(false);
+            return ParseHeader(name, await ReadHeaderAsync(token).ConfigureAwait(false));
+        }, cancellationToken);
 
     /// <summary>Reads a blob's content.</summary>
-    public async Task<RepositoryContent> ReadContentAsync(string objectId, CancellationToken cancellationToken)
-    {
-        await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
+    public Task<RepositoryContent> ReadContentAsync(string objectId, CancellationToken cancellationToken) =>
+        ReadAsync(objectId, async token =>
         {
-            await WriteCommandAsync($"contents {objectId}\n", cancellationToken).ConfigureAwait(false);
-            GitObjectInfo info = ParseHeader(objectId, await ReadHeaderAsync(cancellationToken).ConfigureAwait(false));
+            await WriteCommandAsync($"contents {objectId}\n", token).ConfigureAwait(false);
+            GitObjectInfo info = ParseHeader(objectId, await ReadHeaderAsync(token).ConfigureAwait(false));
 
             if (!info.Found || info.Size > Array.MaxLength)
             {
-                throw new InvalidOperationException($"git cat-file in {rootPath} gave no content of {info.Size} bytes for {objectId}, which it listed.");
+                throw new RepositoryReadException($"git cat-file in {rootPath} gave no content of {info.Size} bytes for {objectId}, which it listed.");
             }
 
             byte[] rented = ArrayPool<byte>.Shared.Rent(Math.Max((int)info.Size, 1));
 
             try
             {
-                await ReadExactlyAsync(rented.AsMemory(0, (int)info.Size), cancellationToken).ConfigureAwait(false);
-                await ReadExactlyAsync(new byte[1], cancellationToken).ConfigureAwait(false);
+                await ReadExactlyAsync(rented.AsMemory(0, (int)info.Size), token).ConfigureAwait(false);
+                byte[] end = new byte[1];
+                await ReadExactlyAsync(end, token).ConfigureAwait(false);
+
+                if (end[0] != (byte)'\n')
+                {
+                    throw new RepositoryReadException($"git cat-file in {rootPath} ended {objectId}'s {info.Size} bytes with byte {end[0]}, not a line feed.");
+                }
             }
             catch
             {
@@ -81,6 +79,54 @@ internal sealed class GitObjectReader : IAsyncDisposable
             }
 
             return new RepositoryContent(rented, (int)info.Size);
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (stopped is null && turn.CurrentCount == 1)
+            {
+                // Every answer was read, so git waits on its input alone, and ends once it closes.
+                await input.DisposeAsync().ConfigureAwait(false);
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                _ = await error.ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await StopAsync().ConfigureAwait(false);
+            process.Dispose();
+            turn.Dispose();
+        }
+    }
+
+    // Runs one read in its turn. A read that doesn't complete stops git, since its answer is left unread.
+    private async Task<T> ReadAsync<T>(string name, Func<CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    {
+        await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (stopped is not null)
+            {
+                throw new RepositoryReadException($"git cat-file in {rootPath} can't read {name}, since it stopped when {stopped}.");
+            }
+
+            return await read(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (stopped is null)
+        {
+            stopped = exception is OperationCanceledException ? $"the read of {name} was cancelled" : $"the read of {name} failed: {exception.Message}";
+            await StopAsync().ConfigureAwait(false);
+
+            if (exception is IOException)
+            {
+                throw new RepositoryReadException($"git cat-file in {rootPath} couldn't read {name}: {exception.Message}", exception);
+            }
+
+            throw;
         }
         finally
         {
@@ -88,25 +134,19 @@ internal sealed class GitObjectReader : IAsyncDisposable
         }
     }
 
-    /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    // Stops git where it still runs, and waits for it to end.
+    private async Task StopAsync()
     {
         try
         {
-            await input.DisposeAsync().ConfigureAwait(false);
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            _ = await error.ConfigureAwait(false);
+            process.Kill(entireProcessTree: true);
         }
-        finally
+        catch (InvalidOperationException)
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-
-            process.Dispose();
-            turn.Dispose();
+            // Git has already ended, which is what stopping it is for.
         }
+
+        await process.WaitForExitAsync().ConfigureAwait(false);
     }
 
     private async Task WriteCommandAsync(string command, CancellationToken cancellationToken)
@@ -161,15 +201,17 @@ internal sealed class GitObjectReader : IAsyncDisposable
 
         if (buffered == buffer.Length)
         {
-            throw new InvalidOperationException($"git cat-file in {rootPath} answered with a line longer than {buffer.Length} bytes.");
+            throw new RepositoryReadException($"git cat-file in {rootPath} answered with a line longer than {buffer.Length} bytes.");
         }
 
         int read = await output.ReadAsync(buffer.AsMemory(buffered), cancellationToken).ConfigureAwait(false);
 
         if (read == 0)
         {
-            string message = process.HasExited ? await error.ConfigureAwait(false) : string.Empty;
-            throw new InvalidOperationException($"git cat-file in {rootPath} ended its output before its answer: {message.Trim()}");
+            // Git closes its output as it ends, and its error output with it.
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            string message = await error.ConfigureAwait(false);
+            throw new RepositoryReadException($"git cat-file in {rootPath} ended, exiting with {process.ExitCode}, before its answer: {message.Trim()}");
         }
 
         buffered += read;
@@ -187,7 +229,7 @@ internal sealed class GitObjectReader : IAsyncDisposable
 
         if (parts.Length != 3 || !Utf8Parser.TryParse(Encoding.ASCII.GetBytes(parts[2]), out long size, out _))
         {
-            throw new InvalidOperationException($"git cat-file in {rootPath} answered {name} with \"{header}\", which isn't an object's ID, type and size.");
+            throw new RepositoryReadException($"git cat-file in {rootPath} answered {name} with \"{header}\", which isn't an object's ID, type and size.");
         }
 
         return new GitObjectInfo(true, parts[0], parts[1], size);

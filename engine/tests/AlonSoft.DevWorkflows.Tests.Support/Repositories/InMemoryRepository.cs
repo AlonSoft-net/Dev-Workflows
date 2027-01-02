@@ -16,6 +16,12 @@ public sealed class InMemoryRepository : IRepositorySource, IRepositoryReader
     /// <inheritdoc />
     public string RootPath { get; init; } = "/example";
 
+    /// <inheritdoc />
+    public bool HoldsHistory { get; init; } = true;
+
+    /// <summary>The URL of the repository's origin remote, or null where it has none.</summary>
+    public string? OriginUrl { get; init; }
+
     /// <summary>The refs the history was asked for, in order.</summary>
     public List<string> RefsRead { get; } = [];
 
@@ -69,6 +75,9 @@ public sealed class InMemoryRepository : IRepositorySource, IRepositoryReader
         RefsRead.Add(reference);
         return ValueTask.FromResult(refs.GetValueOrDefault(reference));
     }
+
+    /// <inheritdoc />
+    public ValueTask<string?> ReadOriginUrlAsync(CancellationToken cancellationToken) => ValueTask.FromResult(OriginUrl);
 
     /// <inheritdoc />
     public ValueTask<RepositoryObject> ReadObjectAsync(string commit, string path, bool readContent, CancellationToken cancellationToken)

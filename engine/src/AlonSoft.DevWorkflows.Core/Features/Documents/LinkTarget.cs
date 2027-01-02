@@ -236,11 +236,106 @@ internal static class RepositoryPath
         return string.Join('/', Enumerable.Repeat("..", climbs).Concat(segments));
     }
 
+    /// <summary>Whether a resolved path stays within the root, climbing above it nowhere.</summary>
+    /// <param name="resolved">The path, as <see cref="Resolve"/> gives it.</param>
+    /// <returns>Whether it names the root or a path under it.</returns>
+    public static bool IsWithinRoot(string resolved)
+    {
+        ArgumentNullException.ThrowIfNull(resolved);
+        return resolved != ".." && !resolved.StartsWith("../", StringComparison.Ordinal);
+    }
+
     /// <summary>The folder that holds a path, empty for the root.</summary>
     public static string FolderOf(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         int slash = path.LastIndexOf('/');
         return slash < 0 ? string.Empty : path[..slash];
+    }
+}
+
+/// <summary>The refs a link into a GitHub repository can name.</summary>
+internal static class ReferenceName
+{
+    /// <summary>
+    /// Whether a ref is one GitHub serves: a name git's <c>check-ref-format</c> takes, one level allowed, which an
+    /// object's ID is too. Revision syntax, such as <c>@{…}</c>, <c>~</c>, <c>^</c> or <c>:</c>, names none.
+    /// </summary>
+    /// <param name="reference">The ref, as a link names it.</param>
+    /// <returns>Whether it's a ref's name.</returns>
+    public static bool IsServed(string reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+
+        if (reference.Length == 0 || reference == "@" || reference.Contains("@{", StringComparison.Ordinal)
+            || reference.Contains("..", StringComparison.Ordinal) || reference.EndsWith('.'))
+        {
+            return false;
+        }
+
+        foreach (char character in reference)
+        {
+            if (character is < ' ' or '\u007f' or ' ' or '~' or '^' or ':' or '?' or '*' or '[' or '\\')
+            {
+                return false;
+            }
+        }
+
+        foreach (string component in reference.Split('/'))
+        {
+            if (component.Length == 0 || component.StartsWith('.') || component.EndsWith(".lock", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+/// <summary>The GitHub repository a remote's URL names.</summary>
+internal static class GitHubRemote
+{
+    private static readonly string[] Prefixes = ["https://github.com/", "git@github.com:", "ssh://git@github.com/"];
+
+    /// <summary>
+    /// Reads the repository, as owner/name, that a remote's URL names on GitHub: over HTTPS, its credentials left out, or
+    /// over SSH, with or without <c>.git</c> and a trailing slash.
+    /// </summary>
+    /// <param name="url">The remote's URL, or null.</param>
+    /// <returns>The repository, or null where the URL names none on GitHub.</returns>
+    public static string? ReadRepository(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        string shown = url.Trim();
+
+        if (shown.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || shown.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            int scheme = shown.IndexOf("://", StringComparison.Ordinal) + 3;
+            int slash = shown.IndexOf('/', scheme);
+            int at = shown.LastIndexOf('@', slash < 0 ? shown.Length - 1 : slash);
+
+            if (at >= scheme)
+            {
+                shown = shown[..scheme] + shown[(at + 1)..];
+            }
+        }
+
+        string? prefix = Prefixes.FirstOrDefault(candidate => shown.StartsWith(candidate, StringComparison.OrdinalIgnoreCase));
+
+        if (prefix is null)
+        {
+            return null;
+        }
+
+        string repository = shown[prefix.Length..];
+        repository = repository.EndsWith('/') ? repository[..^1] : repository;
+        repository = repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? repository[..^4] : repository;
+        int separator = repository.IndexOf('/', StringComparison.Ordinal);
+        return separator > 0 && separator < repository.Length - 1 && repository.IndexOf('/', separator + 1) < 0 ? repository : null;
     }
 }

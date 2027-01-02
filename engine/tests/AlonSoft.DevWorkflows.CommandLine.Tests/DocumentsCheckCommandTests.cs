@@ -79,12 +79,38 @@ public sealed class DocumentsCheckCommandTests
     }
 
     [Fact]
-    public async Task ARefusalIsWrittenAsAnErrorAndFailsTheRun()
+    public async Task ARefusalIsWrittenAsAnErrorAndExitsWithTwo()
     {
         DocumentsCheckResult refused = new(0, 0, [], new DocumentsCheckError(DocumentsCheckErrorKind.RootNotFound, "The root /example isn't a folder that exists."));
 
         CommandLineRun run = await CommandLineRun.RunAsync("1.0.0", new RecordedDocumentsCheck(refused), "documents", "check");
 
-        Assert.Equal((1, "", "The root /example isn't a folder that exists.\n"), (run.ExitCode, run.Output, run.Error));
+        Assert.Equal((2, "", "The root /example isn't a folder that exists.\n"), (run.ExitCode, run.Output, run.Error));
+    }
+
+    [Fact]
+    public async Task ARefusalWithJsonWritesItsContractAndExitsWithTwo()
+    {
+        DocumentsCheckResult refused = new(0, 0, [], new DocumentsCheckError(DocumentsCheckErrorKind.GitUnavailable, "git didn't start in /example."));
+
+        CommandLineRun run = await CommandLineRun.RunAsync("1.0.0", new RecordedDocumentsCheck(refused), "documents", "check", "--json");
+
+        Assert.Equal((2, ""), (run.ExitCode, run.Error));
+        Assert.Equal(
+            """
+            {
+              "schemaVersion": 1,
+              "passed": false,
+              "documents": 0,
+              "links": 0,
+              "problems": [],
+              "error": {
+                "kind": "git-unavailable",
+                "message": "git didn\u0027t start in /example."
+              }
+            }
+
+            """.ReplaceLineEndings("\n"),
+            run.Output);
     }
 }

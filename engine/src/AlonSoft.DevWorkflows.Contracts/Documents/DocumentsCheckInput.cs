@@ -3,8 +3,8 @@ namespace AlonSoft.DevWorkflows.Contracts.Documents;
 /// <summary>What <c>documents.check</c> checks: the repository's documents and how its links into itself resolve.</summary>
 /// <param name="Root">The repository's root, as the caller gives it.</param>
 /// <param name="Repository">
-/// The repository, as owner/name on GitHub, whose links are checked as links into it. Empty names none, and every link
-/// to GitHub is then another address, left alone.
+/// The repository, as owner/name on GitHub, whose links are checked as links into it. Empty names the one the root's
+/// origin remote names on GitHub, and where it names none, every link to GitHub is another address, left alone.
 /// </param>
 /// <param name="Release">
 /// The tag a link into the repository is checked at as a relative link is, and the one a pinned document links at.

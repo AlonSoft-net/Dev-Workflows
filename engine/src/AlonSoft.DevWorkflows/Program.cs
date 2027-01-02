@@ -8,10 +8,6 @@ services.AddDevWorkflowsCore().AddDevWorkflowsGit().AddDevWorkflowsCommandLine()
 
 using ServiceProvider provider = services.BuildServiceProvider(
     new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-using CancellationTokenSource cancellation = new();
-Console.CancelKeyPress += (_, pressed) =>
-{
-    pressed.Cancel = true;
-    cancellation.Cancel();
-};
-return await provider.GetRequiredService<ICommandLineRunner>().RunAsync(args, Console.Out, Console.Error, cancellation.Token);
+
+// The command line cancels an action's token as the process is asked to end.
+return await provider.GetRequiredService<ICommandLineRunner>().RunAsync(args, Console.Out, Console.Error, CancellationToken.None);

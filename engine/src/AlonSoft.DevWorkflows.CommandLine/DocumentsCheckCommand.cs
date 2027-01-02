@@ -9,10 +9,14 @@ namespace AlonSoft.DevWorkflows.CommandLine;
 
 /// <summary>
 /// <c>dev-workflows documents check</c>: runs <c>documents.check</c>, and answers with each problem and the count of
-/// documents and links, or with <c>--json</c> its contract. It fails where the check finds a problem or refuses.
+/// documents and links, or with <c>--json</c> its contract. It exits with 0 where every link resolves, 1 where the check
+/// finds a problem, and 2 where it refuses, as where the repository can't be read.
 /// </summary>
 internal static class DocumentsCheckCommand
 {
+    private const int FoundProblemsExitCode = 1;
+    private const int RefusedExitCode = 2;
+
     /// <summary>Creates the command, which runs the operation given.</summary>
     /// <param name="operation">The operation the command runs.</param>
     /// <param name="json">The program's <c>--json</c> option.</param>
@@ -26,7 +30,7 @@ internal static class DocumentsCheckCommand
         };
         Option<string> repository = new("--repository")
         {
-            Description = "The repository, as owner/name, whose links are checked as links into it.",
+            Description = "The repository, as owner/name, whose links are checked as links into it: the one the root's origin names on GitHub where none is given.",
             DefaultValueFactory = _ => string.Empty,
         };
         Option<string> release = new("--release")
@@ -86,7 +90,7 @@ internal static class DocumentsCheckCommand
                     $"{result.Documents} documents, {result.Links} links, {result.Problems.Count} problems")).ConfigureAwait(false);
             }
 
-            return result.Passed ? 0 : 1;
+            return result.Error is not null ? RefusedExitCode : result.Passed ? 0 : FoundProblemsExitCode;
         });
 
         return new Command("documents", "The repository's Markdown documents.") { check };

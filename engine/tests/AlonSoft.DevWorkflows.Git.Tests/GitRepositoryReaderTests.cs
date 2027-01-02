@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Repositories;
 using AlonSoft.DevWorkflows.Tests.Support;
@@ -121,6 +122,88 @@ public sealed class GitRepositoryReaderTests
         Assert.Equal(RepositoryReadFailure.Unreadable, refusal.Reason);
         Assert.StartsWith($"git couldn't tell whether {repository.Folder} is in a working tree, exiting with 128: ", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("bad config", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("HEAD@{99999}", null)]
+    [InlineData("dev@{upstream}", null)]
+    [InlineData(null, "../README.md")]
+    public async Task AReadThatEndsGitIsARefusalAndEveryLaterReadRefusesNamingWhy(string? reference, string? path)
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample\n");
+        string commit = repository.Commit("documents");
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        await using IRepositoryReader reader = await OpenAsync(repository.Folder);
+
+        RepositoryReadException ended = await Assert.ThrowsAsync<RepositoryReadException>(async () =>
+        {
+            if (reference is not null)
+            {
+                await reader.ReadCommitAsync(reference, cancellation);
+            }
+            else
+            {
+                using RepositoryObject _ = await reader.ReadObjectAsync(commit, path!, readContent: false, cancellation);
+            }
+        });
+        RepositoryReadException later = await Assert.ThrowsAsync<RepositoryReadException>(async () => await reader.ReadCommitAsync("dev", cancellation));
+
+        Assert.StartsWith($"git cat-file in {repository.Folder} ended, exiting with 128, before its answer: fatal: ", ended.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"git cat-file in {repository.Folder} can't read ", later.Message, StringComparison.Ordinal);
+        Assert.Contains("since it stopped when the read of ", later.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReadCancelledPartwayStopsGitAndEveryLaterReadRefuses()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+
+        // Far more than a pipe and the reader's buffer hold, so git is still writing it as the read is cancelled.
+        repository.Write("large.txt", new string('x', 32 * 1024 * 1024));
+        string commit = repository.Commit("a large file");
+        GitRepositoryReader reader = (GitRepositoryReader)await OpenAsync(repository.Folder);
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        _ = await reader.ReadCommitAsync("dev", cancellation);
+        using Process git = Process.GetProcessById(reader.HistoryProcessId!.Value);
+        using CancellationTokenSource cancelling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+
+        ValueTask<RepositoryObject> read = reader.ReadObjectAsync(commit, "large.txt", readContent: true, cancelling.Token);
+        await cancelling.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => (await read).Dispose());
+        RepositoryReadException later = await Assert.ThrowsAsync<RepositoryReadException>(async () => await reader.ReadCommitAsync("dev", cancellation));
+        await reader.DisposeAsync();
+
+        Assert.True(git.HasExited, "git cat-file still runs after its reader was disposed.");
+        Assert.StartsWith($"git cat-file in {repository.Folder} can't read refs/remotes/origin/dev^{{commit}}, since it stopped when the read of ", later.Message, StringComparison.Ordinal);
+        Assert.Contains("was cancelled", later.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APathWithANullCharacterNamesNothing()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample");
+        await using IRepositoryReader reader = await OpenAsync(repository.Folder);
+
+        Assert.Equal(RepositoryEntryKind.None, reader.ReadEntryKind("a\0b.md"));
+    }
+
+    [Fact]
+    public async Task ReadsTheOriginsUrlAndNoneWhereTheRepositoryHasNoOrigin()
+    {
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("README.md", "# Sample");
+        repository.Commit("documents");
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+
+        await using IRepositoryReader without = await OpenAsync(repository.Folder);
+        string? none = await without.ReadOriginUrlAsync(cancellation);
+        repository.Git("remote", "add", "origin", "git@github.com:sample-org/sample.git");
+        await using IRepositoryReader with = await OpenAsync(repository.Folder);
+
+        Assert.Equal(((string?)null, "git@github.com:sample-org/sample.git"), (none, await with.ReadOriginUrlAsync(cancellation)));
     }
 
     private static async Task<IRepositoryReader> OpenAsync(string root) =>
