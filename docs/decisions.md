@@ -25,6 +25,129 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The workflow engine design's revision for `2.0.0` is approved, with amendments
+
+*January 2, 2027 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+
+- **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) and
+  [its implementation plan](proposals/workflow-engine-implementation-plan.md) are revised against
+  [the `2.0.0` direction](#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned),
+  as the session proposed, with these amendments:
+  - **Independence from `1.x`:** each stage builds its area to the approved `2.0.0` requirements and replaces the
+    `1.x` implementation outright, with no compatibility layer, permanent wrapper or legacy mode.
+    - The `1.x` implementation is a source of experience and regression cases. A stage keeps its relevant test
+      scenarios and guarantees.
+    - The `1.x` implementation and its tests retire once the replacement gives the coverage required.
+  - **Native AOT is the preferred distribution,** subject to measurements and to its dependencies' compatibility.
+    - The measurements come first:
+      - Native AOT on Windows, Linux and macOS;
+      - SQLite's and the MCP SDK's compatibility;
+      - benchmarks of representative commands and document processing;
+      - the cold start, repeated runs, memory and the distribution's size.
+    - An alpha's release attaches its platform binaries and publishes none to a package registry.
+    - The install covers:
+      - a clean machine;
+      - trust established independently;
+      - verifying downloaded and cached binaries;
+      - concurrent and interrupted installs;
+      - upgrades, downgrades and recovery;
+      - identifying the platform and its supported runtime requirements;
+      - building and verifying Dev-Workflows itself;
+      - installing from an authorized mirror or a local distribution.
+    - A project's pin identifies the exact release and the artifacts it accepts.
+    - The install's integrity is established before any executable binary is distributed for consumption. The full
+      release attestation may follow separately.
+  - **The engine owns the rules, the templates and their rendering.**
+    - A project's install needs no checkout of Dev-Workflows.
+    - Each host's workflows stay minimal and are generated from the engine's definitions.
+    - No release reference is duplicated, and no copy of a rule is kept by hand.
+  - **Deterministic enforcement:** every deterministic operation moves into the engine wherever it fits. The
+    instructions keep what needs judgment, context or an explicit decision.
+    - Git hooks give immediate local feedback. Release integrity, authorization and protected branches are enforced
+      independently of them.
+    - Resources have four lifetimes: an execution's, a session's, a work's, and the project's permanent records. A
+      process ending releases only the resources whose lifetime is its own.
+    - An interrupted session leaves its recoverable work intact. Automatic cleanup never discards uncommitted
+      changes, outstanding work or valuable development state.
+  - **Records:** there's one active record schema.
+    - Only explicit migration tooling converts a schema, apart from normal operation.
+    - Historical information, permanent identities, project-local numbers and meaningful references are kept.
+    - What the authoritative records determine reliably is derived.
+    - Item 84 is taken into the records stage, and its branch retires once its pending work is accounted for.
+    - Routine operational progress takes no commit of its own.
+  - **Contracts:** each engine version implements its own contract, and a caller resolves and uses the project's
+    pinned engine. An unsupported contract fails with an explanation of what to do.
+  - **The machine store** is infrastructure versioned on its own.
+    - Projects on different supported engine releases use it safely at once.
+    - No temporary `1.x` operational state is migrated.
+    - Removing the `1.x` installation accounts for existing pins, running processes, recoverable work and whatever
+      can't be reconstructed.
+  - **Project configuration:** one authoritative configuration under one versioned schema.
+    - Conventions and derived information are preferred wherever they're reliable.
+    - The configuration states a project's requirements, and the engine implements them.
+    - Secrets stay outside the committed configuration.
+  - **Priorities:**
+    - The foundation, the distribution's measurements, the documents check and measured admission go on
+      independently where they technically can.
+    - Admission keeps a high priority, since the wait for the machine's capacity can dominate the whole cycle.
+    - The trust model is designed beside the independent stages.
+    - Running `--version` through a pinned install establishes the distribution. The first operational MVP also does
+      useful work, such as the documents check or measured admission.
+    - Work goes on in small increments, each verified on its own.
+    - The earlier decisions are reviewed within their areas as each stage reaches them, never as a preliminary
+      exercise that delays the work.
+- **Why:** reviewed against the `2.0.0` direction, the design kept `1.x` in twelve places, through compatibility,
+  earlier implementation choices or workarounds:
+  - wrappers and results held equal to the PowerShell's;
+  - an install built from the tag, with the .NET SDK on every machine and runner;
+  - release checkouts and copied rules;
+  - procedures that agents carry out by hand;
+  - every earlier record schema read forever;
+  - every contract version a caller asks for answered.
+
+  On the maintainer's machine, a framework-dependent ReadyToRun build starts `--version` in a median of 120 to
+  194 ms, over the 100 ms budget. The SDK also costs each CI job a download of 201 to 258 MB.
+- **Alternatives:**
+  - the design as approved on December 31, 2026;
+  - a framework-dependent ReadyToRun install built from the release's tag;
+  - for dependencies, the session's proposal, which
+    [the maintainer turned down](#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees).
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md) and
+  [its implementation plan](proposals/workflow-engine-implementation-plan.md)
+- **Supersedes:** in part, [The workflow engine design is approved, with
+  amendments](#the-workflow-engine-design-is-approved-with-amendments):
+  - the install;
+  - the stages' order;
+  - the PowerShell retired in the last stage;
+  - the coexistence with the PowerShell tooling;
+  - item 84 revised before it lands.
+
+## Dependency management keeps its locked restores until a replacement shows equal or stronger guarantees
+
+*January 2, 2027 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** the engine's dependency management is designed again as a whole. Its lock files and locked restores
+  stay until a replacement has shown guarantees equal to theirs or stronger.
+  - The design covers:
+    - exact versions of direct dependencies;
+    - transitive resolution;
+    - each package's content integrity;
+    - platform-specific dependencies;
+    - the runtime, compiler and Native AOT packs;
+    - the SDK's and the native toolchains' requirements;
+    - reproducible restores on every supported platform, from a clean or a populated package cache;
+    - detecting an unexpected dependency change;
+    - each platform's package verification.
+  - The lock files' format is open to replacement. The options include lock files for each platform, one dependency
+    manifest, or another mechanism native to the platform that gives the guarantees without unnecessary restores or
+    duplication.
+  - No other project takes a new dependency policy until its design is approved.
+- **Why:** exact versions, a mapped package source and required signatures don't on their own give every guarantee
+  that locked, reproducible restores give.
+- **Alternatives:** exact versions in one central file, one mapped package source and required signatures, in place
+  of the lock files, as the session proposed.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md#dependencies)
+
 ## `2.0.0-alpha.1` opens before the engine's first change a consumer notices
 
 *January 2, 2027 · Decided by the maintainer · Accepted · In force*
@@ -184,7 +307,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The workflow engine design is approved, with amendments
 
-*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 31, 2026, by [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design): the wider product that consumes the engine, and the engine's integration with it*
+*December 31, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 31, 2026, by [The workflow engine stands on its own, with no wider product in its design](#the-workflow-engine-stands-on-its-own-with-no-wider-product-in-its-design): the wider product that consumes the engine, and the engine's integration with it · Superseded in part on January 2, 2027, by [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments): the install, the stages' order, the PowerShell retired in the last stage, the coexistence with the PowerShell tooling, and item 84 revised before it lands*
 
 - **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) is approved: the tooling moves to
   one .NET program, `dev-workflows`, in stages, with its records kept as data, its documents rendered from them, and
@@ -6420,6 +6543,8 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)
+- [Dependency management keeps its locked restores until a replacement shows equal or stronger guarantees](#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees)
 - [`2.0.0` keeps no compatibility with `1.x`, and is designed as one whole from what Dev-Workflows has learned](#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned)
 - [The engine builds with exactly the SDK it pins, and takes from `VERSION` only the version it reports](#the-engine-builds-with-exactly-the-sdk-it-pins-and-takes-from-version-only-the-version-it-reports)
 - [The engine's assemblies form layers in one direction, and each kind of name has one form](#the-engines-assemblies-form-layers-in-one-direction-and-each-kind-of-name-has-one-form)
