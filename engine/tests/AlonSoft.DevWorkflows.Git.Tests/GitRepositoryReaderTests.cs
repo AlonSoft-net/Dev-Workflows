@@ -315,6 +315,54 @@ public sealed class GitRepositoryReaderTests
         Assert.True(lookedOutside.Length == 0, $"The reader looked outside the root, at {string.Join(", ", lookedOutside)}.");
     }
 
+    [Fact]
+    public void AListingTellsALinkFromItsOwnEntryWhereverItLeads()
+    {
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("doc.md", "# Doc\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("doc.md", "# Doc\n").Write("in/file.md", "# File\n");
+        string root = repository.Folder;
+        MakeLinkOrSkip(Path.Combine(root, "todir"), outside.Folder, folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "tofile.md"), Path.Combine(outside.Folder, "doc.md"), folder: false);
+        MakeLinkOrSkip(Path.Combine(root, "tomissing.md"), Path.Combine(outside.Folder, "missing", "x.md"), folder: false);
+
+        (string Name, FolderEntryKind Kind)[] listed = [.. FolderListing.Read(root).Where(entry => entry.Name != ".git").OrderBy(entry => entry.Name, StringComparer.Ordinal)];
+
+        // A listing that told these links apart by kind would have looked at where each leads.
+        Assert.Equal(
+            [("doc.md", FolderEntryKind.File), ("in", FolderEntryKind.Folder), ("todir", FolderEntryKind.Link), ("tofile.md", FolderEntryKind.Link), ("tomissing.md", FolderEntryKind.Link)],
+            listed);
+    }
+
+    [Fact]
+    public async Task AWalkLooksAtNoPlaceOutsideTheRoot()
+    {
+        using GitTestRepository outside = GitTestRepository.Create();
+        outside.Write("doc.md", "# Doc\n").Write("deep/x.md", "# X\n");
+        using GitTestRepository repository = GitTestRepository.Create();
+        repository.Write("doc.md", "# Doc\n").Write("in/file.md", "# File\n").Write("node_modules/skipped.md", "# Skipped\n");
+        string root = repository.Folder;
+        MakeLinkOrSkip(Path.Combine(root, "outdir"), outside.Folder, folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "outdir.md"), outside.Folder, folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "out.md"), Path.Combine(outside.Folder, "doc.md"), folder: false);
+        MakeLinkOrSkip(Path.Combine(root, "inlink"), Path.Combine(root, "in"), folder: true);
+        MakeLinkOrSkip(Path.Combine(root, "x.md"), Path.Combine("in", "file.md"), folder: false);
+        string realRoot = GitRepositoryReader.ReadRealRootPath(root);
+        System.Collections.Concurrent.ConcurrentQueue<string> looked = new();
+        await using GitRepositoryReader reader = new(root, realRoot, listing: null, inRepository: false, ArrayPool<byte>.Shared, place =>
+        {
+            looked.Enqueue(place);
+            return new FileInfo(place);
+        });
+
+        IReadOnlyList<string> files = await reader.ListFilesAsync(".md", Skipped, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["doc.md", "in/file.md", "x.md"], files.Order(StringComparer.Ordinal));
+        string[] lookedOutside = [.. looked.Where(place => !Contains(realRoot, place) && !Contains(place, realRoot) && !Contains(place, root))];
+        Assert.True(lookedOutside.Length == 0, $"The walk looked outside the root, at {string.Join(", ", lookedOutside)}.");
+    }
+
     // Whether a place is a folder's, or within it.
     private static bool Contains(string folder, string place)
     {

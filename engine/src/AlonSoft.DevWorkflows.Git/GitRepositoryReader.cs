@@ -359,14 +359,14 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
             }
 
             FileInfo info = look(next);
-            FileAttributes attributes = info.Attributes;
+            string? target = ReadOwnLinkTarget(info, out FileAttributes attributes);
 
             if ((int)attributes == -1)
             {
                 return null;
             }
 
-            if (attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is { } target)
+            if (target is not null)
             {
                 if (++links > 40)
                 {
@@ -399,6 +399,21 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
 
     // What the file system holds at a place.
     private static FileInfo LookAt(string place) => new(place);
+
+    // A link's target, read from the link itself, and the place's attributes, or -1 where nothing is there. Neither looks
+    // where a link leads: on Linux and macOS, the attributes are read only of a place that isn't a link.
+    private static string? ReadOwnLinkTarget(FileInfo info, out FileAttributes attributes)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            attributes = info.Attributes;
+            return (int)attributes != -1 && attributes.HasFlag(FileAttributes.ReparsePoint) ? info.LinkTarget : null;
+        }
+
+        string? target = info.LinkTarget;
+        attributes = target is null ? info.Attributes : FileAttributes.ReparsePoint;
+        return target;
+    }
 
     // Puts a path's parts on a stack, its first part on top.
     private static void PushParts(Stack<string> parts, string path)
@@ -451,24 +466,25 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
     {
         List<string> files = [];
         Stack<string> folders = new([rootPath]);
-        EnumerationOptions options = new() { AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false };
 
         while (folders.Count > 0)
         {
-            DirectoryInfo folder = new(folders.Pop());
+            string folder = folders.Pop();
 
-            foreach (FileSystemInfo entry in folder.EnumerateFileSystemInfos("*", options))
+            foreach ((string name, FolderEntryKind kind) in FolderListing.Read(folder))
             {
-                if (entry is DirectoryInfo)
+                string full = Path.Join(folder, name);
+
+                if (kind == FolderEntryKind.Folder)
                 {
-                    if (!skippedFolders.Contains(entry.Name) && entry.LinkTarget is null)
+                    if (!skippedFolders.Contains(name))
                     {
-                        folders.Push(entry.FullName);
+                        folders.Push(full);
                     }
                 }
-                else if (entry.Extension.Equals(extension, StringComparison.OrdinalIgnoreCase) && ReadEntry(entry.FullName).Kind == RepositoryEntryKind.File)
+                else if (Path.GetExtension(name).Equals(extension, StringComparison.OrdinalIgnoreCase) && ReadEntry(full).Kind == RepositoryEntryKind.File)
                 {
-                    files.Add(Path.GetRelativePath(rootPath, entry.FullName).Replace('\\', '/'));
+                    files.Add(Path.GetRelativePath(rootPath, full).Replace('\\', '/'));
                 }
             }
         }
