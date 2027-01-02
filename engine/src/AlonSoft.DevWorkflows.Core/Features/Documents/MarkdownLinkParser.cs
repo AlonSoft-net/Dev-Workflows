@@ -250,11 +250,11 @@ internal static class MarkdownLinkParser
                 continue;
             }
 
-            // An image opens at its exclamation mark, where no earlier match took it.
-            int matchStart = bracket - 1 >= searchFrom && prose[bracket - 1] == '!' ? bracket - 1 : bracket;
+            // An image's exclamation mark sits on its bracket's line, and never within a reference read ahead, so a
+            // link is placed and skipped by its bracket alone.
             searchFrom = match.End;
 
-            if (matchStart < readTo)
+            if (bracket < readTo)
             {
                 continue;
             }
@@ -276,7 +276,7 @@ internal static class MarkdownLinkParser
 
             if (target is not null)
             {
-                links.Add(new MarkdownLink(target, map.LineOf(matchStart)));
+                links.Add(new MarkdownLink(target, map.LineOf(bracket)));
             }
         }
     }

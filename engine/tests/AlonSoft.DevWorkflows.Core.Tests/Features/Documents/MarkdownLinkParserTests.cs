@@ -17,6 +17,7 @@ public sealed class MarkdownLinkParserTests
     [InlineData("a footnote defines nothing, and a label no definition names is text", "A note[^1] and [undefined].\n\n[^1]: A footnote.", "")]
     [InlineData("a bracket after a label no definition names opens a link", "An [aside][none](guide.md).", "0:guide.md")]
     [InlineData("a reference is read past the label it follows", "[text][ref]\n\n[ref]: r.md\n[text]: never.md", "0:r.md")]
+    [InlineData("an image right after a reference is read, its reference skipped", "[a][r]![b](b.md)\n\n[r]: r.md", "0:r.md|0:b.md")]
     [InlineData("a definition opens no link of its own", "[ref]: r.md\n", "")]
     [InlineData("inline code is text", "An example, `[x](nothing.md)`, and ``[y](`double`.md)``, then [after](a.md).", "0:a.md")]
     [InlineData("a run a backslash escapes opens no code", "An escaped \\` before [escaped](e.md) and a `\ntick", "0:e.md")]
