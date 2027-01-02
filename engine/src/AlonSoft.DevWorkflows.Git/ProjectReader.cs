@@ -8,8 +8,10 @@ namespace AlonSoft.DevWorkflows.Git;
 
 /// <summary>
 /// Reads the project a folder is in from git's own files: the nearest <c>.git</c> above it, a folder in a repository's
-/// main worktree, and a file in a linked worktree, whose <c>gitdir</c> names the repository's <c>commondir</c>. A
-/// project is named by its folder's final path, with every link, junction and short name resolved.
+/// main worktree, and a file in a linked worktree or a submodule, whose <c>gitdir</c> names the repository's git
+/// directory or its <c>commondir</c>. A project is named by its repository's common git directory, or by the folder that
+/// holds it where that's a <c>.git</c> folder, as a main worktree's is, as its final path, with every link, junction and
+/// short name resolved.
 /// </summary>
 internal sealed class ProjectReader : IProjectReader
 {
@@ -41,8 +43,8 @@ internal sealed class ProjectReader : IProjectReader
         }
     }
 
-    // The repository a linked worktree belongs to: its gitdir's commondir's parent, or the worktree itself where the
-    // gitdir has no commondir, as a submodule's doesn't.
+    // The repository a worktree whose .git is a file belongs to: its gitdir's commondir, or the gitdir itself where it has
+    // none, as a submodule's checkout's doesn't, and the folder that holds it where it's a .git folder.
     private static string ReadLinkedRepository(string worktree, string gitFile)
     {
         string line = File.ReadLines(gitFile).FirstOrDefault() ?? "";
@@ -52,14 +54,11 @@ internal sealed class ProjectReader : IProjectReader
             throw new RepositoryReadException($"{gitFile} names no gitdir, so the project it's in can't be read.");
         }
 
-        string gitDirectory = Path.GetFullPath(line[Prefix.Length..].Trim(), worktree);
+        string gitDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(line[Prefix.Length..].Trim(), worktree));
         string commonFile = Path.Combine(gitDirectory, "commondir");
-        if (!File.Exists(commonFile))
-        {
-            return worktree;
-        }
-
-        string common = Path.TrimEndingDirectorySeparator(Path.GetFullPath(File.ReadAllText(commonFile).Trim(), gitDirectory));
+        string common = File.Exists(commonFile)
+            ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(File.ReadAllText(commonFile).Trim(), gitDirectory))
+            : gitDirectory;
         return Path.GetFileName(common) == ".git" ? Path.GetDirectoryName(common)! : common;
     }
 

@@ -39,15 +39,23 @@ public sealed class ProjectReaderTests : IDisposable
         Assert.Equal(Normalize(repository), new ProjectReader().ReadProject(inside));
     }
 
+    // A submodule's repository is its git directory in the superproject's, which its checkout names, and each linked
+    // worktree of it through its commondir.
     [Fact]
-    public void ASubmoduleIsAProjectOfItsOwn()
+    public void ASubmoduleIsAProjectOfItsOwnThatEachOfItsWorktreesIsOf()
     {
         string repository = MakeRepository("example");
         string gitDirectory = Directory.CreateDirectory(Path.Combine(repository, ".git", "modules", "library")).FullName;
         string submodule = Directory.CreateDirectory(Path.Combine(repository, "library")).FullName;
         File.WriteAllText(Path.Combine(submodule, ".git"), "gitdir: ../.git/modules/library\n");
+        string linkedGitDirectory = Directory.CreateDirectory(Path.Combine(gitDirectory, "worktrees", "slot")).FullName;
+        File.WriteAllText(Path.Combine(linkedGitDirectory, "commondir"), "../..\n");
+        string worktree = Directory.CreateDirectory(folder.Combine("slot")).FullName;
+        File.WriteAllText(Path.Combine(worktree, ".git"), $"gitdir: {linkedGitDirectory}\n");
 
-        Assert.Equal(Normalize(submodule), new ProjectReader().ReadProject(submodule));
+        Assert.Equal(Normalize(gitDirectory), new ProjectReader().ReadProject(submodule));
+        Assert.Equal(Normalize(gitDirectory), new ProjectReader().ReadProject(worktree));
+        Assert.NotEqual(new ProjectReader().ReadProject(repository), new ProjectReader().ReadProject(submodule));
     }
 
     [Fact]
