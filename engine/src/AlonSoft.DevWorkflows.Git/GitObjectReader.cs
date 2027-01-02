@@ -172,12 +172,16 @@ internal sealed class GitObjectReader : IAsyncDisposable
         return cause is null ? new RepositoryReadException(message) : new RepositoryReadException(message, cause);
     }
 
-    // Stops git where it still runs, and waits for it to end.
+    // Stops git where it still runs, and waits for it to end. Stopping a process's tree lists every process the system
+    // runs, on Windows, so a git that has ended is only waited for.
     private async Task StopAsync()
     {
         try
         {
-            process.Kill(entireProcessTree: true);
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
         }
         catch (InvalidOperationException)
         {

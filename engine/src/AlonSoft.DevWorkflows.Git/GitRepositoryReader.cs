@@ -11,6 +11,10 @@ namespace AlonSoft.DevWorkflows.Git;
 /// </summary>
 internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool inRepository) : IRepositoryReader
 {
+    // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     private readonly Lazy<GitObjectReader> objects = new(() => new GitObjectReader(rootPath), LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <inheritdoc />
@@ -192,11 +196,9 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     private string? FullPathWithinRoot(string path)
     {
         string full = Path.GetFullPath(Path.Combine(rootPath, path));
-        string relative = Path.GetRelativePath(rootPath, full);
-        bool outside = Path.IsPathRooted(relative)
-            || relative == ".."
-            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-        return outside ? null : full;
+        bool within = full.StartsWith(rootPath, PathComparison)
+            && (full.Length == rootPath.Length || Path.EndsInDirectorySeparator(rootPath) || full[rootPath.Length] == Path.DirectorySeparatorChar);
+        return within ? full : null;
     }
 
     // The files git holds under the root, tracked or untracked and not ignored, that exist.
