@@ -84,6 +84,66 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.Equal(Environment.GetEnvironmentVariable("PATH"), File.ReadAllText(path));
     }
 
+    // A process stops on a stop signal, or on a terminal its group doesn't hold, and no one would continue it.
+    [Fact]
+    public async Task AProcessThatStopsFailsTheRunRatherThanHangIt()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows' processes don't stop.");
+        using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(30));
+
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => new ProcessRunner().RunAsync(new ProcessLaunch("sh", ["-c", "kill -STOP $$"]), bounded.Token));
+
+        Assert.Contains("stopped on signal", failure.Message, StringComparison.Ordinal);
+    }
+
+    // A parent that ignores SIGCHLD leaves the engine ignoring it, so the system reaps the run's process itself.
+    [Fact]
+    public async Task ARunWhoseStatusAnotherReaperTookIsAFailureThatSaysSo()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no SIGCHLD.");
+        string report = folder.Combine("run.txt");
+        using Process probe = Process.Start(TestProbe.Program, ["run", report, "ignoring-children", "sh", "-c", "exit 3"]);
+        await probe.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("failed The run's process", File.ReadAllText(report), StringComparison.Ordinal);
+        Assert.Contains("was reaped by another, which took its exit status", File.ReadAllText(report), StringComparison.Ordinal);
+    }
+
+    // A run in a terminal's foreground job reads the terminal as the job does. script gives the run a terminal whose
+    // foreground the engine holds, and passes what it reads to it.
+    [Fact]
+    public async Task ARunInTheTerminalsForegroundReadsTheTerminal()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "util-linux's script gives the run a terminal of its own on Linux.");
+        Assert.SkipUnless(File.Exists("/usr/bin/script"), "util-linux's script isn't installed.");
+        string report = folder.Combine("run.txt");
+        string read = folder.Combine("read.txt");
+        string command = $"'{TestProbe.Program}' run '{report}' reaping sh -c 'read line; echo \"$line\" > \"$1\"' sh '{read}'";
+        ProcessStartInfo start = new("/usr/bin/script", ["-qec", command, "/dev/null"]) { RedirectStandardInput = true, RedirectStandardOutput = true };
+        using Process terminal = Process.Start(start)!;
+        await terminal.StandardInput.WriteLineAsync("example line");
+        terminal.StandardInput.Close();
+        Task<string> output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        using CancellationTokenSource bounded = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            await terminal.WaitForExitAsync(bounded.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            terminal.Kill(entireProcessTree: true);
+            Assert.Fail($"The run in the terminal still ran after 30 s: {(File.Exists(report) ? File.ReadAllText(report) : "no report")}");
+        }
+
+        Assert.Equal("exit 0", File.ReadAllText(report));
+        Assert.Equal("example line", File.ReadAllText(read).TrimEnd());
+        _ = await output;
+    }
+
     [Fact]
     public async Task ABatchFileRunsWithEachArgumentAsItWas()
     {

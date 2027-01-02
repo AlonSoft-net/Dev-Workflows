@@ -94,6 +94,11 @@ switch (args[0])
         File.WriteAllLines(report, args[2..]);
         return 0;
 
+    // Runs the program given through the engine's process runner, ignoring SIGCHLD first where "ignoring-children"
+    // comes before it, and writes "exit" and its exit code, or "failed" and the runner's failure.
+    case "run":
+        return await AlonSoft.DevWorkflows.Tests.Probe.Runner.RunAsync(report, args[2] == "ignoring-children", args[3], args[4..]);
+
     default:
         Console.Error.WriteLine($"The probe has no mode {args[0]}.");
         return 2;

@@ -15,9 +15,17 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 /// time of every process of the tree its parent waited for, and the largest resident set of any one of them.
 /// </summary>
 /// <remarks>
-/// The engine forwards an interrupt or a termination it receives to the group, which the terminal no longer reaches. A
-/// process of the group that reads the terminal is stopped, since its group isn't the terminal's. A process that leaves
-/// the group, as a daemon does, outlives the run, and so does the group where the engine is killed before it ends it.
+/// <para>
+/// Where the engine's standard input is the terminal whose foreground it holds, the group takes the foreground for the
+/// run, and the engine takes it back after, as a shell does. The engine forwards an interrupt or a termination it
+/// receives to the group.
+/// </para>
+/// <para>
+/// A run's process that stops, on a stop signal or on the terminal of a group it isn't in, fails the run, and its group
+/// is ended. Only a process's parent sees it stop, so a stop of a process the run's process started goes unseen. A
+/// process that leaves the group, as a daemon does, outlives the run, and so does the group where the engine is killed
+/// before it ends it.
+/// </para>
 /// </remarks>
 [UnsupportedOSPlatform("windows")]
 internal static class ProcessGroupRunner
@@ -25,34 +33,134 @@ internal static class ProcessGroupRunner
     public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
     {
         string program = ProgramResolver.Resolve(launch.FileName);
-        int processId = Spawn(program, launch);
+        bool holdsTerminal = HoldsTerminal();
+        ProcessGroup group = new(Spawn(program, launch), launch);
         long started = Stopwatch.GetTimestamp();
+        if (holdsTerminal)
+        {
+            group.TakeTerminal();
+        }
 
-        using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Forward(context, processId, LibC.SignalInterrupt));
-        using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Forward(context, processId, LibC.SignalTerminate));
-        Task<(int Status, LibC.ResourceUsage Usage)> waiting = Task.Factory.StartNew(
-            () => WaitFor(processId, launch), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-
-        (int status, LibC.ResourceUsage usage) result;
+        Ending ending;
         try
         {
-            result = await waiting.WaitAsync(cancellation).ConfigureAwait(false);
+            ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception failure) when (holdsTerminal)
         {
-            EndGroup(processId);
-            _ = await waiting.ConfigureAwait(false);
+            string? unreturned = ReturnTerminal();
+            if (unreturned is not null)
+            {
+                throw new InvalidOperationException($"{failure.Message} The engine couldn't take the terminal back either: {unreturned}", failure);
+            }
+
             throw;
         }
-        finally
+
+        if (holdsTerminal && ReturnTerminal() is { } error)
         {
-            EndGroup(processId);
+            throw new InvalidOperationException($"The engine couldn't take the terminal back from the run of {launch.FileName}: {error}");
+        }
+
+        if (ending.StopSignal is { } signal)
+        {
+            throw new InvalidOperationException(
+                $"The run's process, {group.ProcessId}, stopped on signal {signal}{StopCause(signal)}, so the engine ended its process group rather "
+                + $"than wait, running {launch.FileName}.");
         }
 
         TimeSpan wallTime = Stopwatch.GetElapsedTime(started);
-        long peakMemory = OperatingSystem.IsMacOS() ? result.usage.MaximumResidentSet : result.usage.MaximumResidentSet * 1024;
-        return new ProcessRunSnapshot(ExitCode(result.status), wallTime, ProcessorTime(result.usage), peakMemory, ProcessTreeAccounting.ChildrenUsage);
+        long peakMemory = OperatingSystem.IsMacOS() ? ending.Usage.MaximumResidentSet : ending.Usage.MaximumResidentSet * 1024;
+        return new ProcessRunSnapshot(ExitCode(ending.Status), wallTime, ProcessorTime(ending.Usage), peakMemory, ProcessTreeAccounting.ChildrenUsage);
     }
+
+    private static async Task<Ending> WaitForAsync(ProcessGroup group, bool terminalTaken, CancellationToken cancellation)
+    {
+        using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Forward(context, group, LibC.SignalInterrupt));
+        using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Forward(context, group, LibC.SignalTerminate));
+        Task<Ending> waiting = Task.Factory.StartNew(
+            () => WaitFor(group, terminalTaken), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            return await waiting.WaitAsync(cancellation).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            group.Signal(LibC.SignalKill);
+            _ = await waiting.ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // Whether the engine's standard input is a terminal whose foreground is the engine's own group, as a shell's job in
+    // the foreground is.
+    private static bool HoldsTerminal() =>
+        LibC.IsTerminal(LibC.StandardInput) == 1 && LibC.ReadTerminalProcessGroup(LibC.StandardInput) == LibC.ReadProcessGroup();
+
+    // Gives the terminal's foreground back to the engine's group, which is in the background while the run's holds it, so
+    // the terminal's stop signal for a background group's change is blocked for the call. The error where it fails.
+    private static unsafe string? ReturnTerminal()
+    {
+        byte* blocked = stackalloc byte[LibC.SignalSetSize];
+        byte* previous = stackalloc byte[LibC.SignalSetSize];
+        _ = LibC.SignalSetEmpty(blocked);
+        _ = LibC.SignalSetAdd(blocked, LibC.SignalTerminalOutput);
+        int masked = LibC.SetThreadSignalMask(LibC.SignalBlock, blocked, previous);
+        if (masked != 0)
+        {
+            return new Win32Exception(masked).Message;
+        }
+
+        try
+        {
+            return LibC.SetTerminalProcessGroup(LibC.StandardInput, LibC.ReadProcessGroup()) == 0
+                ? null
+                : new Win32Exception(Marshal.GetLastPInvokeError()).Message;
+        }
+        finally
+        {
+            _ = LibC.SetThreadSignalMask(LibC.SignalSetMask, previous, null);
+        }
+    }
+
+    // Waits for the run's process to end, leaving it unreaped until its group is ended, so the group's ID, its own, is
+    // still no other's. A stop of the process is consumed, and ends the group, except the one stop on the terminal that
+    // its group can meet before it takes the foreground, after which it's continued.
+    private static unsafe Ending WaitFor(ProcessGroup group, bool terminalTaken)
+    {
+        byte* information = stackalloc byte[LibC.SignalInformationSize];
+        bool continued = false;
+        int? stopSignal = null;
+        while (true)
+        {
+            new Span<byte>(information, LibC.SignalInformationSize).Clear();
+            group.WaitFor(information, LibC.WaitExited | LibC.WaitStopped | LibC.WaitNoWait);
+            if (*(int*)(information + LibC.SignalCodeOffset) != LibC.ChildStopped)
+            {
+                (int status, LibC.ResourceUsage usage) = group.EndAndReap();
+                return new Ending(status, usage, stopSignal);
+            }
+
+            int signal = *(int*)(information + LibC.SignalStatusOffset);
+            group.WaitFor(information, LibC.WaitStopped | LibC.WaitNoHang);
+            if (terminalTaken && !continued && signal is LibC.SignalTerminalInput or LibC.SignalTerminalOutput)
+            {
+                continued = true;
+                group.Signal(LibC.SignalContinue);
+                continue;
+            }
+
+            stopSignal ??= signal;
+            group.Signal(LibC.SignalKill);
+        }
+    }
+
+    private static string StopCause(int signal) => signal switch
+    {
+        LibC.SignalTerminalInput => " (it read the terminal, whose foreground isn't its group's)",
+        LibC.SignalTerminalOutput => " (it changed or wrote to the terminal, whose foreground isn't its group's)",
+        _ => "",
+    };
 
     // Starts the program in a new process group whose ID is its own, with the engine's environment and the launch's
     // variables set in it, and the engine's standard handles.
@@ -119,31 +227,11 @@ internal static class ProcessGroupRunner
         return variables.Select(variable => $"{variable.Key}={variable.Value}");
     }
 
-    private static (int Status, LibC.ResourceUsage Usage) WaitFor(int processId, ProcessLaunch launch)
-    {
-        while (true)
-        {
-            if (LibC.Wait4(processId, out int status, 0, out LibC.ResourceUsage usage) == processId)
-            {
-                return (status, usage);
-            }
-
-            int error = Marshal.GetLastPInvokeError();
-            if (error != LibC.Interrupted)
-            {
-                throw new InvalidOperationException($"The run's process, {processId}, couldn't be waited for, running {launch.FileName}: {new Win32Exception(error).Message}");
-            }
-        }
-    }
-
-    private static void Forward(PosixSignalContext context, int processGroup, int signal)
+    private static void Forward(PosixSignalContext context, ProcessGroup group, int signal)
     {
         context.Cancel = true;
-        _ = LibC.KillProcessGroup(processGroup, signal);
+        group.Signal(signal);
     }
-
-    // Ends every process still in the group. A group with none left is already ended.
-    private static void EndGroup(int processGroup) => _ = LibC.KillProcessGroup(processGroup, LibC.SignalKill);
 
     // The exit code, or 128 and the signal for a process a signal ended, as a shell gives it.
     private static int ExitCode(int status) => (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f);
@@ -160,4 +248,90 @@ internal static class ProcessGroupRunner
     private static TimeSpan ProcessorTime(LibC.ResourceUsage usage) =>
         TimeSpan.FromSeconds(usage.UserSeconds + usage.SystemSeconds)
         + TimeSpan.FromMicroseconds((int)usage.UserMicroseconds + (int)usage.SystemMicroseconds);
+
+    private readonly record struct Ending(int Status, LibC.ResourceUsage Usage, int? StopSignal);
+
+    // The run's process group, named by its leader's ID, which is signalled only while the leader is unreaped, since
+    // once it's reaped the ID may be another group's.
+    private sealed class ProcessGroup(int processId, ProcessLaunch launch)
+    {
+        private readonly Lock gate = new();
+        private bool reaped;
+
+        public int ProcessId => processId;
+
+        public void Signal(int signal)
+        {
+            lock (gate)
+            {
+                if (!reaped)
+                {
+                    _ = LibC.KillProcessGroup(processId, signal);
+                }
+            }
+        }
+
+        // Gives the group the terminal's foreground, or ends it where the terminal refuses.
+        public void TakeTerminal()
+        {
+            if (LibC.SetTerminalProcessGroup(LibC.StandardInput, processId) != 0)
+            {
+                string error = new Win32Exception(Marshal.GetLastPInvokeError()).Message;
+                _ = EndAndReap();
+                throw new InvalidOperationException($"The run's process group couldn't take the terminal, running {launch.FileName}: {error}");
+            }
+        }
+
+        public unsafe void WaitFor(byte* information, int options)
+        {
+            while (LibC.WaitId(LibC.WaitForProcess, processId, information, options) != 0)
+            {
+                int error = Marshal.GetLastPInvokeError();
+                if (error != LibC.Interrupted)
+                {
+                    throw Unwaitable(error);
+                }
+            }
+        }
+
+        // Ends every process still in the group, then reaps its leader, for its exit status and its tree's usage.
+        public (int Status, LibC.ResourceUsage Usage) EndAndReap()
+        {
+            lock (gate)
+            {
+                _ = LibC.KillProcessGroup(processId, LibC.SignalKill);
+                while (true)
+                {
+                    if (LibC.Wait4(processId, out int status, 0, out LibC.ResourceUsage usage) == processId)
+                    {
+                        reaped = true;
+                        return (status, usage);
+                    }
+
+                    int error = Marshal.GetLastPInvokeError();
+                    if (error != LibC.Interrupted)
+                    {
+                        throw Unwaitable(error);
+                    }
+                }
+            }
+        }
+
+        // A process that can't be waited for may be reaped already, and its ID another's, so its group is signalled no
+        // more.
+        private InvalidOperationException Unwaitable(int error)
+        {
+            lock (gate)
+            {
+                reaped = true;
+            }
+
+            return error == LibC.NoChild
+                ? new InvalidOperationException(
+                    $"The run's process, {processId}, was reaped by another, which took its exit status, running {launch.FileName}: "
+                    + "the engine ignores SIGCHLD, as a parent that ignores it leaves it, or shares its children with another reaper.")
+                : new InvalidOperationException(
+                    $"The run's process, {processId}, couldn't be waited for, running {launch.FileName}: {new Win32Exception(error).Message}");
+        }
+    }
 }
