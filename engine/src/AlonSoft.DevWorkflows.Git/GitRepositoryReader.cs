@@ -7,21 +7,23 @@ namespace AlonSoft.DevWorkflows.Git;
 
 /// <summary>
 /// Reads a repository's files from its working tree, or from its root's folder where no working tree holds it, and its
-/// history through one <c>git cat-file --batch-command</c> process, started at the first read of the history.
+/// history through one <c>git cat-file --batch-command</c> process. The source that opens it starts the listing of the
+/// working tree's files and that process as it opens the repository, side by side with its own reads.
 /// </summary>
-internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool inRepository) : IRepositoryReader
+/// <param name="rootPath">The root's full path.</param>
+/// <param name="listing">Where a working tree holds the root, and its repository doesn't ignore it, git's listing of its files.</param>
+/// <param name="objects">Where a repository holds the root, the reader of its history, as it starts.</param>
+internal sealed class GitRepositoryReader(string rootPath, Task<GitRun>? listing, Task<GitObjectReader>? objects) : IRepositoryReader
 {
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    private readonly Lazy<GitObjectReader> objects = new(() => new GitObjectReader(rootPath), LazyThreadSafetyMode.ExecutionAndPublication);
-
     /// <inheritdoc />
     public string RootPath => rootPath;
 
     /// <inheritdoc />
-    public bool HoldsHistory => inRepository;
+    public bool HoldsHistory => objects is not null;
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListFilesAsync(string extension, IReadOnlySet<string> skippedFolders, CancellationToken cancellationToken)
@@ -29,9 +31,9 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
         ArgumentNullException.ThrowIfNull(extension);
         ArgumentNullException.ThrowIfNull(skippedFolders);
 
-        if (inWorkTree)
+        if (listing is not null)
         {
-            return await ListTrackedAsync(extension, cancellationToken).ConfigureAwait(false);
+            return await ListTrackedAsync(listing, extension, cancellationToken).ConfigureAwait(false);
         }
 
         try
@@ -81,7 +83,7 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     /// <inheritdoc />
     public async ValueTask<string?> ReadOriginUrlAsync(CancellationToken cancellationToken)
     {
-        if (!inRepository)
+        if (objects is null)
         {
             return null;
         }
@@ -138,14 +140,16 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     {
         ArgumentNullException.ThrowIfNull(reference);
 
-        if (!inRepository || !GitObjectReader.CanName(reference))
+        if (objects is null || !GitObjectReader.CanName(reference))
         {
             return null;
         }
 
+        GitObjectReader history = await objects.ConfigureAwait(false);
+
         foreach (string revision in (string[])[$"refs/remotes/origin/{reference}^{{commit}}", $"{reference}^{{commit}}"])
         {
-            GitObjectInfo info = await objects.Value.ReadInfoAsync(revision, cancellationToken).ConfigureAwait(false);
+            GitObjectInfo info = await history.ReadInfoAsync(revision, cancellationToken).ConfigureAwait(false);
 
             if (info.Found)
             {
@@ -163,12 +167,13 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
         ArgumentNullException.ThrowIfNull(path);
         string name = $"{commit}:{path}";
 
-        if (!inRepository || !GitObjectReader.CanName(name))
+        if (objects is null || !GitObjectReader.CanName(name))
         {
             return new RepositoryObject(RepositoryEntryKind.None, null);
         }
 
-        GitObjectInfo info = await objects.Value.ReadInfoAsync(name, cancellationToken).ConfigureAwait(false);
+        GitObjectReader history = await objects.ConfigureAwait(false);
+        GitObjectInfo info = await history.ReadInfoAsync(name, cancellationToken).ConfigureAwait(false);
         RepositoryEntryKind kind = !info.Found ? RepositoryEntryKind.None : info.Type switch
         {
             "blob" => RepositoryEntryKind.File,
@@ -177,7 +182,7 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
         };
 
         RepositoryContent? content = readContent && kind == RepositoryEntryKind.File
-            ? await objects.Value.ReadContentAsync(info.ObjectId, cancellationToken).ConfigureAwait(false)
+            ? await history.ReadContentAsync(info.ObjectId, cancellationToken).ConfigureAwait(false)
             : null;
         return new RepositoryObject(kind, content);
     }
@@ -185,10 +190,7 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (objects.IsValueCreated)
-        {
-            await objects.Value.DisposeAsync().ConfigureAwait(false);
-        }
+        await GitRepositorySource.EndAsync(listing, objects).ConfigureAwait(false);
     }
 
     // The full path of a path relative to the root, or null where it resolves outside the root's folder, as a drive or a
@@ -202,9 +204,9 @@ internal sealed class GitRepositoryReader(string rootPath, bool inWorkTree, bool
     }
 
     // The files git holds under the root, tracked or untracked and not ignored, that exist.
-    private async Task<IReadOnlyList<string>> ListTrackedAsync(string extension, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<string>> ListTrackedAsync(Task<GitRun> listing, string extension, CancellationToken cancellationToken)
     {
-        GitRun listed = await GitProcess.RunAsync(rootPath, cancellationToken, "ls-files", "-z", "--cached", "--others", "--exclude-standard").ConfigureAwait(false);
+        GitRun listed = await listing.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         if (listed.ExitCode != 0)
         {
