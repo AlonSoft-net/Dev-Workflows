@@ -25,6 +25,103 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The documents check's looks at links are traced on Linux
+
+*January 2, 2027 · Decided by the session, on the independent review's findings · Accepted · In force*
+
+- **Decision:** on Linux, a test of the built program records each call the documents check makes to the file system,
+  through strace, and fails on each look that follows a link out of the root or names a place one leads to. It fails
+  too where it can't read a line of the record, or where the record lacks any of the check's own reads of the places it
+  lists and reads. CI's Linux engine job installs strace from Ubuntu's archive where the runner lacks it, and outside
+  CI the test skips where strace isn't installed.
+- **Why:** the check lists a folder and reads a link with the same results whether or not it follows the link, so only
+  the calls it makes show that it reads nothing outside its repository. A listing planted to follow each link passed
+  every other test. strace reads the calls of the program as it's built, in whatever language.
+- **Alternatives:**
+  - a test through the reader's place reader alone, which a listing that follows links beneath it passes;
+  - a library loaded into the program to record its calls, which needs a C compiler in the gate and misses a program
+    that calls the kernel directly, as Go's runtime does;
+  - no test of the calls, with the review alone holding the guarantee.
+- **Applies to:** [The documents check](proposals/workflow-engine-design.md#the-documents-check)
+
+## The documents check reads Markdown as GitHub renders it
+
+*January 2, 2027 · Decided by the session, on the independent review's findings · Accepted · In force*
+
+- **Decision:** `documents.check` reads a document's block structure as commonmark.js 0.31.2, CommonMark's reference
+  implementation, and cmark-gfm, GitHub's renderer, read it, as [The documents
+  check](proposals/workflow-engine-design.md#the-documents-check) sets out. Where the specification's text differs from
+  both, the check follows them: a line that opens with a complete `pre`, `script`, `style` or `textarea` tag, such as
+  `</pre>`, starts an HTML block, as cmark-gfm's `_scan_html_block_start_7` reads it, where the specification leaves
+  those names out.
+- **Why:** a document's links are read on GitHub, so the check reads each document as GitHub renders it. Markdig, which
+  `1.x`'s check uses, reads a line of whitespace alone and an empty list item otherwise than both implementations do,
+  which the review's cases showed.
+- **Alternatives:**
+  - Markdig's reading, kept for the same results as `1.x`;
+  - the specification's text where GitHub renders otherwise.
+- **Applies to:** [The documents check](proposals/workflow-engine-design.md#the-documents-check)
+
+## Every engine command exits by one rule, and the documents check reads nothing outside its repository
+
+*January 2, 2027 · Decided by the session, on the independent review's findings · Accepted · In force*
+
+- **Decision:**
+  - every command exits with 0 where it did what it was asked, 1 where a check found problems, 2 where it refused, a
+    command line it can't read among them, 125 where the engine failed, and 130 where the run was interrupted or
+    cancelled, as [The front ends](proposals/workflow-engine-design.md#the-front-ends) sets out. 130 is for the run's
+    own cancel alone: an interrupt or a termination the program receives, or its caller's cancel. With `--json`,
+    standard output holds the contract or nothing;
+  - the documents check reads nothing outside its repository. A path that climbs out of the root is a missing path, and
+    so is one whose real place is outside the root's, each link along it followed as Linux and macOS follow it, on every
+    platform, and one the check may not look at. In a tree that holds still while it's read, a missing path is never
+    read, and listing a folder or following a link, the check looks at no place but those within the root and the root's
+    own ancestors;
+  - a ref is checked by git's rules for a ref's name, or as an object ID, before git reads it, so revision syntax is a
+    missing ref.
+- **Why:**
+  - a caller tells a check's findings from a command it couldn't run only where their codes differ, and a command line
+    the check couldn't read exited 1, as its findings do;
+  - a link is a path its document's author chooses, and links through a symbolic link or a junction read files outside
+    the repository, which the review reproduced on Linux and on Windows. A link `t` to `s/..`, where `s` links to the
+    root, reached the root's parent.
+- **Alternatives:**
+  - System.CommandLine's exit code 1 for a command line it can't read;
+  - 130 for any cancellation, which reports an internal timeout as an interrupt;
+  - a path's real place from each link's final target, with a later `..` taken as text, which the review showed reaching
+    the root's parent;
+  - comparing a path's text with the root's, which a link passes;
+  - following a link as Windows does, with a `..` in its target taken as text against the path reached so far, which
+    gives the check another answer on Windows than on Linux and macOS.
+- **Applies to:** [The front ends](proposals/workflow-engine-design.md#the-front-ends) and [The documents
+  check](proposals/workflow-engine-design.md#the-documents-check)
+
+## The documents check starts git's reads side by side, and keeps its buffers for one run
+
+*January 2, 2027 · Decided by the session, on the independent review's findings · Accepted · In force*
+
+- **Decision:** as [Processing and performance](proposals/workflow-engine-design.md#processing-and-performance) sets
+  out:
+  - opening a repository starts git's three listing processes side by side, and the history's reader starts once the
+    check finds the first link that reads the history;
+  - a git process that has ended is waited for alone, with no list of the machine's processes;
+  - a run's buffers are pooled for that run, and released with it.
+- **Why:** paired runs measured each:
+  - the listing processes side by side took the check on the gate's inputs from 447 to 382 ms, faster in 30 pairs of 30,
+    for about 70 ms more processor time, and a session waits on the check;
+  - the history's reader started only where a link needs it took a check with no history links from 9 processes to 7,
+    and its processor time down by 31 ms, with no change on the gate's inputs;
+  - stopping git's process tree listed every process on Windows, about 1.8 MB of a check's allocation;
+  - a pool for the process's life kept up to 32 buffers of each size, of up to 64 MB each, and never released them, in a
+    process that can run many checks, as the MCP server does. It saved nothing measurable in the command line's one run.
+- **Alternatives:**
+  - git's reads one after another, which spends less processor time and more of the session's wait;
+  - the history's reader started with every open;
+  - the process's shared pool;
+  - no pools, each file read into a buffer of its size and each parse given one scratch buffer, which measured the same
+    allocation, 10,564 KB against 10,590 for a first run, since a run's pools reuse their buffers.
+- **Applies to:** [Processing and performance](proposals/workflow-engine-design.md#processing-and-performance)
+
 ## The engine's language-specific work waits for the language decision, and its first MVPs go on
 
 *January 2, 2027 · Decided by the session, under the maintainer's direction · Accepted · In force*
@@ -6602,6 +6699,9 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Documentation and records
 
+- [The documents check's looks at links are traced on Linux](#the-documents-checks-looks-at-links-are-traced-on-linux)
+- [The documents check reads Markdown as GitHub renders it](#the-documents-check-reads-markdown-as-github-renders-it)
+- [The documents check starts git's reads side by side, and keeps its buffers for one run](#the-documents-check-starts-gits-reads-side-by-side-and-keeps-its-buffers-for-one-run)
 - [The roadmap shows the open work by its state, and released work leaves it for the changelog, from `1.0.0-rc.7`](#the-roadmap-shows-the-open-work-by-its-state-and-released-work-leaves-it-for-the-changelog-from-100-rc7)
 - [The roadmap's conversion reads each old row by the section its state gives, and leaves the rest to the session](#the-roadmaps-conversion-reads-each-old-row-by-the-section-its-state-gives-and-leaves-the-rest-to-the-session)
 - [Every proposal sits in `docs/proposals/`, and the records trace it, from `1.0.0-rc.7`](#every-proposal-sits-in-docsproposals-and-the-records-trace-it-from-100-rc7)
@@ -6899,6 +6999,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [Every engine command exits by one rule, and the documents check reads nothing outside its repository](#every-engine-command-exits-by-one-rule-and-the-documents-check-reads-nothing-outside-its-repository)
 - [The engine's language-specific work waits for the language decision, and its first MVPs go on](#the-engines-language-specific-work-waits-for-the-language-decision-and-its-first-mvps-go-on)
 - [MontaFlow's implementation language is compared with Go and Rust, with Lua embedded, before any migration](#montaflows-implementation-language-is-compared-with-go-and-rust-with-lua-embedded-before-any-migration)
 - [The dependency design, the configuration design and the MontaFlow identity are approved, with amendments](#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)

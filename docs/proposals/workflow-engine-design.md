@@ -691,6 +691,29 @@ records cover a record's file apart from its number, and a rendered document thr
   document links to the rule rather than restating it.
 - **A link name that names no file or section fails the render,** naming the record or fragment that gives it.
 
+### The documents check
+
+`documents.check` checks that every Markdown document's links and anchors resolve, as GitHub shows them.
+
+- **A document is read as GitHub renders it:** its block structure as commonmark.js 0.31.2, CommonMark's reference
+  implementation, and cmark-gfm, GitHub's renderer, read it, and where the specification's text differs from both, as
+  they read it. A link in a code block or in inline code is text.
+- **A relative link names a file or a folder that exists,** and an anchor in it a heading or an id its document holds,
+  as GitHub gives them. A line link into a file GitHub shows as its source names lines the file holds.
+- **A link into the repository at the release or at a branch the input names** is checked as a relative link is, since
+  the documents reach that branch with the commit checked. One at any other ref is checked in the repository's history:
+  the history holds the ref, the ref the path, and the path's document the anchor or the lines.
+- **A pinned document, one a project installs rather than reads in the repository,** links into the repository at the
+  release alone, and relatively only to an anchor of its own or within the pinned folder that holds it.
+- **Any other address is left alone.**
+- **The check reads nothing outside its repository.** A path that climbs out of the root, or whose real place is outside
+  the root's, each link along it followed as Linux and macOS follow it, on every platform, is a missing path. In a tree
+  that holds still while it's read, a missing path is never read, and listing a folder or following a link, the check
+  looks at no place but those within the root and the root's own ancestors. A ref is checked by git's rules for a ref's
+  name, or as an object ID, before git reads it.
+- **A repository the check can't read is a refusal,** naming what couldn't be read, and git that doesn't start is a
+  refusal of its own.
+
 ## Progress and milestones
 
 Live progress shows what's happening now, and milestones show what the project has established. The work stays
@@ -1079,10 +1102,13 @@ No other project takes this dependency policy without a design of its own and it
 - **Text stays UTF-8 bytes from the file to the result.** Parsers work on spans, search with `SearchValues`, and
   make a string only for what outlives the parse, such as an anchor or a name.
 - **No regular expression runs in a parser's hot path.** One that's needed elsewhere is source-generated.
-- **Buffers are pooled,** and a parse allocates in proportion to what it keeps, never to what it reads.
+- **Buffers are pooled for the run that uses them,** and released with it. The buffers the size of its documents,
+  which its reads and its parse of their prose rent, come from pools of the run's own, and a parse allocates in
+  proportion to what it keeps, never to what it reads.
 - **JSON goes through `System.Text.Json` with source generation,** `Utf8JsonReader` for large input, and no reflection.
 - **Git runs as a process,** with machine-readable output, `-z` and porcelain v2, parsed as bytes. A command that
-  reads many objects keeps one `git cat-file --batch` process for them.
+  reads many objects keeps one `git cat-file --batch` process for them. Independent reads start side by side, and a
+  process a run may not need starts once it's first needed.
 - **Independent work runs in parallel,** such as reading the documents, bounded by the processors, with cancellation
   throughout, and every wait on a signal, never on the clock.
 - **A cache states what it holds and when that's valid:** in the MCP server, a parsed document is kept while its git
@@ -1118,6 +1144,11 @@ holds a business or workflow rule of its own: each maps its input to an operatio
 
 - **The command line** uses `System.CommandLine`. Every command gives `--json`, its contract, beside text for a
   person.
+- **Every command exits by one rule:** 0 where it did what it was asked, 1 where a check found problems, 2 where it
+  refused, a command line it can't read among them, 125 where the engine failed, and 130 where the run was
+  interrupted or cancelled. A command with outcomes of its own gives them codes outside these. With `--json`,
+  standard output holds the contract or nothing. A failure the engine names gives its message, and an exception no
+  operation expected gives its stack trace.
 - **The MCP server, `montaflow mcp`,** comes once the record commands exist. It runs over standard input and
   output, started by Claude Code with each session from the project's `.mcp.json`, which the engine renders. It stays
   running for the session, so its calls pay no start. It runs without the .NET Generic Host, which adds 8 to 13 ms to

@@ -109,15 +109,33 @@ the cycle the tooling has by then, and each changes the records its change makes
 - **MVP** — The problem: the documents check starts PowerShell and takes seconds on every landing. The smallest useful
   scenario: a session runs the link and anchor check on its change and has the answer in under a second. Its effect is
   measured against `Test-DocumentLink` in paired runs.
-- **Change** — The design's stage 2. Its MVP, the first operational one, is `documents.check`, the link and anchor
-  check, defined as an operation with its identifier, its contracts and its declared inputs, and run directly as
-  `montaflow documents check`, with `--json` its contract. MontaFlow's gate runs it in place of
-  `Test-DocumentLink`, deleted with its tests once it's shown correct. The diagram checks follow, then the documents
-  standard's rules one at a time, each replacing its part of `Test-DocumentStandard`.
+- **Change** — The design's stage 2, in these increments:
+  1. The MVP, the first operational one: `documents.check`, the link and anchor check, defined as an operation with
+     its identifier, its contracts and its declared inputs, and run directly as `montaflow documents check`, with
+     `--json` its contract, as [The documents check](workflow-engine-design.md#the-documents-check) sets out.
+  2. The rest of `Test-DocumentLink`'s cases: links into other repositories through their checkouts, and the rules for
+     a project that follows a release.
+  3. What the check still reads otherwise than GitHub: a link rooted at `/`, which GitHub reads from the repository's
+     root, a percent-encoded ref, and CommonMark's inline links, headings and case.
+  4. MontaFlow's gate runs the check in place of `Test-DocumentLink`, which is deleted with its tests.
+  5. The check's allocation, by call site, within [the goals'](workflow-engine-design.md#goals) budget.
+  6. The diagram checks, then the documents standard's rules one at a time, each replacing its part of
+     `Test-DocumentStandard`.
 - **Verification** — The engine's tests keep the scenarios of the `1.x` cases it replaces. On every project's
   documents, read through git at each project's `dev`, each difference from the `1.x` results is a defect or a change
   the design states. Paired runs measure it against the PowerShell's: cold, repeated and incremental runs, peak
   memory, processor time, the wait for resources and the elapsed time. The benchmarks record them against the budget.
+- **Landed** — Increment 1: `dev-workflows documents check` checks every Markdown document's links and anchors, with
+  `--json` its contract, and exits by [the engine's one rule](workflow-engine-design.md#the-front-ends). On MontaFlow's
+  own documents, 59 documents and 2,586 links, it gives the same documents, links and problems as `Test-DocumentLink` on
+  Linux, macOS on Arm and on x64, and Windows. As a Native AOT binary on each platform's runner, with 3 processors on
+  macOS on Arm and 4 on the others, in CI run 53291404188, a warm check took 35.4 ms on Linux, 48.6 ms on macOS on Arm,
+  97.3 ms on macOS on x64 and 78.4 ms on Windows, against 3.2 s, 6.6 s, 10.8 s and 5.5 s for `Test-DocumentLink`, at a
+  peak of 13 to 20 MiB against 170 to 305 MiB. The benchmark's whole check, git's reads included, took 25.8 to 79.3 ms
+  of its 279 ms budget. It allocated 4.4 to 4.7 times its input, and 4.7 to 5.0 times in a process's first run, on those
+  runners, and 5.2 times, and 5.45 times in a process's first run, on a machine with 16 processors, where
+  [the goals](workflow-engine-design.md#goals) allow four. So the allocation budget doesn't hold yet, and increment 5
+  takes it.
 
 ### 3. The configuration and the first workflow
 
@@ -293,8 +311,8 @@ This step goes on beside the others.
 - **The implementation language is compared** with Go and Rust, with Lua, as
   [the decision](../decisions.md#montaflows-implementation-language-is-compared-with-go-and-rust-with-lua-embedded-before-any-migration) sets out.
   [What waits for it](../decisions.md#the-engines-language-specific-work-waits-for-the-language-decision-and-its-first-mvps-go-on):
-  step 1's increments 4 to 7, step 3, MontaFlow's name in the engine's code, and the increments after steps 2's and
-  4's MVPs.
+  step 1's increments 4 to 7, step 3, MontaFlow's name in the engine's code, step 2's increments after the gate runs
+  the check, and step 4's after its MVP.
 - **A Native AOT publish restores for one platform,** which the engine's lock files don't record, so a locked restore
   refuses it. The release's binaries wait for increment 4, which gives each platform its lock file.
 - **The release's package step attaches nothing to an alpha,** and the `1.0.0` release command holds an alpha to no
@@ -306,6 +324,8 @@ This step goes on beside the others.
 - **The trust model's revised proposal** is step 9's, and the install's integrity is built and demonstrated before
   increment 7 distributes any executable artifact for consumption.
 - **No release or public distribution is authorized** by the approvals so far.
+- **How the documents check's allocation budget is read** waits for the maintainer: whether it judges a process's first
+  run, whether git's reads count, and whether the history's documents count as input. The benchmark gives each.
 - **A project on a `1.x` release** runs `1.x`'s `Invoke-HeavyRun`, which sees the engine's runs only through the
   machine's load, and holds no reservation. Admission's guarantees hold in full once every project on the machine has
   migrated.
