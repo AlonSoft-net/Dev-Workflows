@@ -25,6 +25,136 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The engine is built around configurable workflows, and each project configures what it needs
+
+*January 2, 2027 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+
+- **Decision:** [the workflow engine design](proposals/workflow-engine-design.md) is restructured around configurable
+  workflows, the engine's central execution infrastructure. [The configuration and workflows
+  design](proposals/configuration-and-workflows-design.md) sets out their model. The decision extends
+  [the revision of the same day](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments) and
+  [the `2.0.0` direction](#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned),
+  whose requirements hold where it doesn't supersede them.
+  - **One architecture:** configuration, resolution, policy enforcement, execution planning, resource admission,
+    execution and results form one pipeline.
+    - The documents check, the affected set, integration, landing, release, publishing and deployment are operations
+      and workflows built on it, with no execution mechanism of their own.
+    - The engine is standalone, host-independent, agent-independent, configurable, extensible, deterministic,
+      efficient and maintainable, and suits projects of every size.
+  - **Configuration:** a constrained subset of YAML 1.2, read into a strongly typed model independent of its format.
+    - One entry point, `dev-workflows.yaml` at the repository's root, references any further files explicitly. Each
+      fact has one source, and the resolved configuration can be inspected whole.
+    - A project writes YAML. Records, contracts, results and the engine's generated manifests are JSON, documents are
+      Markdown, diagrams are Mermaid, and the machine's state is SQLite. A format an external tool or standard
+      establishes stays as it is.
+    - No secret is stored in committed configuration, and no diagnostic, plan, document or log discloses a resolved
+      one.
+    - The engine reads its current schema alone, and explicit migration tooling converts an earlier one.
+  - **Workflows:** a workflow is a declarative definition of steps that use operations, with their dependencies,
+    conditions, hooks, policies and resource requirements.
+    - The order comes from the dependencies, never from the document's order.
+    - The built-in workflows work with no configuration. A project adopts, extends, overrides, adds, removes, disables
+      or replaces steps, or defines workflows of its own, written as differences from what it inherits.
+    - The engine validates, plans and explains a workflow before it executes it, and renders Mermaid diagrams of
+      definitions, plans and executions. A future visual designer edits the same model.
+    - An extension declares its identity, contracts, configuration schema, capabilities, resources, permissions and
+      failure behavior, and the engine checks its contract before executing it. An extension runs as a process where
+      loading an assembly doesn't suit Native AOT.
+  - **Policies and trust:** a candidate never establishes or weakens the authority it's evaluated under.
+    - Each project names an explicit trusted source for its policies: a protected branch, a previously trusted
+      release, or an independently trusted, authenticated source. The engine never falls back to another source, and
+      each execution records the policy revision it used.
+    - A policy change needs authorization under the previously trusted policy.
+    - An approval establishes the approver's identity and authority independently of the candidate, through logical
+      roles that a project maps to identities through its providers. It names the exact subject it approves.
+    - The engine evaluates the policy, and revalidates authorization and integrity before each protected operation.
+      The candidate never controls the enforcement, its credentials or its authorization context.
+  - **Conditions:** applicability, required capabilities, resource availability, authorization and successful
+    verification are kept apart.
+    - Machine load never decides which mandatory verification runs.
+    - A condition is deterministic against its declared inputs. One that waits on an earlier result stays unresolved
+      in the plan until the result exists.
+  - **Declared inputs:** operations declare their inputs by default. One dependency model serves the affected set,
+    planning, result reuse, incremental execution, invalidation and the explanation of each.
+    - Whether an operation is affected and whether its earlier result is still valid are separate questions.
+    - Incomplete information widens the affected set, and an operation with unknown or uncontrolled external inputs
+      never qualifies for reuse.
+    - A result is reused only while its complete relevant inputs stay valid, and losing the record of it runs the
+      verification again.
+  - **Hooks:**
+    - Execution hooks, `before` and `after`, are part of their operation's execution contract, and their failure
+      fails it.
+    - Outcome hooks, `onSuccess`, `onFailure`, `onCancel` and `finally`, respond to the outcome and never change it.
+    - Inherited hooks nest. Whatever verification or a release requires is an execution requirement, never an
+      outcome hook.
+    - Git hooks and agent hooks integrate the engine with their environments, and every hook calls the same engine
+      operations.
+  - **YAML's implementation:** YamlDotNet, VYaml, SharpYaml and OneYaml are investigated before a custom parser is
+    considered.
+    - A library that accepts more than the subset is acceptable where the engine reliably rejects the rest before it
+      interprets the configuration.
+    - A custom parser needs a concrete advantage that justifies its maintenance.
+    - The engine generates an editor-compatible JSON Schema from its model.
+  - **Scope:** the engine owns workflow resolution, planning, local admission, execution and verification, and may
+    delegate execution to configured hosts and runners. It provides no code host, distributed scheduler or general CI
+    service. The complete model is designed now and built as workflows need it, starting with the built-in
+    integration workflow.
+  - **The first operation is `documents.check`:** one implementation, invoked directly and through workflows with the
+    same contracts, policies, admission, diagnostics and results. The workflow MVP then uses it.
+  - **Defaults and projects:** one coherent infrastructure with a complete set of defaults. Customization is a
+    first-class capability that a project needn't justify.
+    - Engine invariants, built-in defaults, project policies, project workflows and project extensions are kept
+      apart.
+    - A project's need is met in the narrowest place that fits: a configurable operation, a reusable operation, a
+      customization, a project extension, or a general engine capability.
+    - No project takes operations, dependencies, policies or configuration it doesn't need.
+  - **Configuration's transition:** each area moves to its new configuration as it's replaced. Its old configuration,
+    and the code that reads it, retire in the same transition, so a JSON file and a YAML file are never two sources of
+    authority. Dev-Workflows' own transition is designed explicitly, so the release tooling that builds the first
+    `2.x` release keeps what it needs until its replacement is ready.
+  - **Names:** an operation's identifier is stable, lowercase and dotted, such as `documents.check`. It names the
+    operation across the engine, the configuration, the command line, the MCP server and the documents.
+  - **Bootstrap and self-hosting:** a new engine is built and released through an independently trusted toolchain
+    established before it.
+    - The `1.x` release infrastructure builds the first `2.x` release, and a trusted pinned engine each later one.
+    - No release has to be understood by its predecessor. A reproducible build from source recovers without an
+      unbroken chain of binaries.
+    - Trust in the bootstrap, in a project's pin, in an artifact against that pin, in a new release's authenticity
+      and in a change of pin are each established on their own.
+    - An alpha's release is its tag with the artifacts it attaches, such as the program's binaries for each platform,
+      and publishes nothing to a package registry.
+  - **Development performance:** performance is a fundamental requirement.
+    - An operation runs directly, and feedback is immediate.
+    - A small defect is reproduced, fixed and verified without the integration or release workflow.
+    - An increment adds no approval, review, roadmap entry, integration cycle or release on its own account.
+    - The whole cycle is measured, its waits included.
+  - **Records:** item 84 keeps the roadmap's Stage and Next step columns where they're useful, updated through the
+    work items' records.
+- **Why:** Dev-Workflows manages projects of different kinds and sizes, from a small library and a programming
+  language to a website and a commercial application, and one fixed process serves them badly. The engine holds the
+  deterministic work, the projects state their requirements, and developers and agents concentrate on development.
+- **Alternatives:**
+  - the engine as a set of commands with one fixed cycle for every project;
+  - affected-set conditions named by hand in each workflow;
+  - hooks whose every failure fails the operation;
+  - a custom YAML parser chosen before the libraries are investigated;
+  - a release policy read from the candidate;
+  - each release required to be understood by its predecessor.
+- **Applies to:** [The workflow engine design](proposals/workflow-engine-design.md),
+  [the configuration and workflows design](proposals/configuration-and-workflows-design.md) and
+  [their implementation plan](proposals/workflow-engine-implementation-plan.md)
+- **Supersedes:** in part:
+  - [Every project follows the same rules, patterns and
+    cycle](#every-project-follows-the-same-rules-patterns-and-cycle): a need one project shows met for every project
+    or none, and a project whose rule departs aligning;
+  - [Dev-Workflows gives every project one default, and a setting needs a concrete
+    reason](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason): a setting only for a
+    genuine difference in requirements, with its justification;
+  - [The engine's assemblies form layers in one direction, and each kind of name has one
+    form](#the-engines-assemblies-form-layers-in-one-direction-and-each-kind-of-name-has-one-form): the form of an
+    operation's name;
+  - [A version can be an alpha or a beta](#a-version-can-be-an-alpha-or-a-beta): an alpha's release as its tag alone.
+
 ## The workflow engine design's revision for `2.0.0` is approved, with amendments
 
 *January 2, 2027 · Decided by the maintainer, on the session's proposal · Accepted · In force*
@@ -219,7 +349,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The engine's assemblies form layers in one direction, and each kind of name has one form
 
-*December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · In force*
+*December 31, 2026 · Decided by the maintainer, on the session's recommendation · Accepted · Superseded in part on January 2, 2027, by [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs): the form of an operation's name*
 
 - **Decision:** the engine is built as [its design's architecture](proposals/workflow-engine-design.md#architecture)
   sets out:
@@ -2494,7 +2624,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ## Dev-Workflows gives every project one default, and a setting needs a concrete reason
 
-*December 23, 2026 · Decided by the maintainer · Accepted · In force*
+*December 23, 2026 · Decided by the maintainer · Accepted · Superseded in part on January 2, 2027, by [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs): a setting only for a genuine difference in requirements, with its justification*
 
 - **Decision:** Dev-Workflows establishes one consistent, sensible default for every project, and applies the
   principle to its future decisions:
@@ -5298,7 +5428,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ## A version can be an alpha or a beta
 
-*December 15, 2026 · Decided by the maintainer · Accepted · In force*
+*December 15, 2026 · Decided by the maintainer · Accepted · Superseded in part on January 2, 2027, by [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs): an alpha's release as its tag alone*
 
 - **Decision:** a version passes through up to five stages, alpha, beta, preview, release candidate and stable, in
   that order, as [Stages](versions.md#stages) sets out, from `1.0.0-preview.27`.
@@ -5803,7 +5933,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ## Every project follows the same rules, patterns and cycle
 
-*December 11, 2026 · Decided by the maintainer · Accepted · In force*
+*December 11, 2026 · Decided by the maintainer · Accepted · Superseded in part on January 2, 2027, by [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs): a need one project shows met for every project or none, and a project whose rule departs aligning*
 
 - **Decision:** a change to Dev-Workflows serves every project alike, and a need one project shows is met for every
   project or not at all. A project whose own rule departs from Dev-Workflows aligns, as
@@ -6543,6 +6673,7 @@ in a runspace of their own · Accepted · Superseded on December 30, 2026, by
 
 ### Repository and licensing
 
+- [The engine is built around configurable workflows, and each project configures what it needs](#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
 - [The workflow engine design's revision for `2.0.0` is approved, with amendments](#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)
 - [Dependency management keeps its locked restores until a replacement shows equal or stronger guarantees](#dependency-management-keeps-its-locked-restores-until-a-replacement-shows-equal-or-stronger-guarantees)
 - [`2.0.0` keeps no compatibility with `1.x`, and is designed as one whole from what Dev-Workflows has learned](#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned)

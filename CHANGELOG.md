@@ -12,6 +12,8 @@
   [workflow engine](docs/proposals/workflow-engine-design.md), and every project migrates to it, keeping its history,
   as [the decision](docs/decisions.md#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned)
   sets out. An alpha promises no migration from the alpha before it.
+- **An alpha's release can attach artifacts,** such as the program's binaries for each platform, and still publishes
+  nothing to a package registry, as [Stages](docs/versions.md#stages) sets out.
 
 ## `1.0.0`
 

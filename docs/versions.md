@@ -52,7 +52,7 @@ public contract.
 
 | Stage | Version | Promise |
 | --- | --- | --- |
-| Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published as a package, so its release is its tag alone |
+| Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published to a package registry: its release is its tag, with the artifacts its release attaches, such as a program's binaries for each platform |
 | Beta | `X.0.0-beta.N` | Meant to be steadier than an alpha, with the same promise: anything can change, and a breaking change says nothing of how to migrate. Unlike an alpha, a beta is published as a package where the project publishes |
 | Preview | `X.0.0-preview.N` | The contract can change from one preview to the next, and a change that breaks what the release before it allowed says how to migrate |
 | Release candidate | `X.0.0-rc.N` | The contract is protected: a release candidate changes by compatible fixes and compatible additions, and an addition holds the same promise from the release candidate that adds it. A break is the exception, made only on the maintainer's explicit decision, which before the first stable release can be a standing one, and with its migration, as [Breaking changes](#breaking-changes) sets out |
