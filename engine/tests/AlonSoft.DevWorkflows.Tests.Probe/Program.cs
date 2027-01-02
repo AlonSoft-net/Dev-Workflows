@@ -97,6 +97,70 @@ switch (args[0])
 
         return 0;
 
+    // Sleeps the milliseconds given fifth, where they are, then keeps the processors given busy for the wall time given,
+    // a whole one to each thread and the rest of one busy for that share of the time, writing "<report>.started" as its
+    // work starts, then when its work started and ended, in Unix milliseconds, and the processor time it took, in ticks.
+    case "duty":
+    {
+        TimeSpan wall = TimeSpan.FromMilliseconds(int.Parse(args[2], CultureInfo.InvariantCulture));
+        double processors = double.Parse(args[3], CultureInfo.InvariantCulture);
+        if (args.Length > 4)
+        {
+            Thread.Sleep(int.Parse(args[4], CultureInfo.InvariantCulture));
+        }
+
+        using Process self = Process.GetCurrentProcess();
+        TimeSpan processorAtStart = self.TotalProcessorTime;
+        long startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        File.WriteAllText(report + ".started", startedAt.ToString(CultureInfo.InvariantCulture));
+        Stopwatch clock = Stopwatch.StartNew();
+        int whole = (int)Math.Floor(processors);
+        double part = processors - whole;
+        List<Thread> threads = [];
+        for (int index = 0; index < whole; index++)
+        {
+            threads.Add(new Thread(() =>
+            {
+                while (clock.Elapsed < wall)
+                {
+                }
+            }));
+        }
+
+        if (part > 0.001)
+        {
+            // Busy while its busy time is under its share of the time so far, so the share holds whatever the sleep's
+            // granularity.
+            threads.Add(new Thread(() =>
+            {
+                TimeSpan busy = TimeSpan.Zero;
+                while (clock.Elapsed < wall)
+                {
+                    TimeSpan now = clock.Elapsed;
+                    if (busy < now * part)
+                    {
+                        while (clock.Elapsed - now < TimeSpan.FromMilliseconds(1))
+                        {
+                        }
+
+                        busy += clock.Elapsed - now;
+                    }
+                    else
+                    {
+                        Thread.Sleep(1);
+                    }
+                }
+            }));
+        }
+
+        threads.ForEach(thread => thread.Start());
+        threads.ForEach(thread => thread.Join());
+        self.Refresh();
+        File.WriteAllText(report, string.Create(
+            CultureInfo.InvariantCulture, $"{startedAt} {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()} {(self.TotalProcessorTime - processorAtStart).Ticks}"));
+        return 0;
+    }
+
     case "sleep":
         Thread.Sleep(Timeout.Infinite);
         return 0;

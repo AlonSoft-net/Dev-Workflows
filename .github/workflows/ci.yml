@@ -1,16 +1,9 @@
 name: CI
 run-name: ${{ inputs.reason }}
 
-# The gate on the triggers that run it here: a push of candidate, of a long-term line's branch or of the SDK taker's
-# integration branch, the nightly schedule where dev moved to a commit no run settled, a dispatch with its reason, and
-# an outside contributor's pull request. Each runs every job. A push to dev or to any other branch runs nothing here,
-# since its gate ran before the push.
+# The admission measurement's probe: this branch's one job, which measures admission against 1.x's Invoke-HeavyRun on a
+# runner whose load it controls, and uploads the trials.
 on:
-  push:
-    branches: [candidate, 'integration/sdk-**', 'release/**']
-  pull_request:
-  schedule:
-    - cron: '23 2 * * *'
   workflow_dispatch:
     inputs:
       reason:
@@ -20,110 +13,46 @@ on:
 
 permissions:
   contents: read
-  actions: read
-
-# A newer run of the same event on a ref supersedes the one in progress, and a run of another event never does: a run
-# dispatched on candidate leaves the push run the release needs to finish, and one dispatched on main leaves the
-# nightly run's check of dev to finish.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:
-  # What the run checks, and whether it runs: every job on every trigger, but on the schedule only where dev moved to a
-  # commit no run of the workflow settled. A pull request from the repository's own branches runs nothing, their gate
-  # having run before their push.
-  plan:
-    name: Plan
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+  measure:
+    name: Measure admission
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      commit: ${{ steps.commit.outputs.commit }}
-      runs: ${{ steps.plan.outputs.runs }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
-
-      - name: Read the commit the run checks
-        id: commit
-        shell: pwsh
-        run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "commit=$(git rev-parse HEAD)"
-
-      # The schedule runs main's workflow, so it names the dev commit it checks, which the action records.
-      - name: Decide whether the run checks its commit
-        id: plan
-        uses: ./actions/schedule-plan
-        with:
-          commit: ${{ steps.commit.outputs.commit }}
-
-  # The checks of the commit the run checks: from this commit, or on the nightly run from dev, so the jobs that check
-  # dev are dev's own and a change to them reaches the nightly run before its release. A schedule runs the default
-  # branch's workflow, which calls them at dev.
-  checks:
-    name: Checks
-    needs: plan
-    if: needs.plan.outputs.runs == 'true' && github.event_name != 'schedule'
-    permissions:
-      contents: read
-      issues: write
-    uses: ./.github/workflows/checks.yml
-    with:
-      commit: ${{ needs.plan.outputs.commit }}
-      # An outside contributor's pull request runs the fast gate, since nobody ran its gate before it, and every other
-      # trigger the full gate.
-      gate: ${{ github.event_name == 'pull_request' && 'Fast' || 'Full' }}
-
-  checks-of-dev:
-    name: Checks of dev
-    needs: plan
-    if: needs.plan.outputs.runs == 'true' && github.event_name == 'schedule'
-    permissions:
-      contents: read
-      issues: write
-    uses: AlonSoft-net/Dev-Workflows/.github/workflows/checks.yml@dev
-    with:
-      commit: ${{ needs.plan.outputs.commit }}
-
-  # The record of a candidate's commit and the version it declares, which the release command and the release check
-  # read: on every push to candidate or to a long-term line's branch.
-  record:
-    name: Record
-    needs: plan
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/candidate' || startsWith(github.ref, 'refs/heads/release/'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./actions/gate-record
-        with:
-          version-command: (Get-Content VERSION -Raw).Trim()
-
-  # The gate's one status. A job its condition skips counts as passed where a check is required, so the gate passes
-  # only where every job that ran passed. It runs only where the plan did, so a run that checks nothing costs nothing.
-  gate:
-    name: Gate
-    needs: [plan, checks, checks-of-dev, record]
-    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Hold the run to its jobs' results
+      - name: Read the SDK pin
+        id: pin
         shell: pwsh
-        env:
-          RESULTS: ${{ toJSON(needs) }}
         run: |
-          $results = $env:RESULTS | ConvertFrom-Json -AsHashtable
+          $version = (Get-Content -LiteralPath engine/global.json -Raw | ConvertFrom-Json).sdk.version
+          if (-not $version) { throw 'engine/global.json pins no SDK version.' }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$version"
 
-          foreach ($job in $results.Keys | Sort-Object) {
-              Write-Host ('  {0,-9} {1}' -f $results[$job].result, $job)
-          }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.pin.outputs.version }}
 
-          $failed = @($results.Keys | Where-Object { $results[$_].result -notin 'success', 'skipped' } | Sort-Object)
+      - name: Build the engine
+        shell: pwsh
+        working-directory: engine
+        run: |
+          dotnet build AlonSoft.DevWorkflows.slnx --configuration Release -p:RestoreLockedMode=true
+          if ($LASTEXITCODE -ne 0) { throw "The build failed with exit code $LASTEXITCODE." }
 
-          if ($failed.Count -gt 0) {
-              throw "The gate failed: $($failed -join ', ') didn't pass."
-          }
+      - name: Measure
+        shell: pwsh
+        run: |
+          ./probe/measure.ps1 -Output "$env:RUNNER_TEMP/admission-measure.json" -CheckPairs 0 -BatchPairs 3 -RampPairs 3 -OneXShare 0.5 -BigShare 0.6
+          ./probe/summarize.ps1 -Results "$env:RUNNER_TEMP/admission-measure.json" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: admission-measure
+          path: ${{ runner.temp }}/admission-measure.json
+          if-no-files-found: warn
