@@ -60,7 +60,7 @@ try {
         if ($kind -eq 'incremental') {
             [System.IO.File]::WriteAllText($program, "$source`n// The incremental build's change.`n")
         }
-        $arguments = @($Publish ? 'publish' : 'build', $project, '--no-restore') + $common + $runtimeArguments
+        $arguments = @(($Publish ? 'publish' : 'build'), $project, '--no-restore') + $common + $runtimeArguments
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         & dotnet @arguments
         if ($LASTEXITCODE) { throw "The $kind build failed with exit code $LASTEXITCODE." }
