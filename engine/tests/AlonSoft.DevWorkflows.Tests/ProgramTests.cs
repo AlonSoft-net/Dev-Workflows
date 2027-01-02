@@ -224,7 +224,7 @@ public sealed class ProgramTests
         using GitTestRepository outside = GitTestRepository.Create();
         outside.Write("README.md", "# Outside\n");
         using GitTestRepository repository = GitTestRepository.Create();
-        repository.Write("README.md", "# Sample\n\n[inside](inside.md#L1) [outside](outside.md)\n").Write("docs/real.md", "# Real\n");
+        repository.Write("README.md", "# Sample\n\n[inside](inside.md#real) [outside](outside.md)\n").Write("docs/real.md", "# Real\n");
         repository.Commit("documents");
         string inside = Path.Combine(repository.Folder, "inside.md");
         string real = Path.Combine(repository.Folder, "docs", "real.md");
