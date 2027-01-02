@@ -82,6 +82,19 @@ public sealed class AdmissionCommandTests
         Assert.Equal((125, "", "The machine store example can't be used.\n"), (run.ExitCode, run.Output, run.Error));
     }
 
+    // A failure the engine doesn't name is a bug, which exits with the engine's code and says where it was.
+    [Fact]
+    public void AnUnexpectedFailureExitsWithTheEnginesOwnCodeAndItsStackTrace()
+    {
+        RecordingAdmissionRunner runner = new(failure: new FormatException("example bug"));
+
+        CommandLineRun run = CommandLineRun.Run("1.0.0", runner, "admission", "run", "--operation", "example.check", "--", "tool");
+
+        Assert.Equal((125, ""), (run.ExitCode, run.Output));
+        Assert.StartsWith("The engine failed: System.FormatException: example bug", run.Error, StringComparison.Ordinal);
+        Assert.Contains("   at ", run.Error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AProgramThatIsntFoundExitsWith127AndOneFoundThatCantRunWith126()
     {
