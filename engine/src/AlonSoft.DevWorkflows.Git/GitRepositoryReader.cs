@@ -21,10 +21,10 @@ namespace AlonSoft.DevWorkflows.Git;
 /// The pool of the buffers of the files the reader reads, from the working tree and the history, which
 /// <see cref="RepositoryContent.CreateFileBufferPool"/> made for the reader's run alone.
 /// </param>
-/// <param name="lookAt">Gives what the file system holds at a place the reader looks at: by default, its <see cref="FileInfo"/>.</param>
-internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository, ArrayPool<byte> fileBuffers, Func<string, FileInfo>? lookAt = null) : IRepositoryReader
+/// <param name="placeReader">Reads what the file system holds at each place the reader looks at: by default, the file system itself.</param>
+internal sealed class GitRepositoryReader(string rootPath, string realRootPath, Task<GitRun>? listing, bool inRepository, ArrayPool<byte> fileBuffers, IPlaceReader? placeReader = null) : IRepositoryReader
 {
-    private readonly Func<string, FileInfo> look = lookAt ?? LookAt;
+    private readonly IPlaceReader places = placeReader ?? FileSystemPlaceReader.Instance;
 
     // Paths compare as the system's file systems do by default: ignoring case on Windows and macOS.
     private static readonly StringComparison PathComparison =
@@ -247,7 +247,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
 
         try
         {
-            return ReadRealPath(volume, rootPath[volume.Length..], LookAt, bounds: null, ref links, out _, out _)
+            return ReadRealPath(volume, rootPath[volume.Length..], FileSystemPlaceReader.Instance, bounds: null, ref links, out _, out _)
                 ?? throw new RepositoryReadException(RepositoryReadFailure.RootNotFound, $"The root {rootPath} isn't a folder that exists.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -277,7 +277,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         try
         {
             int links = 0;
-            string? real = ReadRealPath(folder.RealPath!, Path.GetFileName(full), look, (realRootPath, rootPath), ref links, out FileAttributes attributes, out bool outside);
+            string? real = ReadRealPath(folder.RealPath!, Path.GetFileName(full), places, (realRootPath, rootPath), ref links, out FileAttributes attributes, out bool outside);
 
             if (outside)
             {
@@ -297,7 +297,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
             // A path that ends at a link or a .. is looked at where it leads.
             if ((int)attributes == -1)
             {
-                attributes = look(real).Attributes;
+                attributes = places.ReadAttributes(real);
             }
 
             RepositoryEntryKind kind = (int)attributes == -1 ? RepositoryEntryKind.None
@@ -326,7 +326,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
     // doesn't exist, or where the path leads to a place outside the bounds given, at which it then doesn't look, and says
     // so. The attributes are the last part's, where it was neither a link nor a .., and -1 otherwise.
     private static string? ReadRealPath(
-        string realFolder, string path, Func<string, FileInfo> look, (string RealRoot, string Root)? bounds, ref int links, out FileAttributes lastAttributes, out bool outside)
+        string realFolder, string path, IPlaceReader places, (string RealRoot, string Root)? bounds, ref int links, out FileAttributes lastAttributes, out bool outside)
     {
         Stack<string> parts = new();
         PushParts(parts, path);
@@ -358,8 +358,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
                 return null;
             }
 
-            FileInfo info = look(next);
-            string? target = ReadOwnLinkTarget(info, out FileAttributes attributes);
+            string? target = ReadOwnLinkTarget(places, next, out FileAttributes attributes);
 
             if ((int)attributes == -1)
             {
@@ -397,21 +396,18 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         return current;
     }
 
-    // What the file system holds at a place.
-    private static FileInfo LookAt(string place) => new(place);
-
     // A link's target, read from the link itself, and the place's attributes, or -1 where nothing is there. Neither looks
     // where a link leads: on Linux and macOS, the attributes are read only of a place that isn't a link.
-    private static string? ReadOwnLinkTarget(FileInfo info, out FileAttributes attributes)
+    private static string? ReadOwnLinkTarget(IPlaceReader places, string place, out FileAttributes attributes)
     {
         if (OperatingSystem.IsWindows())
         {
-            attributes = info.Attributes;
-            return (int)attributes != -1 && attributes.HasFlag(FileAttributes.ReparsePoint) ? info.LinkTarget : null;
+            attributes = places.ReadAttributes(place);
+            return (int)attributes != -1 && attributes.HasFlag(FileAttributes.ReparsePoint) ? places.ReadLinkTarget(place) : null;
         }
 
-        string? target = info.LinkTarget;
-        attributes = target is null ? info.Attributes : FileAttributes.ReparsePoint;
+        string? target = places.ReadLinkTarget(place);
+        attributes = target is null ? places.ReadAttributes(place) : FileAttributes.ReparsePoint;
         return target;
     }
 
@@ -471,7 +467,7 @@ internal sealed class GitRepositoryReader(string rootPath, string realRootPath, 
         {
             string folder = folders.Pop();
 
-            foreach ((string name, FolderEntryKind kind) in FolderListing.Read(folder))
+            foreach ((string name, FolderEntryKind kind) in places.ReadFolder(folder))
             {
                 string full = Path.Join(folder, name);
 

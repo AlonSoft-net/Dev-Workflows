@@ -295,12 +295,8 @@ public sealed class GitRepositoryReaderTests
         MakeLinkOrSkip(Path.Combine(root, "outdir"), outside.Folder, folder: true);
         MakeLinkOrSkip(Path.Combine(root, "up"), Path.Combine("..", Path.GetFileName(outside.Folder), "doc.md"), folder: false);
         string realRoot = GitRepositoryReader.ReadRealRootPath(root);
-        System.Collections.Concurrent.ConcurrentQueue<string> looked = new();
-        await using GitRepositoryReader reader = new(root, realRoot, listing: null, inRepository: false, ArrayPool<byte>.Shared, place =>
-        {
-            looked.Enqueue(place);
-            return new FileInfo(place);
-        });
+        RecordingPlaceReader places = new();
+        await using GitRepositoryReader reader = new(root, realRoot, listing: null, inRepository: false, ArrayPool<byte>.Shared, places);
 
         (string Path, RepositoryEntryKind Kind)[] read =
             [.. new[] { "abs", "abs/file.md", "absroot", "absroot/in/file.md", "x", "in/back", "in/back/in/file.md", "d", "d/x.md", "out", "outdir", "outdir/doc.md", "up" }
@@ -310,8 +306,12 @@ public sealed class GitRepositoryReaderTests
         Assert.Equal(
             [("abs", folder), ("abs/file.md", file), ("absroot", folder), ("absroot/in/file.md", file), ("x", file), ("in/back", folder), ("in/back/in/file.md", file), ("d", folder), ("d/x.md", file), ("out", none), ("outdir", none), ("outdir/doc.md", none), ("up", none)],
             read);
-        string[] lookedOutside = [.. looked.Where(place => !Contains(realRoot, place) && !Contains(place, realRoot) && !Contains(place, root))];
+        string[] lookedOutside = [.. places.Looked.Where(place => !Contains(realRoot, place) && !Contains(place, realRoot) && !Contains(place, root))];
         Assert.True(lookedOutside.Length == 0, $"The reader looked outside the root, at {string.Join(", ", lookedOutside)}.");
+        string[] linksUnread = [.. new[] { "abs", "absroot", "x", "in/back", "d", "out", "outdir", "up" }
+            .Where(link => !places.LinksRead.Contains(Path.Combine(realRoot, link.Replace('/', Path.DirectorySeparatorChar))))];
+        Assert.True(linksUnread.Length == 0, $"The reader told these links apart otherwise than from the links themselves: {string.Join(", ", linksUnread)}.");
+        Assert.True(places.AttributesOfLinks.IsEmpty, $"The reader read the attributes of a link, which follows it: {string.Join(", ", places.AttributesOfLinks)}.");
     }
 
     [Fact]
@@ -348,18 +348,19 @@ public sealed class GitRepositoryReaderTests
         MakeLinkOrSkip(Path.Combine(root, "inlink"), Path.Combine(root, "in"), folder: true);
         MakeLinkOrSkip(Path.Combine(root, "x.md"), Path.Combine("in", "file.md"), folder: false);
         string realRoot = GitRepositoryReader.ReadRealRootPath(root);
-        System.Collections.Concurrent.ConcurrentQueue<string> looked = new();
-        await using GitRepositoryReader reader = new(root, realRoot, listing: null, inRepository: false, ArrayPool<byte>.Shared, place =>
-        {
-            looked.Enqueue(place);
-            return new FileInfo(place);
-        });
+        RecordingPlaceReader places = new();
+        await using GitRepositoryReader reader = new(root, realRoot, listing: null, inRepository: false, ArrayPool<byte>.Shared, places);
 
         IReadOnlyList<string> files = await reader.ListFilesAsync(".md", Skipped, TestContext.Current.CancellationToken);
 
         Assert.Equal(["doc.md", "in/file.md", "x.md"], files.Order(StringComparer.Ordinal));
-        string[] lookedOutside = [.. looked.Where(place => !Contains(realRoot, place) && !Contains(place, realRoot) && !Contains(place, root))];
+        string[] lookedOutside = [.. places.Looked.Where(place => !Contains(realRoot, place) && !Contains(place, realRoot) && !Contains(place, root))];
         Assert.True(lookedOutside.Length == 0, $"The walk looked outside the root, at {string.Join(", ", lookedOutside)}.");
+
+        // The walk lists the root and the one folder in it beside the repository's own, and classifies each entry from the
+        // listing, which follows no link.
+        Assert.Equal([root, Path.Combine(root, "in")], places.FoldersRead.Where(folder => !Contains(Path.Combine(root, ".git"), folder)).Order(StringComparer.Ordinal));
+        Assert.True(places.AttributesOfLinks.IsEmpty, $"The walk read the attributes of a link, which follows it: {string.Join(", ", places.AttributesOfLinks)}.");
     }
 
     // Whether a place is a folder's, or within it.
@@ -386,6 +387,45 @@ public sealed class GitRepositoryReaderTests
 
     private static async Task<IRepositoryReader> OpenAsync(string root) =>
         await new GitRepositorySource().OpenAsync(root, TestContext.Current.CancellationToken);
+
+    // Reads places from the file system, and records each place it's asked of. On Linux and macOS it records, beside, each
+    // place whose attributes it's asked of that's a link, since reading a link's attributes follows it.
+    private sealed class RecordingPlaceReader : IPlaceReader
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> FoldersRead { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentBag<string> LinksRead { get; } = [];
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> AttributesRead { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> AttributesOfLinks { get; } = new();
+
+        public IEnumerable<string> Looked => FoldersRead.Concat(LinksRead).Concat(AttributesRead);
+
+        public IReadOnlyList<(string Name, FolderEntryKind Kind)> ReadFolder(string folder)
+        {
+            FoldersRead.Enqueue(folder);
+            return FileSystemPlaceReader.Instance.ReadFolder(folder);
+        }
+
+        public string? ReadLinkTarget(string place)
+        {
+            LinksRead.Add(place);
+            return FileSystemPlaceReader.Instance.ReadLinkTarget(place);
+        }
+
+        public FileAttributes ReadAttributes(string place)
+        {
+            AttributesRead.Enqueue(place);
+
+            if (!OperatingSystem.IsWindows() && new FileInfo(place).LinkTarget is not null)
+            {
+                AttributesOfLinks.Enqueue(place);
+            }
+
+            return FileSystemPlaceReader.Instance.ReadAttributes(place);
+        }
+    }
 
     // A pool that runs an action each time a buffer is rented from it, then rents from the shared pool.
     private sealed class PoolActingAtRent(Action atRent) : ArrayPool<byte>
