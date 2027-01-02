@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Processes;
@@ -237,8 +238,9 @@ public sealed class ProcessRunnerTests : IDisposable
             {
                 same = found.StartTime.ToUniversalTime().Ticks == expected.StartTime;
             }
-            catch (InvalidOperationException)
+            catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
             {
+                // The process ended after it was found: on Linux and macOS its start time can't be read then.
                 return;
             }
 
