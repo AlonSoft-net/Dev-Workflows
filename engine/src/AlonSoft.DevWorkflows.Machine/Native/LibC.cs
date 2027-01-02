@@ -14,6 +14,13 @@ internal static partial class LibC
     [LibraryImport("libc", EntryPoint = "getrusage", SetLastError = true)]
     public static partial int GetResourceUsage(int who, out ResourceUsage usage);
 
+    /// <summary>The path with every link resolved, in memory the caller frees, or zero where it can't be.</summary>
+    [LibraryImport("libc", EntryPoint = "realpath", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint ResolvePath(string path, nint resolved);
+
+    [LibraryImport("libc", EntryPoint = "free")]
+    public static partial void Free(nint memory);
+
     /// <summary>
     /// <c>struct rusage</c> on a 64-bit system: two <c>timeval</c>s of 16 bytes, whose microseconds are the low half of
     /// their second word on macOS, then fourteen longs, the first the largest resident set.

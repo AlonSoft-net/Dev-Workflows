@@ -1,10 +1,14 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using AlonSoft.DevWorkflows.Core.Infrastructure.Projects;
+using AlonSoft.DevWorkflows.Machine.Native;
 
 namespace AlonSoft.DevWorkflows.Machine.Projects;
 
 /// <summary>
 /// Reads the project a folder is in from git's own files: the nearest <c>.git</c> above it, a folder in a repository's
-/// main worktree, and a file in a linked worktree, whose <c>gitdir</c> names the repository's <c>commondir</c>.
+/// main worktree, and a file in a linked worktree, whose <c>gitdir</c> names the repository's <c>commondir</c>. A
+/// project is named by its folder's final path, with every link, junction and short name resolved.
 /// </summary>
 internal sealed class ProjectReader : IProjectReader
 {
@@ -13,7 +17,7 @@ internal sealed class ProjectReader : IProjectReader
     {
         try
         {
-            string start = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            string start = ReadFinalPath(folder);
             for (string? current = start; current is not null; current = Path.GetDirectoryName(current))
             {
                 string git = Path.Combine(current, ".git");
@@ -58,10 +62,78 @@ internal sealed class ProjectReader : IProjectReader
         return Path.GetFileName(common) == ".git" ? Path.GetDirectoryName(common)! : common;
     }
 
-    // A path as the platform compares it: Windows' and macOS's file systems ignore case.
+    // A folder's final path as the platform compares it: Windows' and macOS's file systems ignore case.
     private static string Normalize(string path)
     {
-        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? full.ToUpperInvariant() : full;
+        string final = ReadFinalPath(path);
+        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? final.ToUpperInvariant() : final;
+    }
+
+    // The folder's full path with every link, junction and short name resolved, without a trailing separator.
+    private static string ReadFinalPath(string folder)
+    {
+        string full = Path.GetFullPath(folder);
+        string final = OperatingSystem.IsWindows() ? ReadWindowsFinalPath(full) : ReadUnixFinalPath(full);
+        return Path.TrimEndingDirectorySeparator(final);
+    }
+
+    // The final path Windows gives the folder's handle, without the \\?\ prefix it gives every path.
+    private static unsafe string ReadWindowsFinalPath(string folder)
+    {
+        nint handle = Kernel32.CreateFile(folder, 0, Kernel32.ShareEverything, 0, Kernel32.OpenExisting, Kernel32.BackupSemantics, 0);
+        if (handle == Kernel32.InvalidHandle)
+        {
+            throw new IOException($"{folder} can't be opened: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+        }
+
+        try
+        {
+            char[] buffer = new char[512];
+            while (true)
+            {
+                int length;
+                fixed (char* path = buffer)
+                {
+                    length = Kernel32.GetFinalPathNameByHandle(handle, path, buffer.Length, 0);
+                }
+
+                if (length == 0)
+                {
+                    throw new IOException($"{folder}'s final path can't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+                }
+
+                if (length < buffer.Length)
+                {
+                    string final = new(buffer, 0, length);
+                    return final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final[8..]
+                        : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final[4..]
+                        : final;
+                }
+
+                buffer = new char[length];
+            }
+        }
+        finally
+        {
+            _ = Kernel32.CloseHandle(handle);
+        }
+    }
+
+    private static string ReadUnixFinalPath(string folder)
+    {
+        nint resolved = LibC.ResolvePath(folder, 0);
+        if (resolved == 0)
+        {
+            throw new IOException($"{folder}'s final path can't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+        }
+
+        try
+        {
+            return Marshal.PtrToStringUTF8(resolved)!;
+        }
+        finally
+        {
+            LibC.Free(resolved);
+        }
     }
 }

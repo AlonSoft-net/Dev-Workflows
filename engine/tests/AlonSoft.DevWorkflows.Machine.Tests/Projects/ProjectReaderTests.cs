@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using AlonSoft.DevWorkflows.Machine.Projects;
 using AlonSoft.DevWorkflows.Tests.Support;
@@ -71,6 +72,48 @@ public sealed class ProjectReaderTests : IDisposable
             new ProjectReader().ReadProject(Path.Combine(folder.Path, "EXAMPLE")));
     }
 
+    // A junction on Windows, which any user may make, and a symbolic link elsewhere.
+    [Fact]
+    public void AFolderReachedThroughALinkIsOfTheProjectItLinksTo()
+    {
+        string repository = MakeRepository("example");
+        string inside = Directory.CreateDirectory(Path.Combine(repository, "engine")).FullName;
+        string link = folder.Combine("link");
+        if (OperatingSystem.IsWindows())
+        {
+            using Process junction = Process.Start(new ProcessStartInfo("cmd.exe", ["/d", "/c", "mklink", "/J", link, repository]) { RedirectStandardOutput = true })!;
+            junction.WaitForExit();
+            Assert.Equal(0, junction.ExitCode);
+        }
+        else
+        {
+            _ = Directory.CreateSymbolicLink(link, repository);
+        }
+
+        Assert.Equal(Normalize(repository), new ProjectReader().ReadProject(Path.Combine(link, "engine")));
+        Assert.Equal(new ProjectReader().ReadProject(inside), new ProjectReader().ReadProject(link));
+    }
+
+    [Fact]
+    public void AFolderNamedWithTheLongPathPrefixIsTheSameProject()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The \\\\?\\ prefix is Windows'.");
+        string repository = MakeRepository("example");
+
+        Assert.Equal(Normalize(repository), new ProjectReader().ReadProject(@"\\?\" + repository));
+    }
+
+    [Fact]
+    public void AFolderNamedByItsShortNameIsTheSameProject()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Short names are Windows'.");
+        string repository = MakeRepository("example long name");
+        string shortName = ReadShortName(repository);
+        Assert.SkipWhen(shortName == repository, "The volume makes no short names.");
+
+        Assert.Equal(Normalize(repository), new ProjectReader().ReadProject(shortName));
+    }
+
     // A file that can't be read, as one another process holds alone, is a failure the engine names.
     [Fact]
     public void AGitFileThatCantBeReadIsAFailureNamingTheFolder()
@@ -103,6 +146,16 @@ public sealed class ProjectReaderTests : IDisposable
         {
             File.SetUnixFileMode(git, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
+    }
+
+    // The short name cmd.exe gives the path, or the path itself where the volume makes none.
+    private static string ReadShortName(string path)
+    {
+        using Process shortName = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c for %I in (\"{path}\") do @echo %~sI") { RedirectStandardOutput = true })!;
+        string read = shortName.StandardOutput.ReadToEnd().Trim();
+        shortName.WaitForExit();
+        Assert.Equal(0, shortName.ExitCode);
+        return read;
     }
 
     private string MakeRepository(string name)

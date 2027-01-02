@@ -16,6 +16,14 @@ internal static unsafe partial class Kernel32
     public const uint ExtendedStartupInfoPresent = 0x00080000;
     public const nint ProcThreadAttributeJobList = 0x2000D;
 
+    /// <summary><c>FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE</c>: a handle that keeps no one else out.</summary>
+    public const uint ShareEverything = 0x7;
+    public const uint OpenExisting = 3;
+
+    /// <summary><c>FILE_FLAG_BACKUP_SEMANTICS</c>, with which a folder opens.</summary>
+    public const uint BackupSemantics = 0x02000000;
+    public const nint InvalidHandle = -1;
+
     [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
     public static partial nint CreateJobObject(nint jobAttributes, nint name);
 
@@ -75,6 +83,13 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetExitCodeProcess(nint process, out uint exitCode);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateFile(
+        string name, uint desiredAccess, uint shareMode, nint securityAttributes, uint creationDisposition, uint flags, nint template);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true)]
+    public static partial int GetFinalPathNameByHandle(nint file, char* path, int length, uint flags);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
