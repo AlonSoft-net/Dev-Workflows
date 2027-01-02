@@ -21,6 +21,12 @@ internal static partial class LibC
     [LibraryImport("libc", EntryPoint = "free")]
     public static partial void Free(nint memory);
 
+    /// <summary><c>_SC_CLK_TCK</c> on Linux: the clock ticks a second that <c>/proc</c> counts processor time in.</summary>
+    public const int ClockTicksName = 2;
+
+    [LibraryImport("libc", EntryPoint = "sysconf", SetLastError = true)]
+    public static partial long ReadSystemConfiguration(int name);
+
     /// <summary>
     /// <c>struct rusage</c> on a 64-bit system: two <c>timeval</c>s of 16 bytes, whose microseconds are the low half of
     /// their second word on macOS, then fourteen longs, the first the largest resident set.

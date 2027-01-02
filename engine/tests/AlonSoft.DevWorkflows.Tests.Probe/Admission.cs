@@ -114,6 +114,8 @@ internal static class Admission
         }
 
         public void Release(long reservationId) => inner.Release(reservationId);
+
+        public void RecordUsage(long reservationId, ResourceDemand? usage) => inner.RecordUsage(reservationId, usage);
     }
 
     private sealed class SteppedTransaction(IReservationTransaction inner) : IReservationTransaction

@@ -21,7 +21,7 @@ public sealed class OperationRunRecorderTests
         FixedProcessRunner runner = new(run, clock);
         InMemoryDemandStore store = new();
 
-        ProcessRunSnapshot ran = await new OperationRunRecorder(runner, store, clock).RunAsync(Key, Launch, _ => { }, TestContext.Current.CancellationToken);
+        ProcessRunSnapshot ran = await new OperationRunRecorder(runner, store, clock).RunAsync(Key, Launch, null, _ => { }, TestContext.Current.CancellationToken);
 
         Assert.Equal(run, ran);
         Assert.Equal([Launch], runner.Launched);
@@ -38,7 +38,7 @@ public sealed class OperationRunRecorderTests
         List<string> said = [];
 
         ProcessRunSnapshot ran = await new OperationRunRecorder(new FixedProcessRunner(run, clock), new FailingDemandStore(), clock)
-            .RunAsync(Key, Launch, said.Add, TestContext.Current.CancellationToken);
+            .RunAsync(Key, Launch, null, said.Add, TestContext.Current.CancellationToken);
 
         Assert.Equal(run, ran);
         Assert.Equal(["The run ended with exit code 3, and its demand couldn't be recorded: the stand-in store couldn't record the run"], said);
@@ -54,7 +54,7 @@ public sealed class OperationRunRecorderTests
         await cancellation.CancelAsync();
 
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new OperationRunRecorder(runner, store, clock).RunAsync(Key, Launch, _ => { }, cancellation.Token));
+            () => new OperationRunRecorder(runner, store, clock).RunAsync(Key, Launch, null, _ => { }, cancellation.Token));
 
         Assert.Empty(store.Recorded);
     }

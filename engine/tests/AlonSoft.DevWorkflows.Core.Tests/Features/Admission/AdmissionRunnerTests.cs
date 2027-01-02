@@ -32,6 +32,62 @@ public sealed class AdmissionRunnerTests
     }
 
     [Fact]
+    public async Task ARunRecordsWhatItsTreeUsesOnItsReservationAtEachReadingWhileItRuns()
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(0, TimeSpan.FromSeconds(1), TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock);
+        runner.Readings.Add(new ProcessTreeUsageSnapshot(2, 3 * TestMachine.Gigabyte));
+        runner.Readings.Add(new ProcessTreeUsageSnapshot(0.5, TestMachine.Gigabyte));
+        ResourceDemand? usage = null;
+        runner.WhileRunning = () =>
+        {
+            usage = Assert.Single(machine.Reservations.Held).Usage;
+            return Task.CompletedTask;
+        };
+
+        _ = await Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ResourceDemand(0.5, TestMachine.Gigabyte), usage);
+        Assert.Equal(Admitter.LoadReadingPause, Assert.Single(runner.Watches)?.Interval);
+    }
+
+    [Theory]
+    [InlineData(false, "The run's usage can't be recorded, so its room counts at its demand: the stand-in reading failed")]
+    [InlineData(true, "The run's usage can't be recorded, and its last record can't be cleared, so its room counts at the larger of its demand and that record: the stand-in store couldn't record the run's usage the stand-in store couldn't record the run's usage")]
+    public async Task ARunWhoseUsageCannotBeRecordedSaysWhyAndHoldsItsRoomAtItsDemand(bool storeFails, string why)
+    {
+        TestMachine machine = new();
+        FixedProcessRunner runner = new(new(0, TimeSpan.FromSeconds(1), TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock);
+        runner.Readings.Add(new ProcessTreeUsageSnapshot(2, 3 * TestMachine.Gigabyte));
+        runner.Readings.Add("the stand-in reading failed");
+        ResourceDemand? usage = new(-1, -1);
+        runner.WhileRunning = () =>
+        {
+            usage = Assert.Single(machine.Reservations.Held).Usage;
+            return Task.CompletedTask;
+        };
+        List<string> said = [];
+
+        _ = await Create(machine, runner, storeFails ? new FailingUsageStore(machine.Reservations) : null)
+            .RunAsync(Request, said.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal([why], said);
+        Assert.Null(usage);
+    }
+
+    [Fact]
+    public async Task ARunNestedInAnAdmittedRunRecordsNoUsage()
+    {
+        TestMachine machine = new();
+        machine.Environment.Variables[Admitter.NestingMark] = "1";
+        FixedProcessRunner runner = new(new(0, TimeSpan.FromSeconds(1), TimeSpan.Zero, 0, ProcessTreeAccounting.JobObject), machine.Clock);
+
+        _ = await Create(machine, runner).RunAsync(Request, _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal([null], runner.Watches);
+    }
+
+    [Fact]
     public async Task ARunThatFailsReleasesItsRoom()
     {
         TestMachine machine = new();

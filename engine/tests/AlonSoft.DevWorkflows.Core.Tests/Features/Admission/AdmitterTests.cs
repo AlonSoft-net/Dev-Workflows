@@ -71,7 +71,7 @@ public sealed class AdmitterTests
         machine.Load.Available = () => 0.5;
         ProcessIdentity other = new(2000, 5);
         machine.Processes.Running.Add(other);
-        _ = machine.Hold(1, other, processors: 1, memory: Gigabyte);
+        _ = machine.Hold(1, other, processors: 1, memory: Gigabyte, new ResourceDemand(1, Gigabyte));
         machine.Measure(Key, processors, gigabytes * Gigabyte);
 
         AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
@@ -163,6 +163,69 @@ public sealed class AdmitterTests
 
         Assert.Equal(admitted, decision.Admitted);
         Assert.Equal(admitted ? 2 : 1, machine.Reservations.Held.Count);
+    }
+
+    // A run retries a reading after another run reserved, beside load no reservation covers: the reserved run shows
+    // less than its demand, as one that hasn't ramped up yet, so the load shows no more than the unreserved load.
+    [Theory]
+    [InlineData(1.4, 9, true)]
+    [InlineData(1.5, 1, false)]
+    [InlineData(0.5, 10, false)]
+    public async Task AReservationWhoseRunShowsLessThanItsDemandCountsInFullBesideTheLoadNoReservationCovers(
+        double processors, int gigabytes, bool admitted)
+    {
+        // 3.5 of 8 processors and 4 GB of 16 are busy with load no reservation covers, and 3 processors and 3 GB are
+        // reserved for a run that uses half a processor and 1 GB of them.
+        TestMachine machine = new(memoryTotal: 16 * Gigabyte);
+        machine.Load.Busy = () => 0.5;
+        machine.Load.Available = () => (16 - 4 - 1) / 16.0;
+        ProcessIdentity holder = new(2000, 5);
+        machine.Processes.Running.Add(holder);
+        _ = machine.Hold(1, holder, 3, 3 * Gigabyte, new ResourceDemand(0.5, Gigabyte));
+        machine.Measure(Key, processors, memory: gigabytes * Gigabyte);
+
+        AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+
+        Assert.Equal(admitted, decision.Admitted);
+    }
+
+    // A 1.x run keeps half the processors busy, beside an engine run just reserved at 40% whose load doesn't show yet.
+    [Theory]
+    [InlineData(0.9, true)]
+    [InlineData(1, false)]
+    public async Task AReservationWithNoUsageRecordedCountsOnTopOfTheLoad(double processors, bool admitted)
+    {
+        TestMachine machine = new(processorCount: 10);
+        machine.Load.Busy = () => 0.5;
+        ProcessIdentity holder = new(2000, 5);
+        machine.Processes.Running.Add(holder);
+        _ = machine.Hold(1, holder, 4, Gigabyte);
+        machine.Measure(Key, processors, memory: Gigabyte);
+
+        AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+
+        Assert.Equal(admitted, decision.Admitted);
+    }
+
+    // A reserved run uses 5 processors and 5 GB, beyond its demand of 2 and 2 GB, beside 1 processor and 1 GB no
+    // reservation covers, of 8 and 16 GB.
+    [Theory]
+    [InlineData(1.9, 1, true)]
+    [InlineData(2, 1, false)]
+    [InlineData(1, 11, false)]
+    public async Task AReservationWhoseRunUsesMoreThanItsDemandCountsAtItsUsage(double processors, int gigabytes, bool admitted)
+    {
+        TestMachine machine = new(memoryTotal: 16 * Gigabyte);
+        machine.Load.Busy = () => 6 / 8.0;
+        machine.Load.Available = () => 10 / 16.0;
+        ProcessIdentity holder = new(2000, 5);
+        machine.Processes.Running.Add(holder);
+        _ = machine.Hold(1, holder, 2, 2 * Gigabyte, new ResourceDemand(5, 5 * Gigabyte));
+        machine.Measure(Key, processors, memory: gigabytes * Gigabyte);
+
+        AdmissionDecision decision = await machine.CreateAdmitter().TryAdmitAsync(Key, TestContext.Current.CancellationToken);
+
+        Assert.Equal(admitted, decision.Admitted);
     }
 
     [Fact]
@@ -349,7 +412,7 @@ public sealed class AdmitterTests
 
         AdmissionDecision decision = await machine.CreateAdmitter().AdmitAsync(Key, said.Add, TestContext.Current.CancellationToken);
 
-        string room = "its processors were 90% busy and 0 of its 8 are reserved, where the run asks for 2, and 8.0 GB of its memory " +
+        string room = "its processors were 90% busy, reserved runs using 0 of them, and 0 of its 8 are reserved, where the run asks for 2, and 8.0 GB of its memory " +
             "is available and 0.0 GB reserved of 8.0 GB, where the run asks for 2.0 GB.";
         Assert.True(decision.Admitted);
         Assert.Equal(

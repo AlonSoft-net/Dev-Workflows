@@ -18,6 +18,12 @@ public sealed class SqliteReservationStoreTests : IDisposable
 
     public void Dispose() => folder.Dispose();
 
+    private static ResourceDemand? ReadUsage(SqliteReservationStore store)
+    {
+        using IReservationTransaction transaction = store.BeginWrite();
+        return Assert.Single(transaction.ReadReservations()).Usage;
+    }
+
     [Fact]
     public void AReservationIsHeldOnceItsTransactionCommitsAndUntilItsReleased()
     {
@@ -44,6 +50,29 @@ public sealed class SqliteReservationStoreTests : IDisposable
         }
 
         store.Release(id);
+        using IReservationTransaction released = store.BeginWrite();
+        Assert.Empty(released.ReadReservations());
+    }
+
+    [Fact]
+    public void AReservationsUsageIsRecordedUntilItsCleared()
+    {
+        SqliteReservationStore store = new(TestMachineStore.Create(DatabasePath));
+        long id;
+        using (IReservationTransaction transaction = store.BeginWrite())
+        {
+            id = transaction.AddReservation(new ProcessIdentity(1234, 5), Key, new ResourceDemand(2.5, 3L << 30), DateTimeOffset.UnixEpoch);
+            transaction.Commit();
+        }
+
+        Assert.Null(ReadUsage(store));
+        store.RecordUsage(id, new ResourceDemand(0.25, 1L << 20));
+        Assert.Equal(new ResourceDemand(0.25, 1L << 20), ReadUsage(store));
+        store.RecordUsage(id, null);
+        Assert.Null(ReadUsage(store));
+        store.Release(id);
+        store.RecordUsage(id, new ResourceDemand(1, 1));
+
         using IReservationTransaction released = store.BeginWrite();
         Assert.Empty(released.ReadReservations());
     }

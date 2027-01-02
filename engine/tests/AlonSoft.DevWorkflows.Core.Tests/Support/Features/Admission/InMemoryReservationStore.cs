@@ -18,6 +18,9 @@ internal sealed class InMemoryReservationStore : IReservationStore
     /// <summary>Runs as a transaction waits for the write lock, before it takes it.</summary>
     public Action? WaitingToWrite { get; set; }
 
+    /// <summary>Runs as a reservation's usage is recorded, before it's recorded.</summary>
+    public Action<long, ResourceDemand?>? RecordingUsage { get; set; }
+
     /// <summary>Runs as a transaction reads the reservations.</summary>
     public Action? Reading { get; set; }
 
@@ -53,6 +56,19 @@ internal sealed class InMemoryReservationStore : IReservationStore
         lock (changing)
         {
             _ = held.RemoveAll(reservation => reservation.Id == reservationId);
+        }
+    }
+
+    public void RecordUsage(long reservationId, ResourceDemand? usage)
+    {
+        RecordingUsage?.Invoke(reservationId, usage);
+        lock (changing)
+        {
+            int index = held.FindIndex(reservation => reservation.Id == reservationId);
+            if (index >= 0)
+            {
+                held[index] = held[index] with { Usage = usage };
+            }
         }
     }
 

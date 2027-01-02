@@ -38,7 +38,8 @@ internal static class MachineStoreMigrations
             CREATE INDEX operation_demand_by_operation ON operation_demand (project, operation, configuration, id);
             """),
 
-        // The room each running run holds, named by its holder's process ID and start time.
+        // The room each running run holds, named by its holder's process ID and start time, with what its run's process
+        // tree used at its holder's latest reading, null until the first.
         new(new MachineStoreMigrationStep(3, 1), """
             CREATE TABLE reservations (
                 id INTEGER PRIMARY KEY,
@@ -49,7 +50,9 @@ internal static class MachineStoreMigrations
                 configuration TEXT NOT NULL,
                 processors REAL NOT NULL,
                 memory_bytes INTEGER NOT NULL,
-                reserved_at INTEGER NOT NULL);
+                reserved_at INTEGER NOT NULL,
+                usage_processors REAL,
+                usage_memory_bytes INTEGER);
             """),
     ];
 }

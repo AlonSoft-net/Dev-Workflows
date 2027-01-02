@@ -8,8 +8,8 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// Admits a run once the machine has room for its operation's measured demand, or for the room a <c>1.x</c> run asks
 /// for where the operation was never measured. It decides and reserves in one write transaction of the machine store,
 /// so two runs never both take the last room, and first releases every reservation whose holder isn't running. A
-/// reservation made since the decision's reading of the load began counts on top of the load, since the reading can't
-/// show its run.
+/// reservation counts on top of the load no reservation covers, at the larger of its demand and the usage its run
+/// recorded, as <see cref="MachineRoom"/> says.
 /// </summary>
 /// <remarks>
 /// A run nested in an admitted run, or in a <c>1.x</c> heavy run, starts at once and reserves nothing, since the room it
@@ -96,7 +96,6 @@ internal sealed class Admitter(
             return new AdmissionDecision(true, null, null, null);
         }
 
-        DateTimeOffset readingStarted = timeProvider.GetUtcNow();
         MachineLoadSnapshot? earlier = null;
         MachineLoadSnapshot? later = null;
         MachineCapacitySnapshot capacity;
@@ -140,9 +139,9 @@ internal sealed class Admitter(
             }
         }
 
-        ResourceDemand reserved = Sum(held);
+        (ResourceDemand reserved, ResourceDemand recorded) = MachineRoom.Sum(held);
         MachineRoom room = earlier is { } from && later is { } to
-            ? MachineRoom.Between(from, to, reserved, Sum([.. held.Where(reservation => reservation.ReservedAt >= readingStarted)]))
+            ? MachineRoom.Between(from, to, reserved, recorded)
             : new MachineRoom(capacity.ProcessorCount, 0, capacity.MemoryTotal, capacity.MemoryTotal, reserved, default);
         ResourceDemand demand = measured ?? room.UnmeasuredDemand;
 
@@ -157,9 +156,6 @@ internal sealed class Admitter(
         transaction.Commit();
         return new AdmissionDecision(true, reservationId, null, unread);
     }
-
-    private static ResourceDemand Sum(IReadOnlyList<ReservationSnapshot> reservations) => new(
-        reservations.Sum(reservation => reservation.Demand.Processors), reservations.Sum(reservation => reservation.Demand.Memory));
 }
 
 /// <summary>Whether a run was admitted, and the reservation that holds its room.</summary>

@@ -15,6 +15,11 @@ public interface IReservationStore
     /// <summary>Releases a reservation, where it's still held.</summary>
     /// <param name="reservationId">The reservation's ID.</param>
     void Release(long reservationId);
+
+    /// <summary>Records what a reservation's run uses now, or clears it where null, where the reservation's still held.</summary>
+    /// <param name="reservationId">The reservation's ID.</param>
+    /// <param name="usage">What its run's process tree uses.</param>
+    void RecordUsage(long reservationId, ResourceDemand? usage);
 }
 
 /// <summary>A write transaction over the reservations, rolled back where it's disposed before it commits.</summary>

@@ -34,6 +34,45 @@ public sealed class ProcessRunnerTests : IDisposable
         Assert.True(run.WallTime >= workProcessorTime, $"The run's wall time read {run.WallTime}, under its grandchild's processor time, {workProcessorTime}.");
     }
 
+    // The run's grandchild holds 200 MB of its own and keeps a processor busy for 3 seconds of processor time.
+    [Fact]
+    public async Task ARunsWatchReadsWhatItsWholeTreeUsesWhileItRunsAndStopsOnceItEnds()
+    {
+        string report = folder.Combine("work.txt");
+        List<(ProcessTreeUsageSnapshot Usage, TimeSpan At)> readings = [];
+        List<string> failures = [];
+        Stopwatch clock = Stopwatch.StartNew();
+        ProcessUsageWatch watch = new(
+            TimeSpan.FromMilliseconds(250),
+            usage =>
+            {
+                lock (readings)
+                {
+                    readings.Add((usage, clock.Elapsed));
+                }
+            },
+            failures.Add);
+
+        ProcessRunSnapshot run = await new ProcessRunner().RunAsync(
+            new ProcessLaunch(TestProbe.Program, ["tree", report, "3000", "200"]), watch, TestContext.Current.CancellationToken);
+        int readWhileRunning = readings.Count;
+        await Task.Delay(TimeSpan.FromMilliseconds(600), TestContext.Current.CancellationToken);
+
+        Assert.Equal(7, run.ExitCode);
+        Assert.Empty(failures);
+        Assert.Equal(readWhileRunning, readings.Count);
+        TimeSpan previous = TimeSpan.Zero;
+        double processorSeconds = 0;
+        foreach ((ProcessTreeUsageSnapshot usage, TimeSpan at) in readings)
+        {
+            processorSeconds += usage.Processors * (at - previous).TotalSeconds;
+            previous = at;
+        }
+
+        Assert.True(processorSeconds >= 2, $"The watch read {processorSeconds:0.00} processor-seconds of the tree's 3 or more, in {readings.Count} readings.");
+        Assert.True(readings.Max(reading => reading.Usage.Memory) >= 150 * Megabyte, $"The watch read the tree's memory as {readings.Max(reading => reading.Usage.Memory)} at most, where it held 200 MB.");
+    }
+
     [Fact]
     public async Task AProcessTheRunLeavesBehindEndsWithIt()
     {

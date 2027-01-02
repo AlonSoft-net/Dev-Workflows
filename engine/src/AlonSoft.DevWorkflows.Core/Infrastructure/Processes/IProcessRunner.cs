@@ -29,4 +29,17 @@ public interface IProcessRunner
     /// The process couldn't start, stopped, or couldn't be waited for, or its tree couldn't be accounted for, as the exception names.
     /// </exception>
     Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation);
+
+    /// <summary>
+    /// Runs the command line given as <see cref="RunAsync(ProcessLaunch, CancellationToken)"/> does, and reads what its
+    /// tree uses while it runs for the watch given.
+    /// </summary>
+    /// <param name="launch">The command line.</param>
+    /// <param name="watch">Takes what the run's tree uses at each of its intervals, or null where nothing watches it.</param>
+    /// <param name="cancellation">Ends the process tree and the wait.</param>
+    /// <returns>The run, with what its tree took.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The process couldn't start, stopped, or couldn't be waited for, or its tree couldn't be accounted for, as the exception names.
+    /// </exception>
+    Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, ProcessUsageWatch? watch, CancellationToken cancellation);
 }

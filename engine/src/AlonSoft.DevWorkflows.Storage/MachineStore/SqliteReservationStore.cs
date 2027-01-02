@@ -48,12 +48,33 @@ internal sealed class SqliteReservationStore(MachineStoreDatabase database) : IR
         }
     }
 
+    /// <inheritdoc />
+    public void RecordUsage(long reservationId, ResourceDemand? usage)
+    {
+        try
+        {
+            using SqliteConnection connection = database.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "UPDATE reservations SET usage_processors = $processors, usage_memory_bytes = $memory WHERE id = $id;";
+            command.Parameters.AddWithValue("$id", reservationId);
+            command.Parameters.AddWithValue("$processors", usage is { } processors ? processors.Processors : DBNull.Value);
+            command.Parameters.AddWithValue("$memory", usage is { } memory ? memory.Memory : DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException exception)
+        {
+            throw new InvalidOperationException(
+                $"The machine store {database.Path} couldn't record reservation {reservationId}'s usage: {exception.Message}", exception);
+        }
+    }
+
     private sealed class Transaction(SqliteConnection connection, SqliteTransaction transaction, string path) : IReservationTransaction
     {
         public IReadOnlyList<ReservationSnapshot> ReadReservations() => Run("read its reservations", () =>
         {
             using SqliteCommand command = Command("""
-                SELECT id, holder_process_id, holder_start_time, project, operation, configuration, processors, memory_bytes, reserved_at
+                SELECT id, holder_process_id, holder_start_time, project, operation, configuration, processors, memory_bytes, reserved_at,
+                    usage_processors, usage_memory_bytes
                 FROM reservations ORDER BY id;
                 """);
             using SqliteDataReader reader = command.ExecuteReader();
@@ -65,7 +86,8 @@ internal sealed class SqliteReservationStore(MachineStoreDatabase database) : IR
                     new ProcessIdentity(reader.GetInt32(1), reader.GetInt64(2)),
                     new OperationKey(reader.GetString(3), reader.GetString(4), reader.GetString(5)),
                     new ResourceDemand(reader.GetDouble(6), reader.GetInt64(7)),
-                    new DateTimeOffset(reader.GetInt64(8), TimeSpan.Zero)));
+                    new DateTimeOffset(reader.GetInt64(8), TimeSpan.Zero),
+                    reader.IsDBNull(9) || reader.IsDBNull(10) ? null : new ResourceDemand(reader.GetDouble(9), reader.GetInt64(10))));
             }
 
             return (IReadOnlyList<ReservationSnapshot>)reservations;

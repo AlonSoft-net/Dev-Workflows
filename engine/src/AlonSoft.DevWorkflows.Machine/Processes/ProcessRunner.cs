@@ -16,18 +16,21 @@ internal sealed class ProcessRunner : IProcessRunner
     }
 
     /// <inheritdoc />
-    public Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
+    public Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation) => RunAsync(launch, null, cancellation);
+
+    /// <inheritdoc />
+    public Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, ProcessUsageWatch? watch, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(launch);
 
         if (OperatingSystem.IsWindows())
         {
-            return WindowsJobRunner.RunAsync(launch, cancellation);
+            return WindowsJobRunner.RunAsync(launch, watch, cancellation);
         }
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            return ProcessGroupRunner.RunAsync(launch, cancellation);
+            return ProcessGroupRunner.RunAsync(launch, watch, cancellation);
         }
 
         throw new PlatformNotSupportedException(

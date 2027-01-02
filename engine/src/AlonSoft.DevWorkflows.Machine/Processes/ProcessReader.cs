@@ -39,6 +39,56 @@ internal sealed class ProcessReader : IProcessReader
     // process that ended leaves the list, even while a handle keeps its ID.
     private static unsafe long? ReadWindowsStartTime(int processId)
     {
+        byte[] list = ReadWindowsProcessList(why => Unreadable(processId, why));
+        fixed (byte* information = list)
+        {
+            for (int offset = 0; ;)
+            {
+                Ntdll.SystemProcessInformation* entry = (Ntdll.SystemProcessInformation*)(information + offset);
+                if (entry->UniqueProcessId == processId)
+                {
+                    return entry->CreateTime;
+                }
+
+                if (entry->NextEntryOffset == 0)
+                {
+                    return null;
+                }
+
+                offset += entry->NextEntryOffset;
+            }
+        }
+    }
+
+    // The memory the running processes with the IDs given hold of their own, their private working sets, from the
+    // machine's list of running processes. An ID no process runs under counts none.
+    internal static unsafe long ReadWindowsPrivateMemory(IReadOnlySet<nint> processIds)
+    {
+        byte[] list = ReadWindowsProcessList(why => new InvalidOperationException($"The machine's processes can't be read: {why}"));
+        long memory = 0;
+        fixed (byte* information = list)
+        {
+            for (int offset = 0; ;)
+            {
+                Ntdll.SystemProcessInformation* entry = (Ntdll.SystemProcessInformation*)(information + offset);
+                if (processIds.Contains(entry->UniqueProcessId))
+                {
+                    memory += entry->WorkingSetPrivateSize;
+                }
+
+                if (entry->NextEntryOffset == 0)
+                {
+                    return memory;
+                }
+
+                offset += entry->NextEntryOffset;
+            }
+        }
+    }
+
+    // The machine's list of running processes, as a chain of entries.
+    private static unsafe byte[] ReadWindowsProcessList(Func<string, Exception> unreadable)
+    {
         int length = 512 * 1024;
         while (true)
         {
@@ -54,24 +104,10 @@ internal sealed class ProcessReader : IProcessReader
 
                 if (status < 0)
                 {
-                    throw Unreadable(processId, new Win32Exception(Ntdll.StatusToError(status)).Message);
+                    throw unreadable(new Win32Exception(Ntdll.StatusToError(status)).Message);
                 }
 
-                for (int offset = 0; ;)
-                {
-                    Ntdll.SystemProcessInformation* entry = (Ntdll.SystemProcessInformation*)(information + offset);
-                    if (entry->UniqueProcessId == processId)
-                    {
-                        return entry->CreateTime;
-                    }
-
-                    if (entry->NextEntryOffset == 0)
-                    {
-                        return null;
-                    }
-
-                    offset += entry->NextEntryOffset;
-                }
+                return buffer;
             }
         }
     }

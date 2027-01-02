@@ -18,4 +18,17 @@ internal sealed class FailingReleaseStore(InMemoryReservationStore inner) : IRes
     public IReservationTransaction BeginWrite() => inner.BeginWrite();
 
     public void Release(long reservationId) => throw new InvalidOperationException("the stand-in store couldn't release the room");
+
+    public void RecordUsage(long reservationId, ResourceDemand? usage) => inner.RecordUsage(reservationId, usage);
+}
+
+/// <summary>The reservations in memory, whose every record of a run's usage fails.</summary>
+internal sealed class FailingUsageStore(InMemoryReservationStore inner) : IReservationStore
+{
+    public IReservationTransaction BeginWrite() => inner.BeginWrite();
+
+    public void Release(long reservationId) => inner.Release(reservationId);
+
+    public void RecordUsage(long reservationId, ResourceDemand? usage) =>
+        throw new InvalidOperationException("the stand-in store couldn't record the run's usage");
 }

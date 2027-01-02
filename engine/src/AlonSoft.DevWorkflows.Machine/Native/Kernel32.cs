@@ -10,6 +10,12 @@ internal static unsafe partial class Kernel32
 {
     public const int JobObjectBasicAccountingInformationClass = 1;
     public const int JobObjectExtendedLimitInformationClass = 9;
+
+    /// <summary><c>JobObjectBasicProcessIdList</c>: the IDs of the job's running processes, after two counts.</summary>
+    public const int JobObjectBasicProcessIdListClass = 3;
+
+    /// <summary><c>ERROR_MORE_DATA</c>: the buffer given holds only part of the information.</summary>
+    public const int ErrorMoreData = 234;
     public const uint JobObjectLimitKillOnJobClose = 0x2000;
     public const uint CreateSuspended = 0x4;
     public const uint CreateUnicodeEnvironment = 0x400;
@@ -46,6 +52,10 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool QueryInformationJobObject(nint job, int informationClass, out JobObjectExtendedLimitInformation information, int length, nint returnLength);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool QueryInformationJobObject(nint job, int informationClass, void* information, int length, nint returnLength);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

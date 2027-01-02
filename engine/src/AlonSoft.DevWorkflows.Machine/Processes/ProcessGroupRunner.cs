@@ -30,7 +30,7 @@ namespace AlonSoft.DevWorkflows.Machine.Processes;
 [UnsupportedOSPlatform("windows")]
 internal static class ProcessGroupRunner
 {
-    public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
+    public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, ProcessUsageWatch? watch, CancellationToken cancellation)
     {
         string program = ProgramResolver.Resolve(launch);
         int terminal = OpenForegroundTerminal();
@@ -49,7 +49,17 @@ internal static class ProcessGroupRunner
 
             try
             {
-                ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
+                using CancellationTokenSource watching = new();
+                Task watched = ProcessTreeUsageWatcher.WatchAsync(watch, group.ReadUsage, started, watching.Token);
+                try
+                {
+                    ending = await WaitForAsync(group, holdsTerminal, cancellation).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await watching.CancelAsync().ConfigureAwait(false);
+                    await watched.ConfigureAwait(false);
+                }
             }
             catch (Exception failure) when (holdsTerminal)
             {
@@ -290,6 +300,16 @@ internal static class ProcessGroupRunner
         private bool reaped;
 
         public int ProcessId => processId;
+
+        // What the group's processes took and hold, read while its leader is unreaped, so the group's ID is still its
+        // own, or null once it's reaped.
+        public (TimeSpan ProcessorTime, long Memory)? ReadUsage()
+        {
+            lock (gate)
+            {
+                return reaped ? null : ProcessGroupUsageReader.Read(processId);
+            }
+        }
 
         public void Signal(int signal)
         {

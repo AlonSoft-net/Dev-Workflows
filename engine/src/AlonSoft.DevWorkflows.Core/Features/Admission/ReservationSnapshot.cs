@@ -8,4 +8,6 @@ namespace AlonSoft.DevWorkflows.Core.Features.Admission;
 /// <param name="Key">The operation it's for.</param>
 /// <param name="Demand">The room it holds.</param>
 /// <param name="ReservedAt">When it was made.</param>
-public sealed record ReservationSnapshot(long Id, ProcessIdentity Holder, OperationKey Key, ResourceDemand Demand, DateTimeOffset ReservedAt);
+/// <param name="Usage">What its run's process tree used at its holder's latest reading, or null where none is recorded.</param>
+public sealed record ReservationSnapshot(
+    long Id, ProcessIdentity Holder, OperationKey Key, ResourceDemand Demand, DateTimeOffset ReservedAt, ResourceDemand? Usage = null);

@@ -25,7 +25,7 @@ internal static class WindowsJobRunner
     // The characters cmd.exe reads as its own syntax in a batch file's command line, even within quotes.
     private static readonly char[] BatchSyntax = ['&', '|', '<', '>', '^', '%', '!', '"', '(', ')', '\r', '\n'];
 
-    public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, CancellationToken cancellation)
+    public static async Task<ProcessRunSnapshot> RunAsync(ProcessLaunch launch, ProcessUsageWatch? watch, CancellationToken cancellation)
     {
         (_, string application, string commandLine) = ReadCommandLine(launch);
 
@@ -48,7 +48,21 @@ internal static class WindowsJobRunner
 
             long started = Stopwatch.GetTimestamp();
             process = StartInJob(job, application, commandLine, launch);
-            await WaitForExitAsync(process.Process, cancellation).ConfigureAwait(false);
+            using (CancellationTokenSource watching = new())
+            {
+                Task watched = ProcessTreeUsageWatcher.WatchAsync(watch, () => ReadUsage(job), started, watching.Token);
+                try
+                {
+                    await WaitForExitAsync(process.Process, cancellation).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // The watch reads the job, so it ends before the job's handle closes.
+                    await watching.CancelAsync().ConfigureAwait(false);
+                    await watched.ConfigureAwait(false);
+                }
+            }
+
             TimeSpan wallTime = Stopwatch.GetElapsedTime(started);
 
             if (!Kernel32.GetExitCodeProcess(process.Process, out uint exitCode))
@@ -87,6 +101,48 @@ internal static class WindowsJobRunner
 
             // Closing the job ends each process of the tree still running.
             _ = Kernel32.CloseHandle(job);
+        }
+    }
+
+    // The processor time the job's processes took, those that ended with them, and the memory its running processes
+    // hold of their own.
+    private static unsafe (TimeSpan ProcessorTime, long Memory)? ReadUsage(nint job)
+    {
+        if (!Kernel32.QueryInformationJobObject(
+                job, Kernel32.JobObjectBasicAccountingInformationClass, out Kernel32.JobObjectBasicAccountingInformation accounting,
+                Marshal.SizeOf<Kernel32.JobObjectBasicAccountingInformation>(), 0))
+        {
+            throw new InvalidOperationException($"The run's job object couldn't be read: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
+        }
+
+        // The list is two counts, the processes assigned and those listed, then an ID for each listed.
+        for (int capacity = 64; ; capacity *= 2)
+        {
+            int length = (2 * sizeof(uint)) + (capacity * sizeof(nint));
+            byte[] buffer = new byte[length];
+            fixed (byte* information = buffer)
+            {
+                if (!Kernel32.QueryInformationJobObject(job, Kernel32.JobObjectBasicProcessIdListClass, information, length, 0))
+                {
+                    int error = Marshal.GetLastPInvokeError();
+                    if (error == Kernel32.ErrorMoreData)
+                    {
+                        continue;
+                    }
+
+                    throw new InvalidOperationException($"The run's job object's processes couldn't be read: {new Win32Exception(error).Message}");
+                }
+
+                uint listed = ((uint*)information)[1];
+                nint* ids = (nint*)(information + (2 * sizeof(uint)));
+                HashSet<nint> processIds = [];
+                for (int index = 0; index < listed; index++)
+                {
+                    _ = processIds.Add(ids[index]);
+                }
+
+                return (TimeSpan.FromTicks(accounting.TotalUserTime + accounting.TotalKernelTime), ProcessReader.ReadWindowsPrivateMemory(processIds));
+            }
         }
     }
 

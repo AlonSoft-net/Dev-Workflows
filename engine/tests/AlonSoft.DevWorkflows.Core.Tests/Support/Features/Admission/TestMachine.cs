@@ -36,11 +36,11 @@ internal sealed class TestMachine
         key, Start, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10 * processors), memory, ProcessTreeAccounting.JobObject));
 
     // Holds room for a run of the process given, reserved a minute before the clock's start, so before any reading of
-    // the load an admission takes.
-    public ReservationSnapshot Hold(long id, ProcessIdentity holder, double processors, long memory)
+    // the load an admission takes, with what its run used at its holder's latest reading, where that's given.
+    public ReservationSnapshot Hold(long id, ProcessIdentity holder, double processors, long memory, ResourceDemand? usage = null)
     {
         ReservationSnapshot reservation = new(
-            id, holder, new OperationKey("example", "example.other", ""), new ResourceDemand(processors, memory), Start - TimeSpan.FromMinutes(1));
+            id, holder, new OperationKey("example", "example.other", ""), new ResourceDemand(processors, memory), Start - TimeSpan.FromMinutes(1), usage);
         Reservations.Hold(reservation);
         return reservation;
     }
