@@ -1,0 +1,18 @@
+# Plain scalars whose type differs between YAML 1.1 and YAML 1.2's core schema.
+on: on
+off: off
+yes: yes
+no: no
+octal12: 0o17
+octal11: 017
+hex: 0x1F
+exponent: 1e3
+tilde: ~
+nullWord: null
+empty:
+capitalTrue: True
+quotedTrue: "true"
+infinity: .inf
+date: 2027-01-02
+sexagesimal: 1:30
+plusInteger: +12

@@ -1,0 +1,86 @@
+# A project that customizes the built-in integration and release workflows.
+schemaVersion: 1
+
+project:
+  name: example-app
+
+engine:
+  version: 2.0.0
+
+hosts:
+  primary:
+    provider: github
+    repository: example-org/example-app
+
+groups:
+  quality:
+    steps:
+      formatting:
+        uses: code.format
+      localization:
+        uses: localization.check
+      documentation:
+        uses: documents.check
+
+workflows:
+  integration:
+    extends: default.integration
+    description: |
+      The integration workflow, with the project's own checks
+      before the landing.
+    hooks:
+      before:
+        - uses: example.prepare-environment
+      onFailure:
+        - uses: example.collect-diagnostics
+      finally:
+        - uses: example.cleanup
+    steps:
+      build:
+        with:
+          configuration: Release
+          warningsAsErrors: true
+      browser:
+        enabled: false
+      localization:
+        uses: example.localization
+        needs: build
+        before: landing
+      architecture:
+        uses: example.architecture
+        needs: [build]
+        before: landing
+      integration-tests:
+        hooks:
+          before:
+            - uses: example.prepare-database
+          finally:
+            - uses: example.release-database
+      quality:
+        uses: group.quality
+        before: landing
+
+  release:
+    extends: default.release
+    steps:
+      packages:
+        uses: packages.check
+        when:
+          all:
+            - publishesPackages
+            - releaseIsStable
+
+policies:
+  source:
+    protectedBranch: main
+  production:
+    approvals:
+      - role: owner
+        count: 1
+      - role: administrator
+        count: 1
+    distinctApprovers: true
+    requires:
+      - verifiedCandidate
+      - verifiedArtifacts
+      - completedReview

@@ -1,0 +1,7 @@
+artifacts/
+out/
+results/
+packages/
+fixtures/large.yaml
+fixtures/malformed/deep-nesting.yaml
+fixtures/malformed/huge-scalar.yaml

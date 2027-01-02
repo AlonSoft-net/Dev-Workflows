@@ -1,0 +1,6 @@
+schemaVersion: 1
+project:
+  name: example
+  name: other
+engine:
+  version: 2.0.0

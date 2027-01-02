@@ -1,0 +1,4 @@
+schemaVersion: abc
+project:
+  name: example
+  colour: red
