@@ -12,14 +12,14 @@ records, and its dependency management, trust model direction and identity, as
 [the latest decision](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
 records. [Its implementation plan](workflow-engine-implementation-plan.md) lists the steps.
 
-It describes one .NET program, `dev-workflows`, that replaces the `1.x` PowerShell tooling area by area, as one
-infrastructure designed whole under
-[the `2.0.0` direction](../decisions.md#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned).
-Its center is a workflow engine: a project states its requirements in its configuration, and the engine resolves,
-plans, admits and executes the workflows that meet them, as
-[the configuration and workflows design](configuration-and-workflows-design.md) sets out. Its records are data, and the documents a person reads are rendered from them. It requires no host: the machine
-verifies, lands, releases and installs on its own, and reaches GitHub, or any other host, through interfaces of the
-engine's own.
+It describes MontaFlow, a development orchestration engine: one .NET program, `montaflow`, that replaces the `1.x`
+PowerShell tooling area by area, as one infrastructure designed whole under [the `2.0.0`
+direction](../decisions.md#200-keeps-no-compatibility-with-1x-and-is-designed-as-one-whole-from-what-dev-workflows-has-learned).
+Its center is a workflow engine: a project states its requirements in its configuration, and the engine resolves, plans,
+admits and executes the workflows that meet them, as [the configuration and workflows
+design](configuration-and-workflows-design.md) sets out. Its records are data, and the documents a person reads are
+rendered from them. It requires no host: the machine verifies, lands, releases and installs on its own, and reaches
+GitHub, or any other host, through interfaces of the engine's own.
 
 The `1.x` tooling is about 29,700 lines of PowerShell: 22,700 in 18 modules, 2,000 in 5 commands and 4,900 in 14
 actions and the automation's scripts, with about 23,100 lines of tests. Each command a session runs starts PowerShell
@@ -192,7 +192,7 @@ status changes is stated in 6 documents.
   and the approvals it needs. It's read from the project's trusted source, never from the candidate.
 - **An execution plan** is what the engine will run for a workflow, and why: each step scheduled, omitted or reused,
   their order, and the resources, approvals and capabilities they need. It's made with no side effect.
-- **The program, `dev-workflows`,** runs the engine's front ends: a command line, and an MCP server for agent
+- **The program, `montaflow`,** runs the engine's front ends: a command line, and an MCP server for agent
   sessions.
 - **A host** is a service a project's repository and CI live on, such as GitHub, GitLab, Azure DevOps or Forgejo. The
   engine reaches it only through [the host interfaces](#the-host-interfaces).
@@ -214,16 +214,16 @@ status changes is stated in 6 documents.
   rendered document that states it: the project rules, the machine rules and the skills.
 - **A link name** is how a record or a fragment links to a document's section, such as
   `docs/verification.md#the-affected-set`, checked when it's rendered.
-- **The machine store** is one SQLite database for the machine, `~/.dev-workflows/machine.db`, holding its
+- **The machine store** is one SQLite database for the machine, `~/.montaflow/machine.db`, holding its
   operational state: admission's measurements and reservations, live progress, the projects' pins, the work registry,
   peer waits and the record of passes.
-- **The project's configuration** is `dev-workflows.yaml` at the repository's root, and the files it references,
+- **The project's configuration** is `montaflow.yaml` at the repository's root, and the files it references,
   under one versioned schema: the project's identity, the engine release it pins, its workflows, its verification,
   its resources, its policies' source, its releases, its destinations and its hosts.
 - **A distribution** is a release's program for each supported platform, a Native AOT binary, with the SHA-256 digest
   of each.
-- **The launcher** is the `dev-workflows` a session runs. It reads the release a project pins, installs it where the
-  machine lacks it, and runs that release's program from the machine's Dev-Workflows home.
+- **The launcher** is the `montaflow` a session runs. It reads the release a project pins, installs it where the
+  machine lacks it, and runs that release's program from the machine's MontaFlow home.
 - **A resource's lifetime** is what it lasts as long as: an execution, a session, a piece of work, or the project, as
   [Resources and their lifetimes](#resources-and-their-lifetimes) sets out.
 - **A contract** is the versioned JSON shape of an engine operation's input and output, the same for the command
@@ -247,7 +247,7 @@ flowchart LR
 - **The areas are operations and workflows on that pipeline,** with no execution mechanism of their own: the
   documents check, the affected set, integration, landing, release, publishing and deployment.
 - **An operation runs on its own through the same pipeline,** as a plan of one step, with the same contracts,
-  policies, admission, diagnostics and results. `dev-workflows documents check` needs no workflow.
+  policies, admission, diagnostics and results. `montaflow documents check` needs no workflow.
 - **Five questions are answered apart:**
 
   | Question | Answered by |
@@ -275,7 +275,7 @@ dependency, a deployment boundary or a test calls for one, once something uses i
 
 ### The layers
 
-Each name in the diagram is its assembly's, after `AlonSoft.DevWorkflows.`, and each arrow is a reference.
+Each name in the diagram is its assembly's, after `AlonSoft.MontaFlow.`, and each arrow is a reference.
 
 ```mermaid
 flowchart BT
@@ -300,24 +300,24 @@ flowchart BT
 
 | Layer | Assembly | What it holds | References |
 | --- | --- | --- | --- |
-| The contracts | `AlonSoft.DevWorkflows.Contracts` | Each engine operation's input and output, the gate attestation's predicate, and their versions, with no logic | — |
-| The engine | `AlonSoft.DevWorkflows.Core` | The engine as a library: the configuration, workflow and policy models, composition, resolution, planning and execution, the operations' definitions, the records' model and rules, Markdown scanning and rendering, the dependency model and the affected set, admission, versions, landings and releases, the host interfaces, and the interfaces it reads and runs through | Contracts |
-| An adapter | `AlonSoft.DevWorkflows.Yaml` | YAML's syntax: reading the configuration into syntax trees with each value's position, and editing it while keeping its representation | Core |
-| An adapter | `AlonSoft.DevWorkflows.Git` | Git, run as a process, its machine-readable output parsed as bytes | Core |
-| An adapter | `AlonSoft.DevWorkflows.Machine` | The machine as a runner: running operations and extensions as processes, measuring each run's processor time and memory, and the machine's signing providers | Core |
-| An adapter | `AlonSoft.DevWorkflows.GitHub` | GitHub's adapter for the host interfaces: its API, Actions, artifacts and rulesets | Core |
-| An adapter | `AlonSoft.DevWorkflows.Storage` | The record store's files and the machine store's database | Core |
-| An adapter | `AlonSoft.DevWorkflows.Packages` | Each package ecosystem: NuGet and npm, and one more as an addition | Core |
-| A front end | `AlonSoft.DevWorkflows.CommandLine` | The commands, on System.CommandLine | Core |
-| A front end | `AlonSoft.DevWorkflows.Mcp` | The MCP server's tools, on the MCP SDK | Core |
-| The program | `AlonSoft.DevWorkflows` | `dev-workflows`: its entry point, which composes the other assemblies and runs the command it's given | All of them |
+| The contracts | `AlonSoft.MontaFlow.Contracts` | Each engine operation's input and output, the gate attestation's predicate, and their versions, with no logic | — |
+| The engine | `AlonSoft.MontaFlow.Core` | The engine as a library: the configuration, workflow and policy models, composition, resolution, planning and execution, the operations' definitions, the records' model and rules, Markdown scanning and rendering, the dependency model and the affected set, admission, versions, landings and releases, the host interfaces, and the interfaces it reads and runs through | Contracts |
+| An adapter | `AlonSoft.MontaFlow.Yaml` | YAML's syntax: reading the configuration into syntax trees with each value's position, and editing it while keeping its representation | Core |
+| An adapter | `AlonSoft.MontaFlow.Git` | Git, run as a process, its machine-readable output parsed as bytes | Core |
+| An adapter | `AlonSoft.MontaFlow.Machine` | The machine as a runner: running operations and extensions as processes, measuring each run's processor time and memory, and the machine's signing providers | Core |
+| An adapter | `AlonSoft.MontaFlow.GitHub` | GitHub's adapter for the host interfaces: its API, Actions, artifacts and rulesets | Core |
+| An adapter | `AlonSoft.MontaFlow.Storage` | The record store's files and the machine store's database | Core |
+| An adapter | `AlonSoft.MontaFlow.Packages` | Each package ecosystem: NuGet and npm, and one more as an addition | Core |
+| A front end | `AlonSoft.MontaFlow.CommandLine` | The commands, on System.CommandLine | Core |
+| A front end | `AlonSoft.MontaFlow.Mcp` | The MCP server's tools, on the MCP SDK | Core |
+| The program | `AlonSoft.MontaFlow` | `montaflow`: its entry point, which composes the other assemblies and runs the command it's given | All of them |
 
 - **`Contracts` references nothing and holds no logic,** so a tool that reads the engine's answers can take it alone.
 - **`Core` references `Contracts` alone,** and no process, file system, network, SQLite, host or agent type. It reads
   and runs through interfaces the adapters implement, so every rule is tested in memory. Its operations take and
   return their contracts, so the engine's model becomes a contract once, in `Core`.
 - **An adapter or a front end references `Core` alone.** Each further host is an adapter of its own, such as
-  `AlonSoft.DevWorkflows.GitLab`, so a project composes only the hosts it uses. YAML's syntax is an adapter too, so
+  `AlonSoft.MontaFlow.GitLab`, so a project composes only the hosts it uses. YAML's syntax is an adapter too, so
   the library that reads it stays out of `Core`, and the engine's model is independent of its format.
 - **A front end holds no rule.** It maps its input to an operation and the operation's result back, and it's the one
   assembly that takes its library, System.CommandLine or the MCP SDK.
@@ -387,7 +387,7 @@ Each vocabulary has one form, so a name's shape says what kind of name it is.
 
 - **Each assembly has a test assembly, `<Assembly>.Tests`,** whose folders mirror its assembly's, with `Support/`
   mirroring them for its fakes. Fakes that several test assemblies share are in
-  `AlonSoft.DevWorkflows.Tests.Support`, and `AlonSoft.DevWorkflows.Architecture.Tests` holds the references the layers
+  `AlonSoft.MontaFlow.Tests.Support`, and `AlonSoft.MontaFlow.Architecture.Tests` holds the references the layers
   allow. The tests run with xUnit on Microsoft.Testing.Platform.
 - **`benchmarks/` holds the benchmarks,** whose results are recorded.
 - **`engine/` holds what every assembly shares:** the .NET SDK the release pins, each package's version, once, and the
@@ -396,7 +396,7 @@ Each vocabulary has one form, so a name's shape says what kind of name it is.
 
 ```text
 engine/
-├── AlonSoft.DevWorkflows.slnx
+├── AlonSoft.MontaFlow.slnx
 ├── global.json, Directory.Build.props, Directory.Packages.props
 ├── src/            an assembly to a folder, named as the assembly
 ├── tests/          a test assembly to a folder, named as the test assembly
@@ -408,10 +408,10 @@ engine/
 The engine adopts each host's own services and builds none of its own: no CI service, no scheduler and no code host.
 What it owns is the contract those services run: what a gate run is, and what its result states.
 
-| Need | Adopted | Dev-Workflows builds |
+| Need | Adopted | MontaFlow builds |
 | --- | --- | --- |
 | Keeping the repository | Git, on any host or none | Nothing |
-| Running every job on a commit | A host's CI, such as GitHub Actions, GitLab CI, Azure Pipelines or Forgejo Actions, and the machine | A minimal workflow for each host, generated from the engine's definition of the jobs, each step a call to `dev-workflows` |
+| Running every job on a commit | A host's CI, such as GitHub Actions, GitLab CI, Azure Pipelines or Forgejo Actions, and the machine | A minimal workflow for each host, generated from the engine's definition of the jobs, each step a call to `montaflow` |
 | Scheduling the nightly run, the watcher and the taker | A host's schedule, or the operating system's scheduler on the machine | Nothing |
 | Stating a gate run's result | An in-toto attestation, the format SLSA, GitHub and GitLab use | The schema of what a gate run states |
 | Branches, their protection, tags and pull requests | Each host's API | An adapter for each host |
@@ -425,7 +425,7 @@ What it owns is the contract those services run: what a gate run is, and what it
   runner, and each host's CI another.
 - **The publishing destinations,** as they are today.
 
-A schedule needs no interface. The host's schedule or the operating system's scheduler runs a `dev-workflows`
+A schedule needs no interface. The host's schedule or the operating system's scheduler runs a `montaflow`
 command, which decides whether there's work.
 
 ### Capabilities
@@ -456,7 +456,7 @@ The direction is approved, and the replacement for today's release verification 
 [the trust model](#the-trust-model).
 
 - **A gate run states its result as an in-toto statement.** Its subject is the commit, by its git commit digest, and
-  each artifact the run built, by its SHA-256 digest. Its predicate, a type Dev-Workflows defines and versions, gives
+  each artifact the run built, by its SHA-256 digest. Its predicate, a type MontaFlow defines and versions, gives
   each check, its verdict and its configuration, the runner, and when the run started and ended.
 - **It's signed where it's made, in a DSSE envelope,** the format in-toto signs with. Signing mechanisms are
   interchangeable providers, such as the key git signs the machine's commits with, a protected signing key a host
@@ -587,7 +587,7 @@ under a fixed load. A small operation never routinely waits behind an unrelated 
 ### Measuring admission
 
 - **Each run records when it asked, when it started and when it ended,** with its class, so
-  `dev-workflows admission report` gives the feedback latency of interactive runs and the throughput of batch runs.
+  `montaflow admission report` gives the feedback latency of interactive runs and the throughput of batch runs.
 - **A change to admission is measured in paired runs** against the commit before it, for both latency and throughput,
   and kept only where it helps.
 - **The same rule holds on every machine and runner,** each against its own processors and memory, and no project
@@ -617,7 +617,7 @@ changed.
 
 - **Every record gives `schemaVersion`, and a release reads and writes one schema, its own.** A record of any other
   schema is refused, naming the command that converts it.
-- **`dev-workflows records migrate` converts a project's records** to the release's schema, as a step of its own in
+- **`montaflow records migrate` converts a project's records** to the release's schema, as a step of its own in
   the commit that takes the release, never inside another command.
 - **A record's prose is a Markdown fragment** in a string field: a decision's reasoning, a change's line.
 - **The files are written one way:** two-space indentation, properties in their schema's order, LF line endings and
@@ -674,7 +674,7 @@ records cover a record's file apart from its number, and a rendered document thr
 - **The documents check renders each document in memory** and compares it with the committed file. A difference
   names the document, its first differing line and the record to edit. It replaces most of the 6,862-line documents
   module.
-- **After a merge or a rebase, `dev-workflows render` regenerates every rendered document** from the combined
+- **After a merge or a rebase, `montaflow render` regenerates every rendered document** from the combined
   records, so a conflict in a rendered document always resolves without a merge driver. A merge driver the install
   configures in each clone only saves that step.
 
@@ -684,7 +684,7 @@ records cover a record's file apart from its number, and a rendered document thr
 - **The program holds the rules, the fragments and the templates,** built in from the repository, and renders every
   copy a project or the machine uses: the machine rules, the project rules, the skills, the agents' definitions, the
   hooks and each host's workflows, with absolute links at its own release. A project's install needs no checkout of
-  Dev-Workflows, and no copy of a rule is kept by hand.
+  MontaFlow, and no copy of a rule is kept by hand.
 - **The documents check holds each rendered copy a project commits** to its rendering, as it holds a rendered document.
 - **Opening a version changes `VERSION` and adds the version's first change,** and nothing else.
 - **A rule's text is a fragment,** included by name where it's stated, so a rule changes in one file. A written
@@ -701,7 +701,7 @@ visible all the time, and reporting it never becomes repository maintenance.
 | What | Investigating, implementing, testing, reviewing, waiting for resources, waiting for another session, fixing a failed verification | Work starting and ending, a decision, an approval needed, a block, a deferral, a release |
 | Kept in | The machine store | The record store, in the repository |
 | A change takes | One write to the machine store, with no commit, push or verification run | A record changed in the commit of the work that establishes it, wherever there's one |
-| Read through | `dev-workflows status`, and the stalls `Watch-Work` reports | The roadmap and the changelog rendered on `dev` |
+| Read through | `montaflow status`, and the stalls `Watch-Work` reports | The roadmap and the changelog rendered on `dev` |
 
 - **A milestone goes in the commit of the work that establishes it:** a start in the work's first change, an approval
   needed in the change that proposes, an end in its last change, and a release in the release's own commit.
@@ -709,10 +709,10 @@ visible all the time, and reporting it never becomes repository maintenance.
   change of its own, and lands as any change does.
 
 ```text
-dev-workflows item start workflow-engine
-dev-workflows progress set Testing --item workflow-engine
-dev-workflows change add --kind Fixed --item project-sessions --text "..."
-dev-workflows decision add --by maintainer --file decision.json
+montaflow item start workflow-engine
+montaflow progress set Testing --item workflow-engine
+montaflow change add --kind Fixed --item project-sessions --text "..."
+montaflow decision add --by maintainer --file decision.json
 ```
 
 The record commands write the record and render the documents in the working tree, for the work's commit to carry.
@@ -813,7 +813,7 @@ before the shared database is built, by these rules:
 
 ## The distribution and the install
 
-The program is distributed as a Native AOT binary. `dev-workflows --version` runs four to eighteen times faster in it
+The program is distributed as a Native AOT binary. `montaflow --version` runs four to eighteen times faster in it
 than in the other builds, in a fraction of their memory, and SQLite, the MCP SDK and each YAML library considered
 compile for it with no trimming or AOT warning. A Native AOT binary needs no .NET SDK or runtime where it runs, and a
 binary is its digest, so a valid install is reused with nothing to invalidate: a pushed tag never moves.
@@ -826,7 +826,7 @@ process's whole run, over 30 runs after 3 warm-ups, in milliseconds, for Windows
 
 | Workload | Native AOT | ReadyToRun | JIT | Self-contained single file |
 | --- | --- | --- | --- | --- |
-| `dev-workflows --version` | 11.2, 4.2, 8.8 | 64.0, 52.0, 57.5 | 78.5, 77.0, 77.9 | 63.2, 44.4, 41.5 |
+| `montaflow --version` | 11.2, 4.2, 8.8 | 64.0, 52.0, 57.5 | 78.5, 77.0, 77.9 | 63.2, 44.4, 41.5 |
 | The repository's Markdown documents, their anchors and relative links read and checked | 30.6, 22.9, 22.9 | 76.9, 57.3, 61.0 | 117.5, 103.0, 112.3 | 79.7, 56.7, 58.4 |
 | SQLite in WAL mode: two tables, 100 inserts in one transaction and a query | 14.9, 8.2, 13.3 | 71.7, 56.0, 73.7 | 79.4, 75.4, 91.9 | 72.3, 51.6, 56.5 |
 | An MCP session over standard input and output: start, initialize, list the tools and call one | 14.5, 10.5, 11.8 | 133.2, 137.9, 128.6 | 179.1, 208.0, 187.5 | 92.7, 76.4, 74.2 |
@@ -889,7 +889,7 @@ Five trusts are established apart, each on its own evidence:
 
 - **The install verifies the whole distribution before any part of it runs.** It downloads its platform's files from
   the release, from a mirror the project authorizes, or from a local distribution, and checks each file's digest
-  against the pin. It keeps the files read-only in the machine's Dev-Workflows home, filed by version and platform. A
+  against the pin. It keeps the files read-only in the machine's MontaFlow home, filed by version and platform. A
   mirror or a local distribution is verified by the same digests.
 - **A cached distribution is verified against the pin,** every file of it, before the launcher first runs it for a
   project, and again whenever one of its files changes.
@@ -902,17 +902,17 @@ Five trusts are established apart, each on its own evidence:
   release's runtime requirements, the launcher refuses, naming the platform and the platforms the release supports.
 - **A clean machine needs nothing first.** Its first binary comes from a release's distribution and is verified
   against a digest established independently of the download: the project's pin, or the release's digests verified as
-  the take verifies them. `dev-workflows install` then sets up the machine's home.
+  the take verifies them. `montaflow install` then sets up the machine's home.
 - **An upgrade or a downgrade is a change of the pin,** taken in a commit of its own. The launcher installs the version
   the pin names, and the earlier version stays while another project pins it or a process runs it.
 - **An install that fails leaves the home as it was.** The launcher refuses, naming the release, the platform and what
   failed, and never runs another version in the pin's place.
 - **Recovery:** a distribution with a file that fails its verification is moved aside and installed again, and a
   missing one is installed from the pin.
-- **A version leaves the home** once no registered project pins it and no process runs it. `dev-workflows uninstall`
+- **A version leaves the home** once no registered project pins it and no process runs it. `montaflow uninstall`
   removes the home itself, naming what it keeps.
 
-### Dev-Workflows itself
+### MontaFlow itself
 
 - **Its development builds and tests the program from the working tree** with the SDK `global.json` pins, on the JIT
   runtime where the machine lacks a native toolchain.
@@ -921,7 +921,7 @@ Five trusts are established apart, each on its own evidence:
   landing, the release or the install does.
 - **Each release is built and released by tooling trusted before it:** the `1.0.0` release tooling releases the first
   `2.x` releases, and a pinned `2.x` engine each later one once its release workflow exists, as
-  [Dev-Workflows' own transition](#dev-workflows-own-transition) sets out. No release has to be understood by the
+  [MontaFlow's own transition](#montaflows-own-transition) sets out. No release has to be understood by the
   release before it.
 - **A release's program can always be built again from its tag,** with the SDK its `global.json` pins and the packages
   its lock files record, so recovery needs no unbroken chain of binaries.
@@ -1057,7 +1057,7 @@ holds a business or workflow rule of its own: each maps its input to an operatio
 
 - **The command line** uses `System.CommandLine`. Every command gives `--json`, its contract, beside text for a
   person.
-- **The MCP server, `dev-workflows mcp`,** comes once the record commands exist. It runs over standard input and
+- **The MCP server, `montaflow mcp`,** comes once the record commands exist. It runs over standard input and
   output, started by Claude Code with each session from the project's `.mcp.json`, which the engine renders. It stays
   running for the session, so its calls pay no start. It runs without the .NET Generic Host, which adds 8 to 13 ms to
   each start and 2 to 2.6 MiB to the binary, as [the measurements](#what-the-measurements-show) show. Claude Code's
@@ -1075,11 +1075,11 @@ holds a business or workflow rule of its own: each maps its input to an operatio
 
 - **`1.0.0` carries `1.0.0-rc.12`'s capabilities,** and the `1.x` line goes on working on its own. A `1.x` defect is
   fixed on a `release/1.0` line, opened when the first fix is needed.
-- **The engine is developed under `2.0.0`,** from `2.0.0-alpha.1`, while only Dev-Workflows runs the program, and in
+- **The engine is developed under `2.0.0`,** from `2.0.0-alpha.1`, while only MontaFlow runs the program, and in
   previews from the first release a project takes. At least one preview and one release candidate come before
   `2.0.0`, as [Stages](../versions.md#stages) requires.
 - **Each project keeps working on its `1.x` pin** until what it uses has its replacement. It then migrates through
-  `dev-workflows migrate`, and uses `2.0.0`'s infrastructure alone.
+  `montaflow migrate`, and uses `2.0.0`'s infrastructure alone.
 
 ### The stages
 
@@ -1090,9 +1090,9 @@ part of the intended architecture, and none is a temporary implementation alread
 
 - **Each stage replaces its area outright.** Its commands land, and in the same stage the `1.x` PowerShell they
   replace is deleted, with its tests and its instructions' text, once the replacement gives the coverage required. No
-  wrapper, alias or legacy mode keeps a `1.x` name. What Dev-Workflows' own landing and release need goes only once a
-  pinned release carries its replacement, as [Dev-Workflows' own transition](#dev-workflows-own-transition) sets out.
-- **Each stage moves its area's configuration** to `dev-workflows.yaml`, and removes the old configuration and the code
+  wrapper, alias or legacy mode keeps a `1.x` name. What MontaFlow's own landing and release need goes only once a
+  pinned release carries its replacement, as [MontaFlow's own transition](#montaflows-own-transition) sets out.
+- **Each stage moves its area's configuration** to `montaflow.yaml`, and removes the old configuration and the code
   that reads it in the same stage, so no fact has two sources. A migration command may read the old form, and the
   engine never does.
 - **The `1.x` implementation is a source of experience and regression cases.** A stage's tests keep its relevant
@@ -1107,9 +1107,9 @@ part of the intended architecture, and none is a temporary implementation alread
 
 | Stage | Its MVP |
 | --- | --- |
-| 1. The foundation and the distribution | `dev-workflows --version` run through a project's pin on Windows, Linux and macOS, from the release's verified binary |
-| 2. The documents check | `documents.check`, the first operation, run directly and by Dev-Workflows' gate in place of `Test-DocumentLink`, measured against it, which is the first operational MVP |
-| 3. The configuration and the first workflow | `dev-workflows.yaml` validated, inspected and explained, and `default.integration` resolved, planned and run on the machine with `documents.check` as its step |
+| 1. The foundation and the distribution | `montaflow --version` run through a project's pin on Windows, Linux and macOS, from the release's verified binary |
+| 2. The documents check | `documents.check`, the first operation, run directly and by MontaFlow's gate in place of `Test-DocumentLink`, measured against it, which is the first operational MVP |
+| 3. The configuration and the first workflow | `montaflow.yaml` validated, inspected and explained, and `default.integration` resolved, planned and run on the machine with `documents.check` as its step |
 | 4. Measured admission and the machine store | Each operation admitted by its measured demand, with reservations held by their processes and recovered when they end, on the machine store's first tables |
 | 5. Integration and landing | The integration workflow's affected set from the operations' declared inputs, the landing from the program, the git hooks, and a worktree for each session |
 | 6. The records, their rendering and the fragments | Work items: their schema and identity, the roadmap rendered from them, the render check, numbering at landing, and the `item` and `progress` commands, taking in item 84 |
@@ -1117,7 +1117,7 @@ part of the intended architecture, and none is a temporary implementation alread
 | 8. The hosts | The host interfaces, with GitHub's adapter and the machine's passing the contract tests, and each host's workflows generated |
 | 9. Releases, attestations, packages and publishing | The release workflow under the approved trust model, with the gate's attestation verified beside today's release verification until it shows equal guarantees |
 | 10. The automation | The watcher, the taker and the sync on the host interfaces, with the nightly run on the operating system's scheduler as well as the host's |
-| 11. Each project's migration | `dev-workflows migrate` converting a project's configuration and records and taking its pin in one commit, removed once every project has migrated |
+| 11. Each project's migration | `montaflow migrate` converting a project's configuration and records and taking its pin in one commit, removed once every project has migrated |
 
 - **The stages follow the priorities:** the foundation and the distribution; then the documents check, the
   configuration, the first workflow, its planning, admission and the machine store; then the records and the
@@ -1135,9 +1135,9 @@ part of the intended architecture, and none is a temporary implementation alread
 - **A migration converts a project's Markdown records to data** in the commit that takes the release, and renders them
   back to show nothing was lost.
 
-### Dev-Workflows' own transition
+### MontaFlow's own transition
 
-Dev-Workflows builds, verifies and releases its `2.x` line with tooling trusted before it, and removes nothing that
+MontaFlow builds, verifies and releases its `2.x` line with tooling trusted before it, and removes nothing that
 tooling needs until a pinned release carries its replacement.
 
 - **The `1.0.0` release tooling releases the `2.x` line** until stage 9's release workflow does: `New-Candidate` and
@@ -1150,14 +1150,14 @@ tooling needs until a pinned release carries its replacement.
   - the gate workflow's run on the candidate, and its gate record.
 - **Attaching the binaries changes the release workflow and its template together,** since the release command holds
   the one to the other.
-- **`dev-workflows.yaml` starts with the facts the engine reads first,** in stage 3. Each later fact moves from
+- **`montaflow.yaml` starts with the facts the engine reads first,** in stage 3. Each later fact moves from
   `dev-workflows.json` in the stage that replaces its last reader, the `watcher` section with the automation in stage
   10, so no fact is in both files. `dev-workflows.json` goes with its last section.
-- **The landing moves once a pinned release carries it.** Stage 5's landing is released in an alpha, Dev-Workflows
+- **The landing moves once a pinned release carries it.** Stage 5's landing is released in an alpha, MontaFlow
   pins that alpha and lands with it, and `Complete-Landing` is deleted in a change the pinned alpha lands. What's
   being changed never lands itself.
 - **The release moves the same way.** The `1.0.0` tooling releases the alpha that carries stage 9's release workflow,
-  Dev-Workflows pins it, and the next release is the first the engine makes. The `1.0.0` checkout stays in the home
+  MontaFlow pins it, and the next release is the first the engine makes. The `1.0.0` checkout stays in the home
   until the engine has made a release.
 - **A pinned release that can't land its own fix is recovered** through the release before it, or, where no release
   works, through the engine built from a trusted tag's source, as the trust model sets out for a change of pin.
@@ -1171,7 +1171,7 @@ The cases of the configuration, workflows, hooks and policies are in
 | --- | --- |
 | A record that doesn't parse, or breaks its schema | The command names the file, the field and what was wrong, and renders nothing |
 | A rendered document edited by hand | The documents check names the document, its first differing line and the record to edit |
-| Two branches change the same record | Git reports a conflict in that one file, and `dev-workflows render` regenerates the rendered documents from the combined records |
+| Two branches change the same record | Git reports a conflict in that one file, and `montaflow render` regenerates the rendered documents from the combined records |
 | Two landings number records at once | The second finds `dev` moved, refuses, and prepares again from the new tip, taking the next numbers |
 | A branch gives a slug `dev` already holds | The landing refuses, naming both records |
 | A pin names a release the machine doesn't have | The launcher installs it from the pin, verified, before it runs it |
@@ -1186,7 +1186,7 @@ The cases of the configuration, workflows, hooks and policies are in
 | The machine store can't be opened, or fails its integrity check | It's moved aside, named and started afresh, and every check runs and is measured again |
 | A run crashes holding a reservation | The next admission finds its holder gone and releases its room |
 | A check never measured | It asks for the room a `1.x` run asks for, and its first run records its demand |
-| A record of a schema other than the release's | The program refuses it, naming `dev-workflows records migrate` for an earlier schema and the release that reads it for a later one |
+| A record of a schema other than the release's | The program refuses it, naming `montaflow records migrate` for an earlier schema and the release that reads it for a later one |
 | A project on the machine pins `1.x` | Its tooling keeps its own files, which the program never reads, and its runs count through the machine's load |
 | The host can't be reached | What the machine does on its own goes on. A step that needs the host, a push, a check only its runners can run or its branches' protection, refuses, naming the host and the step |
 | A host lacks a capability a step needs | The step refuses, naming the capability and the host |
@@ -1210,7 +1210,7 @@ A work item's record:
 }
 ```
 
-A command's contract, as `dev-workflows documents check --json` might answer:
+A command's contract, as `montaflow documents check --json` might answer:
 
 ```json
 {
@@ -1267,7 +1267,7 @@ A command's contract, as `dev-workflows documents check --json` might answer:
   and keep each command's start.
 - **A daemon for the whole machine,** which brings starting, stopping, recovery and securing an endpoint, for what
   the machine store's transactions already give.
-- **A CI service, scheduler or code host of Dev-Workflows' own,** which adds services to run and secure, where each
+- **A CI service, scheduler or code host of MontaFlow's own,** which adds services to run and secure, where each
   host's own already do the work.
 - **A gate's result read from one host's runs** as the only release verification, which ties every release to that
   host.

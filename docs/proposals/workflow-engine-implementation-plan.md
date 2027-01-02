@@ -3,16 +3,16 @@
 [Approved design](workflow-engine-design.md) ·
 [Configuration and workflows design](configuration-and-workflows-design.md) · [Roadmap](../roadmap.md)
 
-The steps build [the workflow engine design](workflow-engine-design.md) and
-[the configuration and workflows design](configuration-and-workflows-design.md) in Dev-Workflows, stage by stage, as
-[the decision](../decisions.md#the-workflow-engine-design-is-approved-with-amendments) approved the first,
-[its revision for `2.0.0`](../decisions.md#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments)
-revised it, and
-[the configurable workflows decision](../decisions.md#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
-restructured it, and
-[the latest approval](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
-approved its dependency management, amended its configuration and set its identity. Each step lands on its own,
-through the cycle the tooling has by then, and each changes the records its change makes false in the same commit.
+The steps build [the workflow engine design](workflow-engine-design.md) and [the configuration and workflows
+design](configuration-and-workflows-design.md) in MontaFlow's repository, stage by stage, as [the
+decision](../decisions.md#the-workflow-engine-design-is-approved-with-amendments) approved the first, [its revision for
+`2.0.0`](../decisions.md#the-workflow-engine-designs-revision-for-200-is-approved-with-amendments) revised it, and [the
+configurable workflows
+decision](../decisions.md#the-engine-is-built-around-configurable-workflows-and-each-project-configures-what-it-needs)
+restructured it, and [the latest
+approval](../decisions.md#the-dependency-design-the-configuration-design-and-the-montaflow-identity-are-approved-with-amendments)
+approved its dependency management, amended its configuration and set its identity. Each step lands on its own, through
+the cycle the tooling has by then, and each changes the records its change makes false in the same commit.
 
 - **Each step lands in increments that take minutes,** as
   [the increments decision](../decisions.md#work-is-built-in-increments-that-take-minutes) sets out, and its
@@ -35,11 +35,11 @@ through the cycle the tooling has by then, and each changes the records its chan
   MontaFlow once the release no longer depends on the `1.0.0` release tooling, which names it, on the maintainer's
   word for the repository's setting. The naming's formal clearance comes before any public distribution.
 - **Each step replaces its area outright:** the `1.x` PowerShell it replaces is deleted in the step, with its tests
-  and its instructions' text, once the replacement gives the coverage required. What Dev-Workflows' own landing and
+  and its instructions' text, once the replacement gives the coverage required. What MontaFlow's own landing and
   release need goes once a pinned release carries its replacement, as
-  [Dev-Workflows' own transition](workflow-engine-design.md#dev-workflows-own-transition) sets out. The step's tests
+  [MontaFlow's own transition](workflow-engine-design.md#montaflows-own-transition) sets out. The step's tests
   keep the relevant scenarios of the `1.x` tests, and paired runs show its benefit.
-- **Each step moves its area's configuration** to `dev-workflows.yaml`, and removes the old configuration and the
+- **Each step moves its area's configuration** to `montaflow.yaml`, and removes the old configuration and the
   code that reads it in the same step.
 - **Each step reviews the recorded decisions of its area** as it reaches them, and supersedes each that no longer
   holds.
@@ -69,7 +69,7 @@ through the cycle the tooling has by then, and each changes the records its chan
      runner as a protected build, and attached to the release with the release workflow and its template changed
      together.
   6. The YAML subset reader, on the library the maintainer chooses, with each value's source location and every
-     construct outside the subset refused. The configuration's first schema: `dev-workflows.yaml` with the project's
+     construct outside the subset refused. The configuration's first schema: `montaflow.yaml` with the project's
      identity and the engine's pin, `configuration.validate`, and the take that writes the pin.
   7. The install and the launcher: the whole distribution verified against the pin before any part of it runs,
      installs and replacements that are atomic, run concurrently and survive an interruption, a cached
@@ -108,7 +108,7 @@ through the cycle the tooling has by then, and each changes the records its chan
   measured against `Test-DocumentLink` in paired runs.
 - **Change** — The design's stage 2. Its MVP, the first operational one, is `documents.check`, the link and anchor
   check, defined as an operation with its identifier, its contracts and its declared inputs, and run directly as
-  `dev-workflows documents check`, with `--json` its contract. Dev-Workflows' gate runs it in place of
+  `montaflow documents check`, with `--json` its contract. MontaFlow's gate runs it in place of
   `Test-DocumentLink`, deleted with its tests once it's shown correct. The diagram checks follow, then the documents
   standard's rules one at a time, each replacing its part of `Test-DocumentStandard`.
 - **Verification** — The engine's tests keep the scenarios of the `1.x` cases it replaces. On every project's
@@ -261,7 +261,7 @@ This step goes on beside the independent steps.
 
 *Planned*
 
-- **Change** — The design's stage 11: `dev-workflows migrate` converts a project's configuration and records and
+- **Change** — The design's stage 11: `montaflow migrate` converts a project's configuration and records and
   takes its pin, in one commit, and each managed project migrates. The `1.x` installation leaves the machine once no
   project pins it, as [The `1.x` tooling](workflow-engine-design.md#the-1x-tooling) sets out. The migration command is
   removed once every project has migrated.

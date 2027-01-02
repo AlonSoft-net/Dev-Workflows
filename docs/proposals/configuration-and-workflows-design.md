@@ -32,7 +32,7 @@ flowchart TD
     results --> diagram
 ```
 
-1. **Loading and parsing** reads `dev-workflows.yaml` and the files it references into syntax trees that keep each
+1. **Loading and parsing** reads `montaflow.yaml` and the files it references into syntax trees that keep each
    value's file, line and column.
 2. **Schema validation** binds the trees to the typed configuration model, and refuses what the schema doesn't allow.
 3. **Inheritance and composition** merges a project's definitions with the built-in ones they extend.
@@ -44,7 +44,7 @@ flowchart TD
 9. **Result collection** records each step's outcome, timing, resources and diagnostics.
 10. **Visualization and reporting** renders the definition, the plan or the execution, as text, JSON or Mermaid.
 
-A step is also run on its own. `dev-workflows documents check` runs the `documents.check` operation as a plan of one
+A step is also run on its own. `montaflow documents check` runs the `documents.check` operation as a plan of one
 step, through the same policies, admission, diagnostics and results as a workflow's step. No workflow has to be
 written to run one operation while developing.
 
@@ -52,7 +52,7 @@ written to run one operation while developing.
 
 ### The entry point and its files
 
-- **A project's configuration starts at `dev-workflows.yaml`,** at its repository's root. The engine finds a project by
+- **A project's configuration starts at `montaflow.yaml`,** at its repository's root. The engine finds a project by
   that file, from the working directory upward to the repository's root, and registers the project on the machine.
 - **A section may live in a file of its own,** named by `file:` in place of the section's content. The path resolves
   relative to the file that names it, and stays inside the repository.
@@ -210,7 +210,7 @@ An operation is the unit everything runs: a step of a workflow, a hook, or a com
 | Vocabulary | Form | Example |
 | --- | --- | --- |
 | Operation | `<area>.<verb>`, lowercase, dotted | `documents.check` |
-| Command | The identifier's parts as words | `dev-workflows documents check` |
+| Command | The identifier's parts as words | `montaflow documents check` |
 | MCP tool | The identifier's parts joined by underscores | `documents_check` |
 | Condition | camelCase | `publishesPackages` |
 | Step, workflow and group | kebab-case | `integration-tests` |
@@ -627,14 +627,14 @@ The plan gives:
 - how it was derived: the inherited defaults, the project's overrides, the affected set and the policies.
 
 ```shell
-dev-workflows workflow list
-dev-workflows workflow inspect integration
-dev-workflows workflow validate integration
-dev-workflows workflow plan integration
-dev-workflows workflow explain integration
-dev-workflows workflow compare integration
-dev-workflows workflow run integration
-dev-workflows workflow diagram integration --format mermaid
+montaflow workflow list
+montaflow workflow inspect integration
+montaflow workflow validate integration
+montaflow workflow plan integration
+montaflow workflow explain integration
+montaflow workflow compare integration
+montaflow workflow run integration
+montaflow workflow diagram integration --format mermaid
 ```
 
 ## Execution and results
