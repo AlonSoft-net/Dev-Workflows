@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AlonSoft.DevWorkflows.Tests.Support;
 
 namespace AlonSoft.DevWorkflows.Tests;
 
-public sealed class ProgramTests
+public sealed partial class ProgramTests
 {
     // The longest a test waits on one step of a run of the program, past which the program is held to have stalled.
     private static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(1);
@@ -495,6 +496,144 @@ public sealed class ProgramTests
         }
     }
 
+    [Fact]
+    public async Task DocumentsCheckOfAFolderInNoRepositoryNeverLooksWhereALinkOutOfItLeads()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "strace, which shows each place the check looks at, is Linux's.");
+        string? strace = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator)
+            .Select(folder => Path.Combine(folder, "strace"))
+            .FirstOrDefault(File.Exists);
+
+        // CI installs strace, so there a missing one fails the test rather than skipping it.
+        Assert.SkipWhen(strace is null && Environment.GetEnvironmentVariable("CI") is null, "strace isn't installed.");
+        if (strace is null)
+        {
+            Assert.Fail("CI runs the test, and strace isn't on the PATH.");
+        }
+
+        string outside = GitTestRepository.CreatePlainFolder();
+        string root = GitTestRepository.CreatePlainFolder();
+
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "README.md"), "# Outside\n");
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(outside, "folder")).FullName, "inner.md"), "# Inner\n");
+            File.WriteAllText(Path.Combine(root, "README.md"), "# Sample\n\n[file](file.md) [folder](folder/inner.md) [guide](docs/guide.md)\n");
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "docs")).FullName, "guide.md"), "# Guide\n");
+            (string Link, string Target)[] links = [(Path.Combine(root, "file.md"), Path.Combine(outside, "README.md")), (Path.Combine(root, "folder"), Path.Combine(outside, "folder"))];
+            File.CreateSymbolicLink(links[0].Link, links[0].Target);
+            Directory.CreateSymbolicLink(links[1].Link, links[1].Target);
+            string trace = Path.Combine(outside, "trace");
+
+            (int exitCode, string output, string error) = await RunProgramAsync(
+                ["documents", "check", "--root", root],
+                new() { ["GIT_CEILING_DIRECTORIES"] = GitTestRepository.RepositoriesFolder },
+                root,
+                [strace, "--follow-forks", "-qq", "--string-limit=4096", "--trace=%file", "--output", trace]);
+
+            Assert.Equal(
+                (1, "README.md:3 links to file.md, and file.md doesn't exist\nREADME.md:3 links to folder/inner.md, and folder/inner.md doesn't exist\n2 documents, 3 links, 2 problems\n", ""),
+                (exitCode, output, error));
+            List<(string Line, string Call, string Place)> calls = ReadPlacesNamed(File.ReadAllLines(trace), root);
+
+            // The check lists the root and docs, and reads both documents, so a record the test can't read fails it.
+            string[] read = [root, Path.Combine(root, "docs"), Path.Combine(root, "README.md"), Path.Combine(root, "docs", "guide.md")];
+
+            foreach (string place in read)
+            {
+                Assert.True(calls.Any(call => call.Place == place), $"strace's record holds no call of the check's that names {place}.");
+            }
+
+            List<string> looks = [.. calls.Where(call => links.Any(link => LooksWhereItLeads(call.Call, call.Place, link))).Select(call => call.Line)];
+            Assert.True(looks.Count == 0, $"The check looked where a link leads:\n{string.Join('\n', looks)}");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    // Each call in strace's record of a run of the program that names a place, made by the program itself rather than by a
+    // program it started: its line, its call, and its place, read against the folder given, the program's working
+    // directory, where it's relative. A call strace splits around another's is read whole, its flags included. A line
+    // that isn't a call led by the process or thread that made it fails the test, and so does a resumed call that
+    // didn't begin.
+    private static List<(string Line, string Call, string Place)> ReadPlacesNamed(string[] trace, string workingDirectory)
+    {
+        List<(string Line, string Process, string Call)> lines = [];
+        Dictionary<string, int> unfinished = [];
+
+        foreach (string line in trace)
+        {
+            Match led = CallLed().Match(line);
+            Assert.True(led.Success, $"strace's record holds a line that isn't a call led by its process: {line}");
+            string process = led.Groups[1].Value;
+            string call = led.Groups[2].Value;
+            Match resumed = CallResumed().Match(call);
+
+            if (resumed.Success)
+            {
+                Assert.True(unfinished.Remove(process, out int begun), $"strace's record resumes a call its process didn't begin: {line}");
+                lines[begun] = (lines[begun].Line + "\n" + line, process, lines[begun].Call + resumed.Groups[1].Value);
+            }
+            else if (call.EndsWith(" <unfinished ...>", StringComparison.Ordinal))
+            {
+                unfinished[process] = lines.Count;
+                lines.Add((line, process, call[..^" <unfinished ...>".Length]));
+            }
+            else
+            {
+                lines.Add((line, process, call));
+            }
+        }
+
+        // The program's is the first process, and each other one that runs a program is a process the program started.
+        Assert.True(lines.Count > 0, "strace's record is empty.");
+        string program = lines[0].Process;
+        HashSet<string> started = [.. lines.Where(line => line.Process != program && line.Call.StartsWith("execve(", StringComparison.Ordinal)).Select(line => line.Process)];
+        List<(string Line, string Call, string Place)> calls = [];
+
+        foreach ((string line, string process, string call) in lines)
+        {
+            // A call's place is its first string: getcwd gives its back, and an empty one names what a handle holds.
+            Match named = PlaceNamed().Match(call);
+
+            if (started.Contains(process) || call.StartsWith("getcwd(", StringComparison.Ordinal) || !named.Success || named.Groups[1].Length == 0)
+            {
+                continue;
+            }
+
+            string place = named.Groups[1].Value;
+            calls.Add((line, call, Path.IsPathRooted(place) ? place : Path.Join(workingDirectory, place)));
+        }
+
+        return calls;
+    }
+
+    // Whether a call at a place looks where a link leads: it follows the link, names a place beneath it, or names the
+    // link's target or a place beneath that.
+    private static bool LooksWhereItLeads(string call, string place, (string Link, string Target) link)
+    {
+        bool follows = !call.StartsWith("readlink", StringComparison.Ordinal) && !call.StartsWith("lstat(", StringComparison.Ordinal) && !call.Contains("NOFOLLOW", StringComparison.Ordinal);
+
+        return (place == link.Link && follows)
+            || place.StartsWith(link.Link + "/", StringComparison.Ordinal)
+            || place == link.Target
+            || place.StartsWith(link.Target + "/", StringComparison.Ordinal);
+    }
+
+    // A line of strace's record: the process or thread that made the call, which strace pads, and the call.
+    [GeneratedRegex("^([0-9]+) +(.*)$")]
+    private static partial Regex CallLed();
+
+    // The rest of a call strace split around another's, after the call's name.
+    [GeneratedRegex("^<\\.\\.\\. [a-z0-9_]+ resumed>(.*)$")]
+    private static partial Regex CallResumed();
+
+    [GeneratedRegex("^[a-z0-9_]+\\([^\"]*\"((?:[^\"\\\\]|\\\\.)*)\"")]
+    private static partial Regex PlaceNamed();
+
     // Runs the built program, as a session runs it, and waits for it to end, stopping it where the test is cancelled or the
     // program stalls.
     private static Task<(int ExitCode, string Output, string Error)> RunProgramAsync(params string[] arguments) => RunProgramAsync(arguments, []);
@@ -513,12 +652,17 @@ public sealed class ProgramTests
         }
     }
 
-    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string[] arguments, Dictionary<string, string> environment, string? workingDirectory = null)
+    // Runs the built program as RunProgramAsync does, in the folder given, and under the program given with its arguments
+    // where one is, as a tracer runs a program.
+    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string[] arguments, Dictionary<string, string> environment, string? workingDirectory = null, string[]? runner = null)
     {
         string program = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "dev-workflows.exe" : "dev-workflows");
         Assert.True(File.Exists(program), $"The built program isn't at {program}.");
 
-        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = workingDirectory ?? string.Empty };
+        ProcessStartInfo start = runner is null ? new(program, arguments) : new(runner[0], [.. runner[1..], program, .. arguments]);
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.WorkingDirectory = workingDirectory ?? string.Empty;
 
         foreach ((string name, string value) in environment)
         {

@@ -1261,7 +1261,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     or more alone, and runs the full tier's groups `-Group` names.
 - **The engine's check is `./engine/build.ps1`,** the check map's Engine check, which builds the engine's solution
   with the .NET SDK its `global.json` pins, from locked restores, and runs every test of it. CI runs it on Linux,
-  Windows and macOS, and the map's `Engine on Linux and macOS` check leaves the platforms the machine lacks to CI.
+  Windows and macOS, and the map's `Engine on Linux and macOS` check leaves the platforms the machine lacks to CI. On
+  Linux, a test traces the documents check through strace, which CI installs, and skips outside CI where strace isn't
+  installed.
 - **The fast gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
   The full tier is the cost that remains, as
