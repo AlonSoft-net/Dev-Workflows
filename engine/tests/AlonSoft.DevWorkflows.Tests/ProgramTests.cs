@@ -234,16 +234,37 @@ public sealed class ProgramTests
         MakeSymbolicLinkOrSkip(inside, WithoutDrive(real), folder: false);
         MakeSymbolicLinkOrSkip(Path.Combine(repository.Folder, "outside.md"), WithoutDrive(Path.Combine(outside.Folder, "README.md")), folder: false);
 
-        // What Windows reads through such a link, the check reads too.
-        string read = File.Exists(inside) ? File.ReadAllText(inside).Trim() : "nothing";
-        Assert.True(read == "# Real", $"Windows reads {read} through {inside}, in a process whose folder is {Environment.CurrentDirectory}.");
+        // Windows and the check each read the links from a process whose current drive isn't the links' own, so a target
+        // read against the current drive would name nothing.
+        string volume = Path.GetPathRoot(repository.Folder)!;
+        string? elsewhere = DriveInfo.GetDrives()
+            .Where(drive => drive.IsReady && !string.Equals(drive.RootDirectory.FullName, volume, StringComparison.OrdinalIgnoreCase))
+            .Select(drive => drive.RootDirectory.FullName)
+            .FirstOrDefault();
+        Assert.SkipWhen(elsewhere is null, $"The machine has no drive but {volume}, the repository's, to run from.");
 
-        (int exitCode, string output, string error) = await RunProgramAsync("documents", "check", "--root", repository.Folder);
+        (int typed, string read, string readError) = await RunFromAsync(elsewhere, "cmd.exe", "/d", "/c", "type", inside);
+        Assert.True(
+            (typed, read.Trim()) == (0, "# Real"),
+            $"From {elsewhere}, Windows read {read.Trim()} through {inside}, to {new FileInfo(inside).LinkTarget}, exiting with {typed}: {readError.Trim()}");
+
+        (int exitCode, string output, string error) = await RunProgramAsync(["documents", "check", "--root", repository.Folder], [], elsewhere);
 
         const string Expected = "README.md:3 links to outside.md, and outside.md doesn't exist\n3 documents, 2 links, 1 problems\n";
         Assert.True(
             (exitCode, output, error) == (1, Expected, ""),
-            $"The check exited with {exitCode}, writing {output} and {error}, where {inside} links to {new FileInfo(inside).LinkTarget}.");
+            $"From {elsewhere}, the check exited with {exitCode}, writing {output} and {error}, where {inside} links to {new FileInfo(inside).LinkTarget}.");
+    }
+
+    // Runs a program in the folder given, to its end, and gives its exit code and its output.
+    private static async Task<(int ExitCode, string Output, string Error)> RunFromAsync(string folder, string program, params string[] arguments)
+    {
+        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = folder };
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
+        Task<string> output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Task<string> error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        return (process.ExitCode, await output, await error);
     }
 
     [Theory]
@@ -448,12 +469,12 @@ public sealed class ProgramTests
         }
     }
 
-    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string[] arguments, Dictionary<string, string> environment)
+    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string[] arguments, Dictionary<string, string> environment, string? workingDirectory = null)
     {
         string program = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "dev-workflows.exe" : "dev-workflows");
         Assert.True(File.Exists(program), $"The built program isn't at {program}.");
 
-        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
+        ProcessStartInfo start = new(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = workingDirectory ?? string.Empty };
 
         foreach ((string name, string value) in environment)
         {
